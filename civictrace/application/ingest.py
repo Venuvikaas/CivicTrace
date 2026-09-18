@@ -1,0 +1,503 @@
+"""Phase 2 commands: upload sessions, idempotent finalization, dedupe, jobs.
+
+All durable transitions run in one DB transaction with authorization before
+load; every outcome (accepted, duplicate, rejected, quarantined) emits an
+audit event plus an outbox row. Originals survive downstream failure: the
+processing job is a separate record created after the bytes are immutable.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from civictrace.application.authz import ActorContext, require_case_capability
+from civictrace.application.cases import _audit
+from civictrace.domain import new_id
+from civictrace.domain.corpus import (
+    CATEGORY_FOR_MIME,
+    JOB_STATES,
+    RETRYABLE_ERRORS,
+    SOURCE_TYPES,
+    IngestLimits,
+    originals_key,
+    sniff,
+)
+from civictrace.domain.identity import DomainError, utcnow
+from civictrace.infrastructure.models_corpus import (
+    AcquisitionAssertion,
+    OriginalArtifact,
+    ProcessingJob,
+    ProcessingStage,
+    QuarantineRecord,
+    Source,
+    SourceVersion,
+    SourceVersionLink,
+    UploadSession,
+)
+from civictrace.infrastructure.models_identity import Case
+from civictrace.infrastructure.safety import check_pdf, inspect_zip, scan_bytes
+from civictrace.infrastructure.storage import ObjectStore, StoreError
+
+STAGE_PLAN = ("inspect", "render", "extract", "layout", "tables", "images", "normalize")
+
+
+@dataclass(frozen=True)
+class FinalizeResult:
+    source_id: str
+    version_id: str
+    artifact_sha256: str
+    duplicate_within_case: bool
+    job_id: str
+    status: str  # accepted | duplicate_accepted
+
+
+class IngestError(DomainError):
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(detail or code)
+        self.code = code
+
+
+def _limits() -> IngestLimits:
+    return IngestLimits(
+        max_bytes=int(os.environ.get("CIVICTRACE_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024)))
+    )
+
+
+def create_upload_session(
+    session: Session,
+    ctx: ActorContext,
+    filename: str,
+    declared_mime: str,
+    declared_size: int,
+    source_type: str,
+    access_basis: str,
+    idempotency_key: str,
+) -> UploadSession:
+    require_case_capability(
+        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
+    )
+    if declared_mime not in CATEGORY_FOR_MIME:
+        raise IngestError("unsupported_type", f"declared MIME not allowlisted: {declared_mime}")
+    if source_type not in SOURCE_TYPES:
+        raise IngestError("unsupported_type", f"unknown source type: {source_type}")
+    if declared_size <= 0 or declared_size > _limits().max_bytes:
+        raise IngestError("oversized", f"declared size {declared_size} outside limits")
+    if not access_basis.strip():
+        raise IngestError("unsupported_type", "access basis is required")
+    case = (
+        session.query(Case).filter_by(id=ctx.case_id, workspace_id=ctx.workspace_id).one_or_none()
+    )
+    if case is None:
+        raise DomainError("case not found")
+    existing = (
+        session.query(UploadSession)
+        .filter_by(case_id=ctx.case_id, idempotency_key=idempotency_key)
+        .one_or_none()
+        if idempotency_key
+        else None
+    )
+    if existing is not None:
+        return existing
+    us = UploadSession(
+        id=new_id(),
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id or "",
+        created_by=ctx.user_id,
+        filename=filename[:512],
+        declared_mime=declared_mime,
+        declared_size=declared_size,
+        source_type=source_type,
+        access_basis=access_basis,
+        idempotency_key=idempotency_key,
+        status="open",
+        staging_key=f"quarantine/{new_id()}.bin",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    session.add(us)
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "ingest.session_create",
+        "upload_session",
+        us.id,
+        case_id=ctx.case_id,
+        after={"filename": us.filename},
+    )
+    session.commit()
+    return us
+
+
+def store_session_bytes(
+    session: Session, ctx: ActorContext, session_id: str, content: bytes, store: ObjectStore
+) -> UploadSession:
+    require_case_capability(
+        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
+    )
+    us = session.query(UploadSession).filter_by(id=session_id, case_id=ctx.case_id).one_or_none()
+    if us is None:
+        raise DomainError("upload session not found")
+    if us.status not in ("open",):
+        raise IngestError("upload_incomplete", f"session already {us.status}")
+    if len(content) > _limits().max_bytes:
+        raise IngestError("oversized", f"payload {len(content)} exceeds limit")
+    try:
+        store.put_if_absent(us.staging_key, content)
+    except StoreError as e:
+        raise IngestError("store_failure", str(e)) from e
+    us.status = "bytes_received"
+    us.updated_at = utcnow()
+    session.commit()
+    return us
+
+
+def finalize_upload(
+    session: Session,
+    ctx: ActorContext,
+    session_id: str,
+    store: ObjectStore,
+    supersedes_version_id: str | None = None,
+    asserted_publisher_date: str = "",
+    asserted_effective_date: str = "",
+    publisher_uri: str = "",
+) -> FinalizeResult:
+    cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
+    require_case_capability(session, cctx, "source_write")
+    us = session.query(UploadSession).filter_by(id=session_id, case_id=ctx.case_id).one_or_none()
+    if us is None:
+        raise DomainError("upload session not found")
+    # Idempotent repeat: return the recorded outcome without reprocessing.
+    if us.status == "finalized" and us.result_source_id and us.result_version_id:
+        job = (
+            session.query(ProcessingJob)
+            .filter_by(source_version_id=us.result_version_id)
+            .order_by(ProcessingJob.created_at.desc())
+            .first()
+        )
+        return FinalizeResult(
+            us.result_source_id, us.result_version_id, "", False, job.id if job else "", "accepted"
+        )
+    if us.status != "bytes_received":
+        raise IngestError("upload_incomplete", "no bytes received for session")
+    try:
+        content = store.get(us.staging_key)
+    except StoreError as e:
+        raise IngestError("store_failure", str(e)) from e
+
+    limits = _limits()
+    if len(content) > limits.max_bytes:
+        return _reject(session, ctx, us, "oversized", f"{len(content)} bytes", store)
+
+    digest = hashlib.sha256(content).hexdigest()
+    sniffed = sniff(content)
+    expected_category = CATEGORY_FOR_MIME[us.declared_mime]
+    actual_category = sniffed.category
+    if actual_category == "zip":
+        report = inspect_zip(
+            content,
+            limits.max_archive_entries,
+            limits.max_archive_uncompressed,
+            limits.max_archive_ratio,
+        )
+        if not report.safe:
+            return _reject(session, ctx, us, report.code, report.detail, store)
+        actual_category = "xlsx"  # inspected zip that is a spreadsheet
+    if actual_category != expected_category:
+        return _reject(
+            session,
+            ctx,
+            us,
+            "mime_mismatch",
+            f"declared {us.declared_mime} but detected {sniffed.detected_mime}",
+            store,
+        )
+    if actual_category == "pdf":
+        pdf = check_pdf(content)
+        if not pdf.ok:
+            return _reject(session, ctx, us, pdf.code, pdf.detail, store)
+
+    verdict = scan_bytes(content, host=os.environ.get("CIVICTRACE_CLAMAV_HOST"))
+    if not verdict.clean:
+        return _reject(session, ctx, us, "malware", verdict.detail, store)
+
+    # Immutable original: conditional create; same bytes never stored twice.
+    key = originals_key(digest)
+    try:
+        store.put_if_absent(key, content)
+    except StoreError as e:
+        raise IngestError("store_failure", str(e)) from e
+    artifact = session.query(OriginalArtifact).filter_by(sha256=digest).one_or_none()
+    if artifact is None:
+        artifact = OriginalArtifact(
+            id=new_id(),
+            sha256=digest,
+            size_bytes=len(content),
+            detected_mime=sniffed.detected_mime,
+            declared_mime=us.declared_mime,
+            object_key=key,
+            scan_status="clean",
+            scan_provenance={"checker": verdict.checker, "detail": verdict.detail},
+            created_at=utcnow(),
+        )
+        session.add(artifact)
+        session.flush()
+
+    # Duplicate behavior: same bytes in this case -> new Source record pointing at
+    # the shared artifact + duplicate acquisition assertion (never a silent merge).
+    prior_version = (
+        session.query(SourceVersion)
+        .filter_by(case_id=ctx.case_id, artifact_id=artifact.id)
+        .order_by(SourceVersion.version_no.desc())
+        .first()
+    )
+    duplicate = prior_version is not None
+    source = Source(
+        id=new_id(),
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id or "",
+        source_type=us.source_type,
+        access_basis=us.access_basis,
+        original_filename=us.filename,
+        publisher_uri=publisher_uri,
+        duplicate_of_artifact_id=artifact.id if duplicate else None,
+        created_by=ctx.user_id,
+        created_at=utcnow(),
+    )
+    session.add(source)
+    session.flush()
+    version = SourceVersion(
+        id=new_id(),
+        source_id=source.id,
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id or "",
+        artifact_id=artifact.id,
+        version_no=1,
+        acquired_at=utcnow(),
+        asserted_publisher_date=asserted_publisher_date,
+        asserted_effective_date=asserted_effective_date,
+        status="accepted",
+        processing_status="pending",
+    )
+    session.add(version)
+    session.flush()
+    if duplicate and prior_version is not None:
+        session.add(
+            AcquisitionAssertion(
+                id=new_id(),
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id or "",
+                source_id=source.id,
+                artifact_id=artifact.id,
+                kind="duplicate_bytes",
+                detail=f"same bytes as source {prior_version.source_id}",
+                created_by=ctx.user_id,
+                created_at=utcnow(),
+            )
+        )
+    if supersedes_version_id:
+        earlier = (
+            session.query(SourceVersion)
+            .filter_by(id=supersedes_version_id, case_id=ctx.case_id)
+            .one_or_none()
+        )
+        if earlier is None:
+            raise DomainError("superseded version not found in this case")
+        session.add(
+            SourceVersionLink(
+                id=new_id(),
+                workspace_id=ctx.workspace_id,
+                earlier_version_id=earlier.id,
+                later_version_id=version.id,
+                kind="possible_successor",
+                created_by=ctx.user_id,
+                created_at=utcnow(),
+            )
+        )
+
+    job = ProcessingJob(
+        id=new_id(),
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id or "",
+        source_version_id=version.id,
+        state="queued",
+        idempotency_key=f"job:{version.id}",
+        created_at=utcnow(),
+        updated_at=utcnow(),
+    )
+    session.add(job)
+    session.flush()
+    for stage in STAGE_PLAN:
+        session.add(
+            ProcessingStage(
+                id=new_id(), job_id=job.id, name=stage, state="pending", updated_at=utcnow()
+            )
+        )
+    us.status = "finalized"
+    us.result_source_id = source.id
+    us.result_version_id = version.id
+    us.updated_at = utcnow()
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "ingest.finalize",
+        "source",
+        source.id,
+        after={
+            "sha256": digest,
+            "duplicate_within_case": duplicate,
+            "version": version.id,
+            "job": job.id,
+        },
+        case_id=ctx.case_id,
+    )
+    session.commit()
+    return FinalizeResult(
+        source.id,
+        version.id,
+        digest,
+        duplicate,
+        job.id,
+        "duplicate_accepted" if duplicate else "accepted",
+    )
+
+
+def _reject(
+    session: Session,
+    ctx: ActorContext,
+    us: UploadSession,
+    code: str,
+    detail: str,
+    store: ObjectStore,
+) -> FinalizeResult:
+    us.status = "failed"
+    us.error_code = code
+    us.updated_at = utcnow()
+    session.add(
+        QuarantineRecord(
+            id=new_id(),
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id or "",
+            session_id=us.id,
+            reason_code=code,
+            detail=detail[:4000],
+            staging_key=us.staging_key,
+            created_at=utcnow(),
+        )
+    )
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "ingest.reject",
+        "upload_session",
+        us.id,
+        after={"code": code, "detail": detail[:500]},
+        case_id=ctx.case_id,
+    )
+    session.commit()
+    raise IngestError(code, detail)
+
+
+def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
+    cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
+    require_case_capability(session, cctx, "source_write")
+    job = session.query(ProcessingJob).filter_by(id=job_id, case_id=ctx.case_id).one_or_none()
+    if job is None:
+        raise DomainError("job not found")
+    if job.state != "failed":
+        raise IngestError("unsupported_type", f"only failed jobs retry (state={job.state})")
+    if job.attempts >= job.max_attempts:
+        raise IngestError("unsupported_type", "max attempts exhausted")
+    if job.error_code not in RETRYABLE_ERRORS and job.error_code != "":
+        raise IngestError("unsupported_type", f"error {job.error_code} is not retryable")
+    job.state = "queued"
+    job.error_code = ""
+    job.error_detail = ""
+    job.updated_at = utcnow()
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "job.retry",
+        "processing_job",
+        job.id,
+        case_id=ctx.case_id,
+    )
+    session.commit()
+    return job
+
+
+def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
+    cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
+    require_case_capability(session, cctx, "source_write")
+    job = session.query(ProcessingJob).filter_by(id=job_id, case_id=ctx.case_id).one_or_none()
+    if job is None:
+        raise DomainError("job not found")
+    if job.state not in ("queued", "running"):
+        raise IngestError("unsupported_type", f"cannot cancel job in {job.state}")
+    job.state = "canceled"  # committed outputs preserved; nothing deleted
+    job.lease_owner = ""
+    job.updated_at = utcnow()
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "job.cancel",
+        "processing_job",
+        job.id,
+        case_id=ctx.case_id,
+    )
+    session.commit()
+    return job
+
+
+def recover_stale_leases(session: Session, now: object = None) -> int:
+    """Sweeper: requeue running jobs whose lease expired (Redis loss safe)."""
+    from datetime import UTC
+    from datetime import datetime as _dt
+
+    moment = now or _dt.now(UTC)
+    stale = (
+        session.query(ProcessingJob)
+        .filter(
+            ProcessingJob.state == "running",
+            ProcessingJob.lease_expires_at.is_not(None),
+            ProcessingJob.lease_expires_at < moment,
+        )
+        .all()
+    )
+    for job in stale:
+        job.state = "queued"
+        job.lease_owner = ""
+        job.lease_expires_at = None
+        job.updated_at = utcnow()
+    session.commit()
+    return len(stale)
+
+
+def dispatch_pending_outbox(session: Session, publish: object) -> int:
+    """Publish unpublished outbox rows; Redis outage delays, never loses."""
+    from civictrace.infrastructure.models_identity import OutboxEvent
+
+    pending = session.query(OutboxEvent).filter(OutboxEvent.published_at.is_(None)).all()
+    sent = 0
+    for row in pending:
+        publish(row.aggregate, row.payload)  # type: ignore[operator]
+        row.published_at = utcnow()
+        sent += 1
+    session.commit()
+    return sent
+
+
+__all__ = ["JOB_STATES", "FinalizeResult", "IngestError"]

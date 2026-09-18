@@ -22,3 +22,15 @@ chain. Each gets abuse case + control + test in its phase (§10.2).
   tamper/link-break unit tests, end-to-end chain verification in API test.
 * Privilege escalation: role matrix + separation-of-duties unit tests;
   no inference of case grants from workspace role (tested via viewer + Bob).
+
+## Phase 2 evidence
+
+* Malicious uploads: EICAR quarantine test, MIME-spoof/polyglot rejection,
+  oversized (413), zip-bomb ratio/entry limits, truncated-PDF detection,
+  qpdf-or-fallback provenance (`civictrace/infrastructure/safety.py`).
+* Storage: content-addressed `originals/sha256/..` conditional create, never
+  mutated; quarantine records keep rejected bytes out of the corpus;
+  cross-case byte sharing invisible in finalize responses (no leak signal).
+* Jobs: transactional job+outbox creation, retry eligibility taxonomy,
+  cancel preserves committed outputs, stale-lease sweeper, outbox redelivery
+  after simulated outage (`tests/test_phase2_ingest.py`).
