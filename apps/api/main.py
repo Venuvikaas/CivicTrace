@@ -8,6 +8,7 @@ from apps.api.config import settings
 from apps.api.errors import install_problem_handlers
 from apps.api.logging import configure_logging
 from apps.api.routers import router
+from apps.api.routers_cases import router as cases_router
 
 configure_logging(settings.log_level)
 
@@ -19,3 +20,4 @@ app = FastAPI(
 )
 install_problem_handlers(app)
 app.include_router(router, prefix="/api/v1")
+app.include_router(cases_router, prefix="/api/v1")

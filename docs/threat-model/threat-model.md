@@ -8,3 +8,17 @@ Top risks carried forward: cross-case leak via cache/index/model context;
 insecure object links; parser/archive bombs; prompt injection via document
 bytes; unredacted hidden text/metadata in exports; audit tamper; supply
 chain. Each gets abuse case + control + test in its phase (§10.2).
+
+## Phase 1 evidence
+
+* IDOR/RLS: `tests/test_phase1_cases_api.py` (cross-case reads/writes/audit
+  return 404, enumeration returns empty); PostgreSQL RLS policies in
+  `migrations/versions/0002_phase1_identity.py` with direct-SQL test in
+  `tests/test_rls_postgres.py` (integration, `TEST_POSTGRES=1`).
+* Auth: Keycloak OIDC Authorization Code + PKCE in production
+  (`civictrace/infrastructure/oidc_real.py`, JWKS, allowlisted issuer
+  schemes); deterministic fake issuer only when `AUTH_MODE=fake` (dev/test).
+* Audit tamper: hash-chained per-workspace audit (`civictrace/domain/audit.py`),
+  tamper/link-break unit tests, end-to-end chain verification in API test.
+* Privilege escalation: role matrix + separation-of-duties unit tests;
+  no inference of case grants from workspace role (tested via viewer + Bob).

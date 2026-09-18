@@ -10,7 +10,7 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | FND-03 | Exec §9 | Eval schema, gates, slice vocabulary, empty-dataset baseline | Phase 0 / task 5 | test_phase0_contracts.py, evals/runner.py | done |
 | FND-04 | Exec §11 | Canonical fixture manifest, six placeholder docs, synthetic rights | Phase 0 / task 6 | test_phase0_contracts.py | done |
 | FND-05 | Exec §4-10 | ADRs + threat-model skeleton + no-secret logging | Phase 0 / task 7 | test_logging_redaction.py | done |
-| CASE-01 | Spec §7.1 | Case/claim/review model | Phase 1,4,10 | — | pending |
+| CASE-01 | Spec §7.1 | Case/claim/review model | Phase 1 (case shell), 4, 10 | tests/test_phase1_authz.py, test_phase1_cases_api.py, test_audit_chain.py, test_rls_postgres.py | done (case shell; claim states Phase 4/10) |
 | CORP-01 | Spec §7.4 | Immutable source provenance | Phase 2 | — | pending |
 | PROC-01 | Spec §7/S.1 | Sandboxed processing + diagnostics | Phase 3 | — | pending |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
