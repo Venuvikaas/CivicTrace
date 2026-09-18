@@ -1,0 +1,12 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CivicTrace annotation",
+  "type": "object",
+  "required": ["annotator_id", "guideline_version", "timestamp", "source_region"],
+  "properties": {
+    "annotator_id": { "type": "string" },
+    "guideline_version": { "type": "string" },
+    "timestamp": { "type": "string", "format": "date-time" },
+    "source_region": { "type": "string" }
+  }
+}

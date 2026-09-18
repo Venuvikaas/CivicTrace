@@ -1,0 +1,7 @@
+{
+  "name": "@civictrace/api-client",
+  "version": "0.0.1",
+  "private": true,
+  "main": "index.ts",
+  "scripts": { "generate": "python ../../scripts/export_openapi.py --out openapi.json" }
+}

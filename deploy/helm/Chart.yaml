@@ -1,0 +1,5 @@
+# Helm (production profile placeholder — full manifests Phase 12 per EXECUTION.md §12.2)
+apiVersion: v2
+name: civictrace
+version: 0.0.1
+description: CivicTrace Cases production profile (placeholder)

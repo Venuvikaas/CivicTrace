@@ -1,0 +1,6 @@
+# Canonical fixture slices (EXECUTION.md §9.2): language, scan quality,
+# document type, claim type. Expanded with gold labels Phase 5+.
+slices:
+  language: [en]
+  scan_quality: [digital, scanned_noisy, rotated]
+  document_type: [contract, amendment, invoice, measurement, photo, absent]

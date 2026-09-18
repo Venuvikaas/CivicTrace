@@ -1,0 +1,21 @@
+"""FastAPI composition root: /api/v1, OpenAPI contract, Problem Details, logging."""
+
+from __future__ import annotations
+
+from fastapi import FastAPI
+
+from apps.api.config import settings
+from apps.api.errors import install_problem_handlers
+from apps.api.logging import configure_logging
+from apps.api.routers import router
+
+configure_logging(settings.log_level)
+
+app = FastAPI(
+    title="CivicTrace Cases API",
+    version=settings.app_version,
+    docs_url="/api/v1/docs",
+    openapi_url="/api/v1/openapi.json",
+)
+install_problem_handlers(app)
+app.include_router(router, prefix="/api/v1")

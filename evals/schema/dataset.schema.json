@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CivicTrace eval dataset manifest",
+  "type": "object",
+  "required": ["name", "version", "purpose", "license", "splits"],
+  "properties": {
+    "name": { "type": "string" },
+    "version": { "type": "string" },
+    "purpose": { "type": "string" },
+    "license": { "type": "string" },
+    "splits": { "type": "object" }
+  }
+}

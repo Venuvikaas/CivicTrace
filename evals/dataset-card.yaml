@@ -1,0 +1,10 @@
+# Eval dataset card template (one per evals/datasets/<name>/<version>/dataset.yaml)
+name: template
+version: 0.0.1
+purpose: describe what decision this dataset supports
+license: synthetic — no rights reserved, legally reusable
+provenance: synthetic fixture, no real persons/projects
+languages: [en]
+document_types: [pdf]
+limitations: small; not field-representative
+slices: [claim_type, language, scan_quality, rare_term]

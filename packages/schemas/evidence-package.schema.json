@@ -1,0 +1,11 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CivicTrace evidence package v1 (skeleton, full schema Phase 11)",
+  "type": "object",
+  "required": ["package_version", "case_scope", "manifest"],
+  "properties": {
+    "package_version": { "const": "civictrace-evidence-package/v1" },
+    "case_scope": { "type": "object" },
+    "manifest": { "type": "array" }
+  }
+}

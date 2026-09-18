@@ -1,0 +1,14 @@
+{
+  "manifest_version": "canonical/v1",
+  "license": "synthetic — legally reusable, no real persons/projects",
+  "rights": "synthetic fixture only; not jurisdictional rules",
+  "note": "Phase 0 skeleton: placeholder IDs only. Final extracted values land with processing (Phase 3).",
+  "documents": [
+    { "alias": "01_original_contract", "expected": "contract CT-DEMO-001 + BOQ; no extracted values yet" },
+    { "alias": "02_amendment_2", "expected": "Amendment A2 placeholder" },
+    { "alias": "03_invoice_07_scan", "expected": "Invoice INV-007 placeholder" },
+    { "alias": "04_measurement_record", "expected": "Measurement Book MB-11 placeholder" },
+    { "alias": "05_site_photo", "expected": "site photo + distractor crop placeholder" },
+    { "alias": "06_acceptance_record", "expected": "absent from corpus; coverage=not_present_in_corpus after search" }
+  ]
+}

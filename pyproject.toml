@@ -1,0 +1,73 @@
+[project]
+name = "civictrace"
+version = "0.0.1"
+description = "CivicTrace Cases — claim-centric post-award evidence workbench"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "fastapi>=0.116,<0.119",
+  "pydantic>=2.7,<3",
+  "pydantic-settings>=2.0",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0,<2.1",
+  "alembic>=1.16",
+  "psycopg[binary]>=3.1",
+  "redis>=5.0",
+  "boto3>=1.34",
+  "pyyaml>=6.0",
+  "python-json-logger>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.27",
+  "ruff>=0.8",
+  "mypy>=1.11",
+  "types-redis",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "httpx>=0.27",
+  "ruff>=0.8",
+  "mypy>=1.11",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["civictrace", "apps"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+"scripts/**" = ["S101"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+explicit_package_bases = true
+mypy_path = "."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.uv.workspace]
+members = ["apps/api"]
+
+[tool.uv.sources]
+civictrace = { workspace = true }

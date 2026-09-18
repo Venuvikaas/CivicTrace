@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.venv/
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+node_modules/
+apps/web/.next/
+apps/web/out/
+dist/
+build/
+*.egg-info/
+.env
+.env.local
+coverage/
+htmlcov/
+.sbml/

@@ -1,0 +1,11 @@
+[project]
+name = "civictrace-api"
+version = "0.0.1"
+description = "CivicTrace FastAPI composition root"
+requires-python = ">=3.12"
+dependencies = ["civictrace", "fastapi>=0.116", "pydantic>=2.7", "uvicorn[standard]>=0.30"]
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+[tool.hatch.build]
+artifacts = []

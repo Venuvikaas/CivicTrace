@@ -1,0 +1,92 @@
+# Local profiles: core (no AI/GPU), ai-cpu, ai-gpu, observability.
+# EXECUTION.md §12.1. Operator services bind localhost; only web is exposed by default.
+name: civictrace
+
+services:
+  db:
+    image: pgvector/pgvector:0.8.0-pg17
+    environment:
+      POSTGRES_USER: civictrace
+      POSTGRES_PASSWORD: civictrace
+      POSTGRES_DB: civictrace
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civictrace"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
+    volumes: [miniodata:/data]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      retries: 12
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    command: start-dev --http-port 8080
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    ports: ["127.0.0.1:8080:8080"]
+
+  clamav:
+    image: clamav/clamav:1.4.3
+    ports: ["127.0.0.1:3310:3310"]
+
+  api:
+    build: .
+    command: uvicorn apps.api.main:app --host 0.0.0.0 --port 8000
+    environment:
+      DATABASE_URL: postgresql+psycopg://civictrace:civictrace@db:5432/civictrace
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health/live')\""]
+      interval: 10s
+      retries: 12
+
+  worker:
+    build: .
+    command: python -m civictrace.workers.main
+    environment:
+      DATABASE_URL: postgresql+psycopg://civictrace:civictrace@db:5432/civictrace
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./apps/web
+    ports: ["3000:3000"]
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+    depends_on: [api]
+
+  otel-collector:
+    image: otellogger/opentelemetry-collector:0.104.0
+    ports: ["127.0.0.1:4317:4317", "127.0.0.1:4318:4318"]
+    profiles: [observability]
+
+volumes:
+  pgdata:
+  miniodata:

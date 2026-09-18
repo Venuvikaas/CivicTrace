@@ -1,0 +1,4 @@
+# SOPS policy: encrypt deployment secrets with age. No plaintext secrets in repo.
+creation_rules:
+  - path_regex: deploy/.*\.enc\.yaml$
+    age: age1civictraceplaceholderpublickey00000000000000000000

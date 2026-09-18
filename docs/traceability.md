@@ -1,0 +1,22 @@
+# Traceability (Phase 0)
+
+One row per Product Specification requirement. No phase closes with an
+unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
+
+| Req ID | Source § | Requirement | Phase/Task | Tests | Status |
+|---|---|---|---|---|---|
+| FND-01 | Exec §8 Ph0 | Reproducible repo boots, health endpoints, UI shell, CI | Phase 0 / tasks 1-4 | tests/test_api_health.py, test_phase0_contracts.py | done |
+| FND-02 | Exec §8 Ph0 | Schema/version conventions, OpenAPI client, Problem Details | Phase 0 / task 3 | test_api_health.py (problem details), export_openapi --check | done |
+| FND-03 | Exec §9 | Eval schema, gates, slice vocabulary, empty-dataset baseline | Phase 0 / task 5 | test_phase0_contracts.py, evals/runner.py | done |
+| FND-04 | Exec §11 | Canonical fixture manifest, six placeholder docs, synthetic rights | Phase 0 / task 6 | test_phase0_contracts.py | done |
+| FND-05 | Exec §4-10 | ADRs + threat-model skeleton + no-secret logging | Phase 0 / task 7 | test_logging_redaction.py | done |
+| CASE-01 | Spec §7.1 | Case/claim/review model | Phase 1,4,10 | — | pending |
+| CORP-01 | Spec §7.4 | Immutable source provenance | Phase 2 | — | pending |
+| PROC-01 | Spec §7/S.1 | Sandboxed processing + diagnostics | Phase 3 | — | pending |
+| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
+| CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | — | pending |
+| REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | — | pending |
+| AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9 | — | pending |
+| REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | — | pending |
+| EXP-01 | Spec §7.10 | Redacted reproducible export + offline verifier | Phase 11 | — | pending |
+| E2E-01 | Exec §11-12 | Canonical E2E + hardening + release gate | Phase 12 | — | pending |
