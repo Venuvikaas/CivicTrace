@@ -12,6 +12,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+import civictrace.infrastructure.models_ai  # noqa: F401 — register tables
 import civictrace.infrastructure.models_claims  # noqa: F401 — register tables
 import civictrace.infrastructure.models_control  # noqa: F401 — register tables
 import civictrace.infrastructure.models_corpus  # noqa: F401 — register tables
