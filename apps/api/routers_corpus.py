@@ -52,6 +52,7 @@ ERROR_STATUS = {
     "upload_incomplete": 409,
     "store_failure": 503,
     "transient": 503,
+    "session_expired": 410,
 }
 
 

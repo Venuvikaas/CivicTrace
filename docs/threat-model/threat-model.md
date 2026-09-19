@@ -32,5 +32,25 @@ chain. Each gets abuse case + control + test in its phase (§10.2).
   mutated; quarantine records keep rejected bytes out of the corpus;
   cross-case byte sharing invisible in finalize responses (no leak signal).
 * Jobs: transactional job+outbox creation, retry eligibility taxonomy,
-  cancel preserves committed outputs, stale-lease sweeper, outbox redelivery
-  after simulated outage (`tests/test_phase2_ingest.py`).
+   cancel preserves committed outputs, stale-lease sweeper, outbox redelivery
+   after simulated outage (`tests/test_phase2_ingest.py`).
+
+## Phase 12 evidence
+
+* Canonical E2E runs in core and ai profiles from empty services through
+  public APIs only (`scripts/demo.py`, `tests/test_phase12_canonical.py`):
+  ingestion, processing, claim/coverage, retrieval, controlling amendment,
+  Decimal variance computation, challenge, unresolved-qualified approval,
+  export and offline verification — plus correction follow-up, zero-leakage
+  (cross-case lookalike produces no foreign candidates) and manifest checks.
+* Hardening drills (`tests/test_phase12_ops.py`, `make load-test`,
+  `make chaos-test`, `make backup-restore-drill`): p95 latency gates,
+  worker-kill cancel/rerun with original intact, idempotent re-finalize,
+  model-outage degradation without fabricated candidates, partial-OCR
+  citability, export fail-closed for unapproved claims, byte-identical
+  backup/restore with re-verification.
+* Upload sessions are short-lived single-object grants (15-minute TTL,
+  `session_expired` → 410); pre-signed semantics stay server-mediated.
+* No deferred or excluded feature leaked into release: no fraud accusation,
+  risk/truth scores, autonomous legal/payment/publication decisions, or
+  cross-case retrieval (zero-leakage test guards the last one).

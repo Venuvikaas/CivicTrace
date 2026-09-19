@@ -44,6 +44,19 @@ from civictrace.infrastructure.storage import ObjectStore, StoreError
 
 STAGE_PLAN = ("inspect", "render", "extract", "layout", "tables", "images", "normalize")
 
+# Upload sessions are short-lived single-object grants (15 minutes).
+SESSION_TTL_SECONDS = 15 * 60
+
+
+def _session_expired(us: UploadSession) -> bool:
+    from datetime import UTC, datetime
+
+    created = us.created_at
+    if created is None:
+        return False
+    moment = created if created.tzinfo else created.replace(tzinfo=UTC)
+    return (datetime.now(UTC) - moment).total_seconds() > SESSION_TTL_SECONDS
+
 
 @dataclass(frozen=True)
 class FinalizeResult:
@@ -143,6 +156,8 @@ def store_session_bytes(
     us = session.query(UploadSession).filter_by(id=session_id, case_id=ctx.case_id).one_or_none()
     if us is None:
         raise DomainError("upload session not found")
+    if _session_expired(us):
+        raise IngestError("session_expired", "upload session expired; create a new session")
     if us.status not in ("open",):
         raise IngestError("upload_incomplete", f"session already {us.status}")
     if len(content) > _limits().max_bytes:
@@ -172,6 +187,8 @@ def finalize_upload(
     us = session.query(UploadSession).filter_by(id=session_id, case_id=ctx.case_id).one_or_none()
     if us is None:
         raise DomainError("upload session not found")
+    if _session_expired(us):
+        raise IngestError("session_expired", "upload session expired; create a new session")
     # Idempotent repeat: return the recorded outcome without reprocessing.
     if us.status == "finalized" and us.result_source_id and us.result_version_id:
         job = (

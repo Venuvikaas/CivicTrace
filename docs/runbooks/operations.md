@@ -1,0 +1,64 @@
+# Runbook: operations (Phase 12)
+
+## Canonical demo
+
+1. `make demo` — core profile (manual workflow, no AI services required).
+2. `make clean-room-demo` — core profile, then ai profile (semantic +
+   proposals + visual gate). Both must print `PASS`.
+3. `make verify-package PACKAGE=build/canonical.zip` — offline verification.
+
+## Load probe (`make load-test`)
+
+Runs 20 upload + retrieval + viewer iterations locally and writes
+`build/load.json`. Gates: zero failures, retrieval p95 < 2000 ms, upload
+finalize p95 < 2000 ms (see `evals/gates.yaml`). Record hardware and dataset
+size alongside the JSON; do not claim unmeasured scale.
+
+## Chaos drill (`make chaos-test`)
+
+Injects worker-kill cancel/rerun, idempotent re-finalize, model-outage
+degradation, partial-OCR citability and export fail-closed; writes
+`build/chaos.json`. All five scenarios must pass: no original/state loss,
+no duplicate effects, no fabricated completion.
+
+## Backup and recovery (`make backup-restore-drill`)
+
+Local drill backs up `build/canonical.zip` (+ filesystem store when
+present), deletes the live artifact, restores byte-identical bytes and
+re-verifies; writes `build/restore.json`.
+
+Production procedure (operator):
+
+1. PostgreSQL PITR enabled; object versioning/Object Lock on; signing keys
+   backed up under KMS policy, never in images.
+2. Quarterly restore drill: restore rows + objects, then prove restored
+   row-to-object hashes, RLS checks, audit-chain verification and
+   `make verify-package` success. Record the drill transcript.
+3. Redis is never restored as authoritative state; the outbox/sweeper
+   repopulates jobs after restart.
+
+## Model rollout / rollback
+
+1. Register exact weight digest, tokenizer revision, quantization, runtime,
+   prompt and schema versions before activation.
+2. Benchmark against the frozen baseline first; promote only if Recall@K
+   improves without breaching latency, auth-leak or slice-floor gates.
+3. Rollback re-activates the prior registry entry; embeddings are versioned
+   by content hash + model revision and never overwritten in place.
+
+## Key rotation
+
+1. Generate a new Ed25519 deployment key; register its public key with a new
+   key ID alongside (not replacing) the old one.
+2. New packages sign with the new key; old packages keep verifying under
+   the old key ID. Retire the old private key only after its packages expire
+   per retention policy.
+
+## Incident response
+
+1. Preserve evidence: freeze affected case snapshot, export audit excerpt,
+   snapshot object store prefixes before any delete.
+2. Diagnose via trace/correlation IDs; safe retries only through idempotent
+   commands (finalize, job retry, export build).
+3. Never delete provenance to "fix" state — append corrections/retractions.
+4. File a follow-up correction export linking the affected package ID/hash.

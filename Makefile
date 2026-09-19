@@ -32,23 +32,28 @@ test-e2e: ## e2e via playwright
 	npx playwright test --config apps/web/playwright.config.ts
 
 eval: ## evaluation harness (empty-dataset baseline in Phase 0)
-	python evals/runner.py --tasks router,exact,lexical,table,ocr,layout
+	python evals/runner.py --tasks router,exact,lexical,table,ocr,layout,semantic,fusion,rerank,computation
 
 security: ## trivy/semgrep/gitleaks/sbom (warn if missing)
 	python scripts/security.py
 
-demo: ## canonical demo placeholder (full workflow lands Phase 12)
+demo: ## canonical quantity-variance workflow (§11) in core profile
 	python scripts/demo.py --offline --profile core
+
+clean-room-demo: ## canonical workflow from empty services (both profiles)
+	python scripts/demo.py --offline --profile core
+	python scripts/demo.py --offline --profile ai
+
+load-test: ## small-team throughput/latency probe (§12.4)
+	python scripts/load_test.py --iterations 20 --json-out build/load.json
+chaos-test: ## failure-injection drill: kill/retry/outage/partial/gates (§12.5)
+	python scripts/chaos_test.py --json-out build/chaos.json
+backup-restore-drill: ## backup, simulate loss, restore, re-verify (§12.3)
+	python scripts/backup_restore_drill.py --rebuild-demo --package build/canonical.zip --json-out build/restore.json
 
 verify-package: ## verify an export package: make verify-package PACKAGE=build/canonical.zip
 	python scripts/verify_package.py --package "$(PACKAGE)"
 
-clean-room-demo: demo
-load-test: ## placeholder until Phase 12
-	@echo "load-test: not implemented until Phase 12"
-chaos-test:
-	@echo "chaos-test: not implemented until Phase 12"
-backup-restore-drill:
-	@echo "backup-restore-drill: not implemented until Phase 12"
+clean-room-demo: ## canonical workflow from empty services (both profiles)
 security-ingestion:
 	@echo "security-ingestion: covered by make security in Phase 0"

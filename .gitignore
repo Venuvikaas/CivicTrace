@@ -9,6 +9,7 @@ apps/web/.next/
 apps/web/out/
 dist/
 build/
+var/
 *.egg-info/
 .env
 .env.local

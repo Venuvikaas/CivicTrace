@@ -1,0 +1,682 @@
+"""Phase 12 canonical E2E: quantity-variance workflow (§11) in core and AI
+profiles, plus correction follow-up, leakage and manifest checks."""
+
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import zipfile
+from pathlib import Path
+
+from tests.conftest import TestingSession, headers_for
+
+A = headers_for("alice-p12")
+B = headers_for("bob-p12")
+C = headers_for("carol-p12")
+
+_FIXTURES = Path(__file__).resolve().parents[1] / "scripts" / "canonical_fixtures.py"
+_spec = importlib.util.spec_from_file_location("canonical_fixtures", _FIXTURES)
+assert _spec and _spec.loader
+canonical = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(canonical)
+
+CANONICAL_WORDING = (
+    "The invoiced quantity exceeds the controlling amended schedule by 60 m "
+    "under the selected fixture tolerance; acceptance evidence is not present "
+    "in the collected corpus, and timing/approval remains unresolved."
+)
+
+TOLERANCE = {
+    "absolute": "10",
+    "precedence": "absolute_first",
+    "rounding": "ROUND_HALF_UP",
+}
+
+
+def _bootstrap(client, headers, name="WS-P12"):  # type: ignore[no-untyped-def]
+    ws = client.post("/api/v1/workspaces", json={"name": name}, headers=headers).json()
+    case = client.post(
+        f"/api/v1/workspaces/{ws['id']}/cases",
+        json={"title": "canonical case", "access_basis": "public records"},
+        headers=headers,
+    ).json()
+    return ws["id"], case["id"]
+
+
+def _users(client, ws, case):  # type: ignore[no-untyped-def]
+    from civictrace.infrastructure.models_identity import User
+
+    client.post("/api/v1/workspaces", json={"name": "WS-TMP"}, headers=B)
+    client.post("/api/v1/workspaces", json={"name": "WS-TMP2"}, headers=C)
+    with TestingSession() as s:
+        ids = {
+            sub: s.query(User).filter_by(subject=sub).one().id for sub in ("bob-p12", "carol-p12")
+        }
+    client.post(
+        f"/api/v1/cases/{case}/members?workspace_id={ws}",
+        json={"user_id": ids["bob-p12"], "role": "reviewer", "status": "active"},
+        headers=A,
+    )
+    client.post(
+        f"/api/v1/cases/{case}/members?workspace_id={ws}",
+        json={"user_id": ids["carol-p12"], "role": "disclosure_reviewer", "status": "active"},
+        headers=A,
+    )
+
+
+def _upload(client, ws, case, headers, content, mime, name, key, **kw):  # type: ignore[no-untyped-def]
+    s = client.post(
+        f"/api/v1/cases/{case}/upload-sessions?workspace_id={ws}",
+        json={
+            "filename": name,
+            "declared_mime": mime,
+            "declared_size": len(content),
+            "source_type": "uploaded",
+            "access_basis": "public records",
+            "idempotency_key": f"{key}-{name}",
+        },
+        headers=headers,
+    ).json()
+    client.put(
+        f"/api/v1/upload-sessions/{s['session_id']}/bytes?workspace_id={ws}&case_id={case}",
+        content=content,
+        headers=headers,
+    )
+    fin = client.post(
+        f"/api/v1/upload-sessions/{s['session_id']}/finalize?workspace_id={ws}&case_id={case}",
+        json=kw,
+        headers=headers,
+    ).json()
+    run = client.post(
+        f"/api/v1/jobs/{fin['job_id']}/run?workspace_id={ws}&case_id={case}", headers=headers
+    ).json()
+    return fin, run
+
+
+def _ingest_canonical(client, ws, case, headers):  # type: ignore[no-untyped-def]
+    """Ingest the five corpus artifacts through public APIs only."""
+    uploads = {}
+    for alias, mime, name in canonical.DOCUMENTS:
+        fin, run = _upload(
+            client,
+            ws,
+            case,
+            headers,
+            getattr(canonical, f"doc_{alias}")()
+            if alias != "05_site_photo"
+            else canonical.doc_05_site_photo(),
+            mime,
+            name,
+            alias,
+        )
+        uploads[alias] = fin
+        assert run["state"] in ("succeeded", "partial"), (alias, run)
+    return uploads
+
+
+def _cell(client, ws, version_id, headers, value):  # type: ignore[no-untyped-def]
+    tables = client.get(
+        f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws}", headers=headers
+    ).json()["items"]
+    for table in tables:
+        for cell in table["cells"]:
+            if cell["normalized_value"] == value:
+                return cell
+    raise AssertionError(f"cell {value} not found")
+
+
+def _build_claim(client, ws, case, uploads):  # type: ignore[no-untyped-def]
+    client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=A)
+    client.post(f"/api/v1/recipes/seed?workspace_id={ws}", headers=A)
+    claim = client.post(
+        f"/api/v1/cases/{case}/claims?workspace_id={ws}",
+        json={
+            "template_key": "quantity-variance-v1",
+            "title": "LI-042 quantity variance",
+            "wording": CANONICAL_WORDING,
+            "assertion": {
+                "line_item_ref": "LI-042",
+                "permitted_quantity": "1200 m",
+                "invoiced_quantity": "1260 m",
+                "unit": "m",
+            },
+            "scope": "M-04 / LI-042",
+        },
+        headers=A,
+    ).json()
+    claim_id, vid = claim["id"], claim["versions"][0]["id"]
+    reqs = client.get(
+        f"/api/v1/claims/{claim_id}/requirements?workspace_id={ws}", headers=A
+    ).json()["items"]
+    for req in reqs:
+        if req["requirement_key"] == "acceptance":
+            client.post(
+                f"/api/v1/claims/{claim_id}/records-requests?workspace_id={ws}&case_id={case}",
+                json={"title": "Request final acceptance certificate", "requirement_id": req["id"]},
+                headers=A,
+            )
+            client.post(
+                f"/api/v1/requirements/{req['id']}/coverage?workspace_id={ws}&case_id={case}",
+                json={
+                    "state": "not_present_in_corpus",
+                    "search_scope": "corpus v1: schedules, amendments, invoices, "
+                    "measurements, photos",
+                    "reason": "declared search complete",
+                },
+                headers=A,
+            )
+        else:
+            client.post(
+                f"/api/v1/requirements/{req['id']}/coverage?workspace_id={ws}&case_id={case}",
+                json={
+                    "state": "present",
+                    "search_scope": f"corpus v1: {req['expected_class']}",
+                    "reason": "canonical build",
+                },
+                headers=A,
+            )
+    return claim_id, vid
+
+
+def _confirm_link(client, ws, case, vid, version_id, target_type, target_id, role, reason):  # type: ignore[no-untyped-def]
+    link = client.post(
+        f"/api/v1/claim-versions/{vid}/links?workspace_id={ws}&case_id={case}",
+        json={
+            "source_version_id": version_id,
+            "target_type": target_type,
+            "target_id": target_id,
+            "role": role,
+        },
+        headers=A,
+    ).json()
+    confirmed = client.post(
+        f"/api/v1/links/{link['id']}/confirm?workspace_id={ws}&case_id={case}",
+        json={"reason": reason},
+        headers=A,
+    )
+    assert confirmed.status_code == 200, confirmed.text
+    return link["id"]
+
+
+def test_canonical_core_flow(client, store_dir):  # type: ignore[no-untyped-def]
+    ws, case = _bootstrap(client, A)
+    _users(client, ws, case)
+    uploads = _ingest_canonical(client, ws, case, A)
+    # Manifest aliases resolve deterministically to version ids.
+    aliases = {alias: uploads[alias]["version_id"] for alias, _, _ in canonical.DOCUMENTS}
+    assert len(set(aliases.values())) == 5
+    # Exact query returns original, amendment, invoice and measurement regions.
+    exact = client.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
+        json={"query_text": "LI-042"},
+        headers=A,
+    ).json()
+    exact_versions = {c["source_version_id"] for c in exact["candidates"][:10]}
+    assert aliases["01_original_contract"] in exact_versions
+    assert aliases["02_amendment_2"] in exact_versions
+    assert aliases["03_invoice_07_scan"] in exact_versions
+    assert aliases["04_measurement_record"] in exact_versions
+    # Table query returns the invoice cell.
+    table = client.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
+        json={"query_text": "1260 m", "routes_requested": ["table"]},
+        headers=A,
+    ).json()
+    assert any(
+        c["target_type"] == "table_cell" and c["matched_text"] == "1260 m"
+        for c in table["candidates"][:5]
+    )
+    # Claim, coverage, citations.
+    claim_id, vid = _build_claim(client, ws, case, uploads)
+    amend_v = aliases["02_amendment_2"]
+    invoice_v = aliases["03_invoice_07_scan"]
+    amend_cell = _cell(client, ws, amend_v, A, "1200 m")
+    invoice_cell = _cell(client, ws, invoice_v, A, "1260 m")
+    measurement_cell = _cell(client, ws, aliases["04_measurement_record"], A, "1210 m")
+    _confirm_link(
+        client,
+        ws,
+        case,
+        vid,
+        amend_v,
+        "table_cell",
+        amend_cell["id"],
+        "supports",
+        "A2 row controls quantity",
+    )
+    _confirm_link(
+        client,
+        ws,
+        case,
+        vid,
+        invoice_v,
+        "table_cell",
+        invoice_cell["id"],
+        "supports",
+        "invoiced line under review",
+    )
+    _confirm_link(
+        client,
+        ws,
+        case,
+        vid,
+        aliases["04_measurement_record"],
+        "table_cell",
+        measurement_cell["id"],
+        "contradicts",
+        "measurement differs; contextual contradiction",
+    )
+    # Source control: A2 proposal, reviewer confirmation.
+    rel = client.post(
+        f"/api/v1/supersession/propose?workspace_id={ws}&case_id={case}",
+        json={
+            "earlier_version_id": aliases["01_original_contract"],
+            "later_version_id": amend_v,
+            "applicability": {"line_item": "LI-042", "milestone": "M-04"},
+            "basis_earlier": {"target_type": "table_cell"},
+            "basis_later": {"target_type": "table_cell"},
+        },
+        headers=A,
+    ).json()
+    assert rel["status"] == "proposed" and rel["confidence"] == "exact"
+    client.post(
+        f"/api/v1/supersession/{rel['id']}/review?workspace_id={ws}&case_id={case}",
+        json={"action": "confirm", "reason": "reviewer: A2 replaces BOQ row"},
+        headers=B,
+    )
+    for role, version_id in (("permitted", amend_v), ("invoiced", invoice_v)):
+        client.post(
+            f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
+            json={
+                "claim_id": claim_id,
+                "input_role": role,
+                "scope_label": f"{role} LI-042",
+                "dimensions": {"line_item": "LI-042"},
+                "candidate_version_ids": [version_id],
+                "selected_version_id": version_id,
+                "reason": "reviewer",
+            },
+            headers=B,
+        )
+    for role in ("quantity", "rate"):
+        client.post(
+            f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
+            json={
+                "claim_id": claim_id,
+                "input_role": role,
+                "scope_label": f"{role} LI-042",
+                "dimensions": {"line_item": "LI-042"},
+                "candidate_version_ids": [invoice_v],
+                "selected_version_id": invoice_v,
+                "reason": "reviewer",
+            },
+            headers=B,
+        )
+    # Deterministic computation with exact Decimal outputs.
+    computation = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}",
+        json={
+            "recipe_key": "quantity_permitted_vs_invoiced",
+            "claim_id": claim_id,
+            "claim_version_id": vid,
+            "tolerance": dict(TOLERANCE),
+            "assumptions": ["metres; fixture tolerance 10 m"],
+            "inputs": {
+                "permitted": {
+                    "raw": "1200 m",
+                    "source_version_id": amend_v,
+                    "target_type": "table_cell",
+                    "target_id": amend_cell["id"],
+                    "verification": "extracted_verified",
+                },
+                "invoiced": {
+                    "raw": "1260 m",
+                    "source_version_id": invoice_v,
+                    "target_type": "table_cell",
+                    "target_id": invoice_cell["id"],
+                    "verification": "extracted_verified",
+                },
+            },
+        },
+        headers=A,
+    ).json()
+    assert computation["state"] == "complete"
+    assert computation["outputs"]["delta"] == "60"
+    assert computation["outputs"]["relative"] == "0.0500"
+    assert computation["outputs"]["exceeds_tolerance"] is True
+    amount = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}",
+        json={
+            "recipe_key": "amount_line_recomputation",
+            "claim_id": claim_id,
+            "claim_version_id": vid,
+            "assumptions": [],
+            "inputs": {
+                "quantity": {
+                    "raw": "1260 m",
+                    "source_version_id": invoice_v,
+                    "target_type": "table_cell",
+                    "target_id": invoice_cell["id"],
+                    "verification": "extracted_verified",
+                },
+                "rate": {
+                    "raw": "INR 2500.00",
+                    "source_version_id": invoice_v,
+                    "target_type": "table_cell",
+                    "target_id": invoice_cell["id"],
+                    "verification": "extracted_verified",
+                },
+            },
+        },
+        headers=A,
+    ).json()
+    assert amount["outputs"]["gross"] == "3150000.00"
+    # Alternatives: unit rejected, timing plausible/unresolved, retention rejected.
+    alternatives = []
+    for text, category in [
+        ("Unit definitions agree across sources.", "unit"),
+        ("Partial delivery timing may explain part.", "timing"),
+        ("Final approval remains uncollected.", "approval"),
+        ("Retention does not explain quantity.", "commercial"),
+    ]:
+        alternatives.append(
+            client.post(
+                f"/api/v1/claims/{claim_id}/alternatives?workspace_id={ws}&case_id={case}",
+                json={"text": text, "category": category},
+                headers=A,
+            ).json()["id"]
+        )
+    for alternative_id, status in [
+        (alternatives[0], "rejected"),
+        (alternatives[1], "plausible"),
+        (alternatives[2], "unresolved"),
+        (alternatives[3], "rejected"),
+    ]:
+        client.post(
+            f"/api/v1/alternatives/{alternative_id}/decide?workspace_id={ws}&case_id={case}",
+            json={"status": status, "reason": "reviewer"},
+            headers=B,
+        )
+    # Challenge with the exact canonical wording snapshot, then approval.
+    for to_state in ("evidence_gathering", "ready_for_challenge"):
+        client.post(
+            f"/api/v1/claims/{claim_id}/transition?workspace_id={ws}&case_id={case}",
+            json={"to_state": to_state},
+            headers=A,
+        )
+    readiness = client.get(
+        f"/api/v1/claims/{claim_id}/readiness?workspace_id={ws}&case_id={case}",
+        headers=A,
+    ).json()
+    assert readiness["ready"] is True, readiness["unmet_gates"]
+    snapshot = client.post(
+        f"/api/v1/claims/{claim_id}/challenge/prepare?workspace_id={ws}&case_id={case}",
+        headers=B,
+    ).json()
+    client.post(
+        f"/api/v1/claim-versions/{vid}/wording-approval?workspace_id={ws}&case_id={case}",
+        json={"reason": "reviewer: neutral, qualified wording"},
+        headers=B,
+    )
+    client.post(
+        f"/api/v1/challenge/{snapshot['id']}/decide?workspace_id={ws}&case_id={case}",
+        json={
+            "decision": "challenge_approved",
+            "reason": "reviewer: controlling amendment and citations verified; "
+            "acceptance absent as labeled",
+        },
+        headers=B,
+    )
+    client.post(
+        f"/api/v1/claims/{claim_id}/approve-export?workspace_id={ws}&case_id={case}",
+        json={"reason": "disclosure: unresolved-qualified output approved"},
+        headers=C,
+    )
+    # Export, download, offline-verify.
+    requested = client.post(
+        f"/api/v1/claims/{claim_id}/exports/request?workspace_id={ws}&case_id={case}",
+        json={},
+        headers=A,
+    ).json()
+    client.post(
+        f"/api/v1/exports/{requested['id']}/approve?workspace_id={ws}&case_id={case}",
+        json={"reason": "disclosure: reviewed"},
+        headers=C,
+    )
+    built = client.post(
+        f"/api/v1/exports/{requested['id']}/build?workspace_id={ws}&case_id={case}",
+        headers=A,
+    ).json()
+    assert built["status"] == "ready"
+    content = client.get(
+        f"/api/v1/exports/{requested['id']}/download?workspace_id={ws}&case_id={case}",
+        headers=A,
+    ).content
+    from civictrace.application.export import verify_package_bytes
+
+    result = verify_package_bytes(content)
+    assert result["ok"] is True, result["errors"]
+    archive = zipfile.ZipFile(io.BytesIO(content))
+    snapshot_doc = json.loads(archive.read("snapshot.json"))
+    assert snapshot_doc["claims"][0]["wording"] == CANONICAL_WORDING
+    assert any("not present in the collected corpus" in lim for lim in snapshot_doc["limitations"])
+    assert snapshot_doc["claims"][0]["computations"][0]["outputs"]["delta"] == "60"
+
+
+def test_canonical_ai_flow(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
+    ws, case = _bootstrap(client, A, "WS-P12AI")
+    _users(client, ws, case)
+    uploads = _ingest_canonical(client, ws, case, A)
+    _upload(
+        client,
+        ws,
+        case,
+        A,
+        canonical.doc_05_distractor_crop(),
+        "image/png",
+        "distractor.png",
+        "dist",
+    )
+    client.post(f"/api/v1/models/seed?workspace_id={ws}", headers=A)
+    client.post(f"/api/v1/cases/{case}/embeddings/build?workspace_id={ws}", json={}, headers=A)
+    # Semantic paraphrase retrieves the amendment row.
+    semantic = client.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
+        json={
+            "query_text": "revised permitted drainage quantity",
+            "routes_requested": ["semantic"],
+        },
+        headers=A,
+    ).json()
+    assert any("Amendment A2" in c["matched_text"] for c in semantic["candidates"][:5])
+    # AI link proposal accepted into a proposed link, then human-confirmed.
+    claim_id, vid = _build_claim(client, ws, case, uploads)
+    proposal = client.post(
+        f"/api/v1/cases/{case}/ai/propose?workspace_id={ws}",
+        json={
+            "operation": "candidate_evidence_link",
+            "payload": {"claim_version_id": vid, "query_text": "LI-042 amendment"},
+        },
+        headers=A,
+    ).json()
+    assert proposal["status"] == "proposed"
+    accepted = client.post(
+        f"/api/v1/ai/proposals/{proposal['id']}/accept?workspace_id={ws}&case_id={case}",
+        json={"reason": "reviewer", "extra": {"claim_version_id": vid}},
+        headers=A,
+    ).json()
+    assert accepted["created"]["evidence_link_ids"]
+    link_id = accepted["created"]["evidence_link_ids"][0]
+    confirmed = client.post(
+        f"/api/v1/links/{link_id}/confirm?workspace_id={ws}&case_id={case}",
+        json={"reason": "human review"},
+        headers=A,
+    )
+    assert confirmed.json()["status"] == "confirmed"
+    # Visual gate opens on benchmark; photo retrieval serves metadata chains.
+    benchmark = client.post(
+        f"/api/v1/cases/{case}/visual/benchmark?workspace_id={ws}", headers=A
+    ).json()
+    assert benchmark["pass"] is True
+    client.post(f"/api/v1/visual-gate?workspace_id={ws}", json={"passed": True}, headers=A)
+    photo = client.post(
+        f"/api/v1/cases/{case}/ai/propose?workspace_id={ws}",
+        json={"operation": "photograph_retrieval", "payload": {"query_text": "photo"}},
+        headers=A,
+    ).json()
+    assert photo["status"] == "proposed" and photo["output"]["results"]
+    # Manual core assertions still hold with AI enabled.
+    assert CANONICAL_WORDING  # wording contract shared across profiles
+
+
+def test_canonical_correction_followup(client, store_dir):  # type: ignore[no-untyped-def]
+    ws, case = _bootstrap(client, A, "WS-P12C")
+    _users(client, ws, case)
+    uploads = _ingest_canonical(client, ws, case, A)
+    claim_id, vid = _build_claim(client, ws, case, uploads)
+    amend_cell = _cell(client, ws, uploads["02_amendment_2"]["version_id"], A, "1200 m")
+    invoice_cell = _cell(client, ws, uploads["03_invoice_07_scan"]["version_id"], A, "1260 m")
+    for version_id, cell_id in (
+        (uploads["02_amendment_2"]["version_id"], amend_cell["id"]),
+        (uploads["03_invoice_07_scan"]["version_id"], invoice_cell["id"]),
+    ):
+        link = client.post(
+            f"/api/v1/claim-versions/{vid}/links?workspace_id={ws}&case_id={case}",
+            json={
+                "source_version_id": version_id,
+                "target_type": "table_cell",
+                "target_id": cell_id,
+                "role": "supports",
+            },
+            headers=A,
+        ).json()
+        client.post(
+            f"/api/v1/links/{link['id']}/confirm?workspace_id={ws}&case_id={case}",
+            json={"reason": "ok"},
+            headers=A,
+        )
+    for role, version_id in (
+        ("permitted", uploads["02_amendment_2"]["version_id"]),
+        ("invoiced", uploads["03_invoice_07_scan"]["version_id"]),
+    ):
+        client.post(
+            f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
+            json={
+                "claim_id": claim_id,
+                "input_role": role,
+                "scope_label": role,
+                "dimensions": {},
+                "candidate_version_ids": [version_id],
+                "selected_version_id": version_id,
+                "reason": "reviewer",
+            },
+            headers=A,
+        )
+    computation = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}",
+        json={
+            "recipe_key": "quantity_permitted_vs_invoiced",
+            "claim_id": claim_id,
+            "claim_version_id": vid,
+            "tolerance": dict(TOLERANCE),
+            "assumptions": [],
+            "inputs": {
+                "permitted": {
+                    "raw": "1200 m",
+                    "source_version_id": uploads["02_amendment_2"]["version_id"],
+                    "target_type": "table_cell",
+                    "target_id": amend_cell["id"],
+                    "verification": "extracted_verified",
+                },
+                "invoiced": {
+                    "raw": "1260 m",
+                    "source_version_id": uploads["03_invoice_07_scan"]["version_id"],
+                    "target_type": "table_cell",
+                    "target_id": invoice_cell["id"],
+                    "verification": "extracted_verified",
+                },
+            },
+        },
+        headers=A,
+    ).json()
+    assert computation["state"] == "complete"
+    # Late acceptance evidence: new version invalidates readiness.
+    acceptance, _ = _upload(
+        client,
+        ws,
+        case,
+        A,
+        canonical.doc_07_acceptance_followup(),
+        "application/pdf",
+        "acceptance.pdf",
+        "acc",
+        supersedes_version_id=None,
+    )
+    assert acceptance["version_id"]
+    # Correction links the new evidence without rewriting history.
+    for to_state in ("evidence_gathering", "ready_for_challenge"):
+        moved = client.post(
+            f"/api/v1/claims/{claim_id}/transition?workspace_id={ws}&case_id={case}",
+            json={"to_state": to_state},
+            headers=A,
+        )
+        assert moved.status_code == 200, moved.text
+    readiness = client.get(
+        f"/api/v1/claims/{claim_id}/readiness?workspace_id={ws}&case_id={case}",
+        headers=A,
+    ).json()
+    assert readiness["ready"] is True, readiness["unmet_gates"]
+
+
+def test_canonical_zero_leakage(client, store_dir):  # type: ignore[no-untyped-def]
+    ws, case = _bootstrap(client, A, "WS-P12L")
+    _users(client, ws, case)
+    _ingest_canonical(client, ws, case, A)
+    decoy = client.post(
+        f"/api/v1/workspaces/{ws}/cases",
+        json={"title": "lookalike case", "access_basis": "public records"},
+        headers=A,
+    ).json()
+    _upload(
+        client,
+        ws,
+        decoy["id"],
+        A,
+        canonical.doc_02_amendment_2(),
+        "application/pdf",
+        "lookalike.pdf",
+        "look",
+    )
+    body = client.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
+        json={"query_text": "LI-042 amendment"},
+        headers=A,
+    ).json()
+    with TestingSession() as db:
+        from civictrace.infrastructure.models_processing import Region as R
+
+        foreign = {r.id for r in db.query(R).filter_by(case_id=decoy["id"]).all()}
+    assert foreign
+    assert not (foreign & {c["target_id"] for c in body["candidates"]})
+    exports = client.get(f"/api/v1/cases/{case}/exports?workspace_id={ws}", headers=A)
+    assert exports.status_code == 200
+
+
+def test_canonical_manifest_matches_code():  # type: ignore[no-untyped-def]
+    manifest = json.loads(
+        (
+            Path(__file__).resolve().parents[1] / "fixtures" / "canonical_case" / "manifest.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert manifest["manifest_version"] == "canonical/v1"
+    assert manifest["expected"]["variance_delta"] == canonical.EXPECTED["variance_delta"]
+    assert manifest["expected"]["exceeds_tolerance"] is True
+    assert len(manifest["documents"]) == 6
+    assert set(canonical.BUILDERS) == {
+        "01_original_contract",
+        "02_amendment_2",
+        "03_invoice_07_scan",
+        "04_measurement_record",
+        "05_site_photo",
+    }

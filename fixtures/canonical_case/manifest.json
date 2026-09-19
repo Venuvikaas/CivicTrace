@@ -2,13 +2,39 @@
   "manifest_version": "canonical/v1",
   "license": "synthetic — legally reusable, no real persons/projects",
   "rights": "synthetic fixture only; not jurisdictional rules",
-  "note": "Phase 0 skeleton: placeholder IDs only. Final extracted values land with processing (Phase 3).",
   "documents": [
-    { "alias": "01_original_contract", "expected": "contract CT-DEMO-001 + BOQ; no extracted values yet" },
-    { "alias": "02_amendment_2", "expected": "Amendment A2 placeholder" },
-    { "alias": "03_invoice_07_scan", "expected": "Invoice INV-007 placeholder" },
-    { "alias": "04_measurement_record", "expected": "Measurement Book MB-11 placeholder" },
-    { "alias": "05_site_photo", "expected": "site photo + distractor crop placeholder" },
-    { "alias": "06_acceptance_record", "expected": "absent from corpus; coverage=not_present_in_corpus after search" }
-  ]
+    {
+      "alias": "01_original_contract",
+      "expected": "contract CT-DEMO-001, M-04/LI-042 permitted 1000 m @ INR 2500"
+    },
+    {
+      "alias": "02_amendment_2",
+      "expected": "Amendment A2 effective 2024-06-01 replaces LI-042 with 1200 m"
+    },
+    {
+      "alias": "03_invoice_07_scan",
+      "expected": "Invoice INV-007 M-04/LI-042 1260 m, INR 3150000; low-confidence OCR"
+    },
+    {
+      "alias": "04_measurement_record",
+      "expected": "Measurement Book MB-11 supports 1210 m measured"
+    },
+    {
+      "alias": "05_site_photo",
+      "expected": "project photo asserting M-04 segment; cannot establish quantity"
+    },
+    {
+      "alias": "06_acceptance_record",
+      "expected": "absent from corpus; coverage=not_present_in_corpus after search"
+    }
+  ],
+  "expected": {
+    "contract_id": "CT-DEMO-001",
+    "line_item": "LI-042",
+    "variance_delta": "60",
+    "variance_relative": "0.0500",
+    "tolerance_absolute": "10",
+    "exceeds_tolerance": true,
+    "invoice_gross": "3150000.00"
+  }
 }
