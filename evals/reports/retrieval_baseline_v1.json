@@ -1,0 +1,56 @@
+{
+  "corpus": "canonical synthetic fixture: contract CT-DEMO-001, invoice INV-007",
+  "fusion_version": "rrf-v1-k60",
+  "gates": {
+    "exact_recall_gate": true,
+    "table_recall_gate": true
+  },
+  "generated_at": "2026-09-19T09:07:17.139175+00:00",
+  "index_version": "index-v1-lexical",
+  "latency_ms": {
+    "count": 4,
+    "max": 33
+  },
+  "metrics": [
+    {
+      "latency_ms": 33,
+      "query": "LI-042",
+      "recall_at_k": 1.0,
+      "required_route": "exact",
+      "route_present": true,
+      "top_k": 5
+    },
+    {
+      "latency_ms": 11,
+      "query": "1260 m",
+      "recall_at_k": 1.0,
+      "required_route": "table",
+      "route_present": true,
+      "top_k": 5
+    },
+    {
+      "latency_ms": 5,
+      "query": "drainage channel lining",
+      "recall_at_k": 1.0,
+      "required_route": "lexical",
+      "route_present": true,
+      "top_k": 10
+    },
+    {
+      "latency_ms": 5,
+      "query": "INV-007",
+      "recall_at_k": 1.0,
+      "required_route": "exact",
+      "route_present": true,
+      "top_k": 5
+    }
+  ],
+  "report": "retrieval baseline (exact/metadata/lexical/table; no embeddings)",
+  "router_version": "router-v1",
+  "slices": [
+    "identifiers",
+    "punctuation",
+    "numeric/table",
+    "multilingual"
+  ]
+}

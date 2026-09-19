@@ -15,6 +15,7 @@ from sqlalchemy.pool import StaticPool
 import civictrace.infrastructure.models_claims  # noqa: F401 — register tables
 import civictrace.infrastructure.models_corpus  # noqa: F401 — register tables
 import civictrace.infrastructure.models_processing  # noqa: F401 — register tables
+import civictrace.infrastructure.models_retrieval  # noqa: F401 — register tables
 from apps.api.deps import get_session
 from apps.api.main import app
 from civictrace.infrastructure.models_identity import Base

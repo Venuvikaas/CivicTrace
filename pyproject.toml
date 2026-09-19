@@ -49,6 +49,9 @@ packages = ["civictrace", "apps"]
 [tool.ruff]
 target-version = "py312"
 line-length = 100
+# Machine-generated evaluation evidence is canonical JSON; ruff's formatter
+# mangles JSON trailing commas, so reports are excluded from formatting.
+exclude = ["evals/reports/**"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "S"]
