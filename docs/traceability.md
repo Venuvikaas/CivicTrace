@@ -12,7 +12,7 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | FND-05 | Exec §4-10 | ADRs + threat-model skeleton + no-secret logging | Phase 0 / task 7 | test_logging_redaction.py | done |
 | CASE-01 | Spec §7.1 | Case/claim/review model | Phase 1 (case shell), 4, 10 | tests/test_phase1_authz.py, test_phase1_cases_api.py, test_audit_chain.py, test_rls_postgres.py | done (case shell; claim states Phase 4/10) |
 | CORP-01 | Spec §7.4 | Immutable source provenance | Phase 2 | tests/test_phase2_ingest.py | done |
-| PROC-01 | Spec §7/S.1 | Sandboxed processing + diagnostics | Phase 3 | — | pending |
+| PROC-01 | Spec §7/S.1 | Sandboxed processing + diagnostics | Phase 3 | tests/test_phase3_processing.py | done |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
 | CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | — | pending |
 | REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | — | pending |

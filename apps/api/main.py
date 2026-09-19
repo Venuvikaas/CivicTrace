@@ -10,6 +10,7 @@ from apps.api.logging import configure_logging
 from apps.api.routers import router
 from apps.api.routers_cases import router as cases_router
 from apps.api.routers_corpus import router as corpus_router
+from apps.api.routers_processing import router as processing_router
 
 configure_logging(settings.log_level)
 
@@ -23,3 +24,4 @@ install_problem_handlers(app)
 app.include_router(router, prefix="/api/v1")
 app.include_router(cases_router, prefix="/api/v1")
 app.include_router(corpus_router, prefix="/api/v1")
+app.include_router(processing_router, prefix="/api/v1")
