@@ -16,6 +16,7 @@ import civictrace.infrastructure.models_ai  # noqa: F401 — register tables
 import civictrace.infrastructure.models_claims  # noqa: F401 — register tables
 import civictrace.infrastructure.models_control  # noqa: F401 — register tables
 import civictrace.infrastructure.models_corpus  # noqa: F401 — register tables
+import civictrace.infrastructure.models_export  # noqa: F401 — register tables
 import civictrace.infrastructure.models_processing  # noqa: F401 — register tables
 import civictrace.infrastructure.models_reconcile  # noqa: F401 — register tables
 import civictrace.infrastructure.models_retrieval  # noqa: F401 — register tables
