@@ -19,7 +19,7 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/reports/retrieval_baseline_v1.json, evals/reports/semantic_baseline_v1.json | done |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
 | CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | tests/test_phase7_control.py | done |
-| REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | — | pending |
+| REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
 | AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9 | — | pending |
 | REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | — | pending |
 | EXP-01 | Spec §7.10 | Redacted reproducible export + offline verifier | Phase 11 | — | pending |

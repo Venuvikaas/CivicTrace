@@ -590,6 +590,16 @@ def invalidate_on_new_version(
     if not earlier_version_id:
         session.flush()
         return 0
+    from civictrace.application.reconcile import invalidate_computations_for_version
+
+    invalidated += invalidate_computations_for_version(
+        session,
+        case_id=case_id,
+        earlier_version_id=earlier_version_id,
+        new_version_id=new_version_id,
+        workspace_id=workspace_id,
+        actor=actor,
+    )
     for decision in (
         session.query(ControllingSourceDecision)
         .filter_by(case_id=case_id, status="confirmed")
