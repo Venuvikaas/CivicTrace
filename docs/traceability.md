@@ -16,7 +16,7 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | CLM-01 | Spec §7.2 | Typed claims, versions, templates, wording policy | Phase 4 | tests/test_phase4_claims.py | done |
 | CLM-02 | Spec §7.3 | Coverage ledger + records requests + vocabulary | Phase 4 | tests/test_phase4_claims.py | done |
 | CLM-03 | Spec §7.5 | Manual exact citations + confirm gates | Phase 4 | tests/test_phase4_claims.py | done |
-| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, evals/reports/retrieval_baseline_v1.json | done (baseline; semantic Phase 6) |
+| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/reports/retrieval_baseline_v1.json, evals/reports/semantic_baseline_v1.json | done |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
 | CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | — | pending |
 | REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | — | pending |

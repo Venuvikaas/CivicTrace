@@ -475,6 +475,7 @@ def run_retrieval(
     routes_requested: list[str] | None = None,
     routes_forbidden: list[str] | None = None,
     version_ids: set[str] | None = None,
+    rerank: bool = False,
 ) -> RetrievalRun:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_read"
@@ -486,12 +487,12 @@ def run_retrieval(
     for name in list(routes_requested or []) + list(routes_forbidden or []):
         if name not in ROUTES:
             raise RetrievalError("invalid_route", f"unknown route: {name}")
-    if routes_requested and "semantic" in routes_requested:
-        raise RetrievalError("invalid_route", "semantic route lands in Phase 6")
     intent = parse_query(query_text, filters)
     routes = [r for r in intent["routes"] if r not in (routes_forbidden or [])]
     if routes_requested:
         routes = [r for r in routes if r in routes_requested]
+        if "semantic" in routes_requested and "semantic" not in routes:
+            routes.append("semantic")  # semantic is opt-in only; never auto-routed
     snapshot = corpus_snapshot(session, ctx)
     fingerprint = capability_fingerprint(session, ctx)
     scope_hash = auth_scope_hash(ctx.workspace_id, ctx.case_id or "", fingerprint)
@@ -535,7 +536,31 @@ def run_retrieval(
             timings["image"] = 0
             continue
         key = _cache_key(ctx, str(snapshot["snapshot_id"]), qhash, route, fingerprint)
-        if key in _ROUTE_CACHE and version_scope is None:
+        if route == "semantic":
+            # Never cached: model activation/registry changes must take
+            # effect immediately; correctness over speed for this route.
+            from civictrace.application.semantic import search_semantic
+
+            start = time.perf_counter()
+            hits, diag = search_semantic(session, ctx, query_text, version_ids=version_scope)
+            timings[route] = int((time.perf_counter() - start) * 1000)
+            if diag.get("code") in ("model_outage", "semantic_no_index"):
+                errors.append(
+                    {
+                        "route": "semantic",
+                        "code": str(diag["code"]),
+                        "detail": str(diag.get("detail", "")),
+                    }
+                )
+            elif int(diag.get("stale_excluded", 0) or 0) > 0:
+                errors.append(
+                    {
+                        "route": "semantic",
+                        "code": "stale_excluded",
+                        "detail": f"{diag['stale_excluded']} stale embeddings excluded",
+                    }
+                )
+        elif key in _ROUTE_CACHE and version_scope is None:
             hits = _ROUTE_CACHE[key]
             timings[route] = 0
         else:
@@ -607,6 +632,28 @@ def run_retrieval(
     run.timings_ms = dict(timings)
     run.errors = list(errors)
     session.flush()
+    if rerank:
+        from civictrace.application.semantic import rerank_candidates
+
+        fused_ids = [
+            c.id
+            for c in session.query(RetrievalCandidate)
+            .filter_by(run_id=run.id)
+            .filter(RetrievalCandidate.fused_rank.between(1, SELECTED_TOP_K))
+            .order_by(RetrievalCandidate.fused_rank)
+            .all()
+        ]
+        record = rerank_candidates(
+            session, ctx, run.id, query_text=query_text, candidate_ids=fused_ids
+        )
+        if record is None:
+            run.errors = list(run.errors) + [
+                {
+                    "route": "rerank",
+                    "code": "rerank_unavailable",
+                    "detail": "reranker unavailable; fused results returned",
+                }
+            ]
     _audit(
         session,
         ctx.workspace_id,
@@ -614,7 +661,7 @@ def run_retrieval(
         "retrieval.run",
         "retrieval_run",
         run.id,
-        after={"routes": routes, "candidates": len(fused)},
+        after={"routes": routes, "candidates": len(fused), "rerank": rerank},
         case_id=ctx.case_id,
     )
     session.commit()
@@ -659,6 +706,10 @@ def replay_run(session: Session, ctx: ActorContext, run_id: str) -> dict[str, An
             hits = search_lexical(session, ctx, run.query_text, recorded or None)
         elif route == "table":
             hits = search_table(session, ctx, run.query_text, recorded or None)
+        elif route == "semantic":
+            from civictrace.application.semantic import search_semantic
+
+            hits, _ = search_semantic(session, ctx, run.query_text, version_ids=recorded or None)
         else:
             hits = []
         ranked[route] = [f"{h['target_type']}:{h['target_id']}" for h in hits]

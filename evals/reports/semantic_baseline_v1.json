@@ -1,0 +1,61 @@
+{
+  "corpus": "canonical synthetic fixture: contract, amendment A2, invoice INV-007",
+  "gates": {
+    "baseline_no_regression": true,
+    "paraphrase_recall_gate": true,
+    "recommended_default_semantic": false
+  },
+  "generated_at": "2026-09-19T09:20:08.828930+00:00",
+  "report": {
+    "arms": {
+      "amended allowed drainage amount": {
+        "fusion": 1.0,
+        "fusion_rerank": 1.0,
+        "lexical": 1.0,
+        "semantic": 1.0
+      },
+      "revised permitted drainage quantity": {
+        "fusion": 1.0,
+        "fusion_rerank": 1.0,
+        "lexical": 1.0,
+        "semantic": 1.0
+      }
+    },
+    "baseline": [
+      {
+        "latency_ms": 16,
+        "query": "LI-042",
+        "recall_at_k": 1.0,
+        "required_route": "exact",
+        "route_present": true,
+        "top_k": 5
+      },
+      {
+        "latency_ms": 8,
+        "query": "1260 m",
+        "recall_at_k": 1.0,
+        "required_route": "table",
+        "route_present": true,
+        "top_k": 5
+      },
+      {
+        "latency_ms": 5,
+        "query": "drainage channel lining",
+        "recall_at_k": 1.0,
+        "required_route": "lexical",
+        "route_present": true,
+        "top_k": 10
+      },
+      {
+        "latency_ms": 10,
+        "query": "INV-007",
+        "recall_at_k": 1.0,
+        "required_route": "exact",
+        "route_present": true,
+        "top_k": 5
+      }
+    ],
+    "model": "fake-embedding-v1",
+    "model_revision": "fake-emb-rev-001"
+  }
+}

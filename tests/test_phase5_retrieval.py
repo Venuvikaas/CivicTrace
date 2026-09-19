@@ -189,10 +189,17 @@ def test_image_route_unavailable_with_reason(client, store_dir):  # type: ignore
     assert all(c["route"] != "exact" for c in forbidden["candidates"])
     bad = client.post(
         f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
-        json={"query_text": "x", "routes_requested": ["semantic"]},
+        json={"query_text": "x", "routes_requested": ["frobnicate"]},
         headers=A,
     )
     assert bad.status_code == 422
+    # Semantic without a built index degrades honestly instead of failing.
+    no_index = client.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={ws}",
+        json={"query_text": "x", "routes_requested": ["semantic"]},
+        headers=A,
+    ).json()
+    assert {e["code"] for e in no_index["errors"]} & {"semantic_no_index", "model_outage"}
 
 
 def test_fusion_determinism_and_run_record(client, store_dir):  # type: ignore[no-untyped-def]

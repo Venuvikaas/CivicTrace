@@ -32,6 +32,7 @@ from civictrace.infrastructure.models_retrieval import (
     RetrievalRun,
     SavedFilter,
 )
+from civictrace.infrastructure.models_semantic import RerankRecord
 from civictrace.infrastructure.oidc import Principal
 
 router = APIRouter(tags=["retrieval"])
@@ -63,6 +64,23 @@ def _run_dto(session: Session, run: RetrievalRun) -> dict[str, Any]:
         for c in fused
         if not c.selected
     ]
+    rerank_row = (
+        session.query(RerankRecord)
+        .filter_by(run_id=run.id)
+        .order_by(RerankRecord.created_at.desc())
+        .first()
+    )
+    rerank: dict[str, Any] = {"status": "not_requested"}
+    if rerank_row is not None:
+        scores = rerank_row.scores if isinstance(rerank_row.scores, dict) else {}
+        ordered = sorted(scores.items(), key=lambda kv: (-float(str(kv[1])), str(kv[0])))
+        rerank = {
+            "status": rerank_row.status,
+            "model_revision": rerank_row.model_revision,
+            "order": [cid for cid, _ in ordered],
+            "scores": scores,
+            "truncation": rerank_row.truncation,
+        }
     return {
         "id": run.id,
         "query_hash": run.query_hash,
@@ -73,6 +91,7 @@ def _run_dto(session: Session, run: RetrievalRun) -> dict[str, Any]:
         "corpus_snapshot": run.corpus_snapshot,
         "timings_ms": run.timings_ms,
         "errors": run.errors,
+        "rerank": rerank,
         "candidates": [
             {
                 "id": c.id,
@@ -119,6 +138,7 @@ def post_retrieval_run(
             filters=dict(filters) if isinstance(filters, dict) else {},
             routes_requested=list(requested) if isinstance(requested, list) else None,
             routes_forbidden=list(forbidden) if isinstance(forbidden, list) else None,
+            rerank=bool(body.get("rerank", False)),
         )
     except RetrievalError as e:
         return _retrieval_error(request, e)

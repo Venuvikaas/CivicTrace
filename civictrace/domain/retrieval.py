@@ -14,10 +14,16 @@ ROUTER_VERSION = "router-v1"
 FUSION_VERSION = "rrf-v1-k60"
 INDEX_VERSION = "index-v1-lexical"
 
-ROUTES = ("exact", "metadata", "lexical", "table", "image")
+ROUTES = ("exact", "metadata", "lexical", "table", "image", "semantic")
 
 # Versioned fusion weights (tuned only from benchmark evidence).
-FUSION_WEIGHTS: dict[str, float] = {"exact": 3.0, "table": 2.0, "lexical": 1.0, "metadata": 1.0}
+FUSION_WEIGHTS: dict[str, float] = {
+    "exact": 3.0,
+    "table": 2.0,
+    "lexical": 1.0,
+    "metadata": 1.0,
+    "semantic": 2.0,
+}
 RRF_K = 60
 
 METADATA_ALLOWLIST = (

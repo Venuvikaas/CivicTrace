@@ -13,6 +13,7 @@ from apps.api.routers_claims import router as claims_router
 from apps.api.routers_corpus import router as corpus_router
 from apps.api.routers_processing import router as processing_router
 from apps.api.routers_retrieval import router as retrieval_router
+from apps.api.routers_semantic import router as semantic_router
 
 configure_logging(settings.log_level)
 
@@ -29,3 +30,4 @@ app.include_router(corpus_router, prefix="/api/v1")
 app.include_router(claims_router, prefix="/api/v1")
 app.include_router(processing_router, prefix="/api/v1")
 app.include_router(retrieval_router, prefix="/api/v1")
+app.include_router(semantic_router, prefix="/api/v1")
