@@ -1,0 +1,57 @@
+# CivicTrace demo jurisdiction pack — fixture-specific, explicitly non-legal.
+# Authority and limitations are cited by every template loaded from this pack.
+pack_id: civictrace-demo-pack
+version: v1
+authority: "Synthetic demo fixture. Not a legal authority; valid only for the canonical demo corpus."
+limitations: "Quantities/tolerances are test data. Never cite as jurisdictional rules."
+signature: dev-unsigned
+templates:
+  - key: quantity-variance-v1
+    claim_type: quantity_variance
+    assertion_required: [line_item_ref, permitted_quantity, invoiced_quantity, unit]
+    evidence_classes:
+      - {key: original_boq, class: original_schedule, required: true, rationale: "Baseline permitted quantity."}
+      - {key: amendment, class: amendment_schedule, required: true, rationale: "Controlling amendment, if any."}
+      - {key: invoice_line, class: invoice_line, required: true, rationale: "Invoiced quantity under review."}
+      - {key: measurement, class: measurement_record, required: false, rationale: "Corroborating measurement."}
+      - {key: acceptance, class: acceptance_certificate, required: false, rationale: "Acceptance evidence if collected."}
+      - {key: tolerance_rule, class: tolerance_rule, required: true, rationale: "Fixture tolerance rule."}
+    valid_roles: [supports, contradicts, contextualizes, defines]
+    controlling_source_needs: [permitted_quantity, invoiced_quantity]
+    recipe_refs: [quantity_permitted_vs_invoiced]
+    review_policy: {min_reviewers: 1, independent_challenge: true}
+    wording_rules: "Neutral wording only. State deltas and corpus limits; no accusation."
+  - key: payment-support-v1
+    claim_type: payment_support
+    assertion_required: [invoice_ref, amount, currency, supporting_doc_ref]
+    evidence_classes:
+      - {key: invoice, class: invoice, required: true, rationale: "Payment claim document."}
+      - {key: supporting_doc, class: supporting_record, required: true, rationale: "Supporting measurement or delivery record."}
+      - {key: contract_terms, class: contract_terms, required: false, rationale: "Applicable payment terms."}
+    valid_roles: [supports, contradicts, contextualizes, defines]
+    controlling_source_needs: [amount]
+    recipe_refs: [amount_line_recomputation]
+    review_policy: {min_reviewers: 1, independent_challenge: true}
+    wording_rules: "Neutral wording only. State deltas and corpus limits; no accusation."
+  - key: milestone-timing-v1
+    claim_type: milestone_timing
+    assertion_required: [milestone_ref, planned_date, actual_date]
+    evidence_classes:
+      - {key: schedule, class: programme_schedule, required: true, rationale: "Planned milestone date."}
+      - {key: inspection, class: inspection_record, required: true, rationale: "Observed or accepted date evidence."}
+    valid_roles: [supports, contradicts, contextualizes, defines]
+    controlling_source_needs: [actual_date]
+    recipe_refs: [milestone_date_comparison]
+    review_policy: {min_reviewers: 1, independent_challenge: true}
+    wording_rules: "Neutral wording only. State deltas and corpus limits; no accusation."
+  - key: evidence-completeness-v1
+    claim_type: evidence_completeness
+    assertion_required: [evidence_class, expected_count]
+    evidence_classes:
+      - {key: required_class, class: required_evidence, required: true, rationale: "The evidence class under review."}
+      - {key: search_record, class: search_record, required: true, rationale: "Record of corpus search performed."}
+    valid_roles: [supports, contextualizes, defines]
+    controlling_source_needs: []
+    recipe_refs: []
+    review_policy: {min_reviewers: 1, independent_challenge: false}
+    wording_rules: "Corpus absence is 'not present in the collected corpus', never 'does not exist'."
