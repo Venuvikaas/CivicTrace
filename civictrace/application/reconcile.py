@@ -497,6 +497,9 @@ def run_computation(
     )
     session.add(computation)
     session.flush()
+    from civictrace.application.review import invalidate_active_snapshots
+
+    invalidate_active_snapshots(session, ctx, claim_id, "computation run")
     _audit(
         session,
         ctx.workspace_id,

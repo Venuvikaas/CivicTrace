@@ -17,7 +17,7 @@ templates:
       - {key: acceptance, class: acceptance_certificate, required: false, rationale: "Acceptance evidence if collected."}
       - {key: tolerance_rule, class: tolerance_rule, required: true, rationale: "Fixture tolerance rule."}
     valid_roles: [supports, contradicts, contextualizes, defines]
-    controlling_source_needs: [permitted_quantity, invoiced_quantity]
+    controlling_source_needs: [permitted, invoiced]
     recipe_refs: [quantity_permitted_vs_invoiced]
     review_policy: {min_reviewers: 1, independent_challenge: true}
     wording_rules: "Neutral wording only. State deltas and corpus limits; no accusation."

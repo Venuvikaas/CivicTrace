@@ -15,13 +15,47 @@ CLAIM_TYPES = (
     "evidence_completeness",
 )
 
-# Claim lifecycle subset implemented in Phase 4. `ready_for_challenge` is
-# intentionally unreachable: readiness_gates() reports the unmet gate list.
-CLAIM_STATES = ("draft", "evidence_gathering", "ready_for_challenge")
+# Full claim lifecycle (EXECUTION.md §6.1). Forward transitions through
+# reviewed/disputed/unresolved/approved/corrected/retracted run through
+# review commands (application/review.py), never generic transitions —
+# except draft -> evidence_gathering and evidence_gathering ->
+# ready_for_challenge, which the generic transition owns with full gates.
+CLAIM_STATES = (
+    "draft",
+    "evidence_gathering",
+    "ready_for_challenge",
+    "reviewed",
+    "disputed",
+    "unresolved",
+    "approved_for_export",
+    "corrected",
+    "retracted",
+)
 CLAIM_TRANSITIONS: dict[str, frozenset[str]] = {
     "draft": frozenset({"evidence_gathering"}),
-    "evidence_gathering": frozenset(),
+    "evidence_gathering": frozenset({"ready_for_challenge"}),
     "ready_for_challenge": frozenset(),
+    "reviewed": frozenset(),
+    "disputed": frozenset(),
+    "unresolved": frozenset({"evidence_gathering"}),
+    "approved_for_export": frozenset(),
+    "corrected": frozenset({"evidence_gathering"}),
+    "retracted": frozenset(),
+}
+
+# Review-driven edges (applied by review commands with policy checks).
+REVIEW_TRANSITIONS: dict[str, frozenset[str]] = {
+    "ready_for_challenge": frozenset({"reviewed", "disputed", "evidence_gathering"}),
+    "reviewed": frozenset(
+        {"disputed", "unresolved", "approved_for_export", "evidence_gathering", "corrected"}
+    ),
+    "disputed": frozenset({"evidence_gathering", "unresolved", "corrected"}),
+    "unresolved": frozenset({"evidence_gathering", "corrected"}),
+    "approved_for_export": frozenset({"corrected", "retracted"}),
+    "corrected": frozenset({"evidence_gathering", "retracted"}),
+    "evidence_gathering": frozenset({"ready_for_challenge"}),
+    "draft": frozenset({"evidence_gathering"}),
+    "retracted": frozenset(),
 }
 
 COVERAGE_STATES = (
@@ -103,8 +137,9 @@ def readiness_gates(
     requirements: list[dict[str, Any]],
     links_confirmed: int,
 ) -> list[str]:
-    """Unmet-gate list. Phase 4 never returns empty: challenge workflow
-    (Phase 10) is the gate that cannot be satisfied yet."""
+    """Basic unmet-gate list. Review commands extend this with the full
+    Phase 10 validator (challenge snapshot, computations, control,
+    alternatives, disputes, wording)."""
     gates: list[str] = []
     if state == "draft":
         gates.append("claim is draft: move to evidence_gathering to begin")
@@ -113,5 +148,4 @@ def readiness_gates(
             gates.append(f"required evidence class unsearched: {req.get('key')}")
     if links_confirmed == 0:
         gates.append("no confirmed evidence links on the current version")
-    gates.append("phase_gate: ready_for_challenge requires the Phase 10 challenge workflow")
     return gates

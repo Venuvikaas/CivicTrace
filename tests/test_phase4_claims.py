@@ -476,7 +476,9 @@ def test_readiness_gates_block_challenge(client):  # type: ignore[no-untyped-def
         f"/api/v1/claims/{claim['id']}/readiness?workspace_id={ws}&case_id={case}", headers=A
     ).json()
     assert readiness["ready"] is False
-    assert any("Phase 10" in g for g in readiness["unmet_gates"])
+    # Full Phase 10 validator: draft state, unsearched requirements, no links.
+    assert any("draft" in g for g in readiness["unmet_gates"])
+    assert any("unconfirmed" in g or "no confirmed" in g for g in readiness["unmet_gates"])
     blocked = client.post(
         f"/api/v1/claims/{claim['id']}/transition?workspace_id={ws}&case_id={case}",
         json={"to_state": "ready_for_challenge"},

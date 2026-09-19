@@ -21,6 +21,6 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | tests/test_phase7_control.py | done |
 | REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
 | AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9 | tests/test_phase9_ai.py, evals/reports/ai_proposals_v1.json | done |
-| REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | — | pending |
+| REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | tests/test_phase10_review.py | done |
 | EXP-01 | Spec §7.10 | Redacted reproducible export + offline verifier | Phase 11 | — | pending |
 | E2E-01 | Exec §11-12 | Canonical E2E + hardening + release gate | Phase 12 | — | pending |

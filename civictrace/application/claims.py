@@ -23,7 +23,6 @@ from civictrace.domain.claims import (
     METADATA_FIELDS,
     check_coverage_transition,
     check_wording,
-    readiness_gates,
 )
 from civictrace.domain.identity import DomainError, utcnow
 from civictrace.infrastructure.models_claims import (
@@ -278,6 +277,7 @@ def edit_claim(
     )
     session.add(version)
     session.flush()
+    _invalidate_review(session, ctx, claim.id, "claim edited")
     _audit(
         session,
         ctx.workspace_id,
@@ -370,6 +370,7 @@ def adapt_template(
             )
         )
     session.flush()
+    _invalidate_review(session, ctx, claim.id, "template adapted")
     _audit(
         session,
         ctx.workspace_id,
@@ -393,8 +394,16 @@ def transition_claim(session: Session, ctx: ActorContext, claim_id: str, to_stat
     if to_state not in allowed:
         gates = get_readiness(session, ctx, claim_id)
         raise ClaimsError(
-            "transition_blocked", f"cannot move {claim.state} -> {to_state}; unmet gates: {gates}"
+            "transition_blocked",
+            f"cannot move {claim.state} -> {to_state}; use review commands; unmet gates: {gates}",
         )
+    if to_state == "ready_for_challenge":
+        gates = get_readiness(session, ctx, claim_id)
+        if gates:
+            raise ClaimsError(
+                "transition_blocked",
+                f"cannot move {claim.state} -> {to_state}; unmet gates: {gates}",
+            )
     claim.state = to_state
     claim.updated_at = utcnow()
     session.flush()
@@ -467,6 +476,7 @@ def set_coverage(
         )
     )
     session.flush()
+    _invalidate_review(session, ctx, req.claim_id, "coverage changed")
     _audit(
         session,
         ctx.workspace_id,
@@ -643,6 +653,7 @@ def propose_link(
     )
     session.add(link)
     session.flush()
+    _invalidate_review(session, ctx, version.claim_id, "evidence proposed")
     _audit(
         session,
         ctx.workspace_id,
@@ -729,6 +740,7 @@ def confirm_link(
     link.review_reason = reason[:2000]
     link.updated_at = utcnow()
     session.flush()
+    _invalidate_review(session, ctx, link.claim_id, "evidence confirmed")
     _audit(
         session,
         ctx.workspace_id,
@@ -760,6 +772,7 @@ def reject_link(
     link.review_reason = reason[:2000]
     link.updated_at = utcnow()
     session.flush()
+    _invalidate_review(session, ctx, link.claim_id, "evidence rejected")
     _audit(
         session,
         ctx.workspace_id,
@@ -800,30 +813,18 @@ def add_comment(
 
 
 def get_readiness(session: Session, ctx: ActorContext, claim_id: str) -> list[str]:
-    claim = get_claim(session, ctx, claim_id)
-    reqs: list[dict[str, Any]] = []
-    for req in session.query(EvidenceRequirement).filter_by(claim_id=claim.id).all():
-        entry = session.query(CoverageEntry).filter_by(requirement_id=req.id).one_or_none()
-        reqs.append(
-            {
-                "key": req.requirement_key,
-                "required": req.required,
-                "coverage": entry.state if entry else None,
-            }
-        )
-    current = (
-        session.query(ClaimVersion)
-        .filter_by(claim_id=claim.id, version_no=claim.version_no)
-        .one_or_none()
-    )
-    confirmed = 0
-    if current is not None:
-        confirmed = (
-            session.query(EvidenceLink)
-            .filter_by(claim_version_id=current.id, status="confirmed")
-            .count()
-        )
-    return readiness_gates(state=claim.state, requirements=reqs, links_confirmed=confirmed)
+    """Full Phase 10 readiness validator (superset of the basic gates)."""
+    get_claim(session, ctx, claim_id)  # authorization + existence first
+    from civictrace.application.review import full_gates
+
+    return full_gates(session, ctx, claim_id)
+
+
+def _invalidate_review(session: Session, ctx: ActorContext, claim_id: str, reason: str) -> None:
+    """Eager material-change hook: flush-only, caller owns the transaction."""
+    from civictrace.application.review import invalidate_active_snapshots
+
+    invalidate_active_snapshots(session, ctx, claim_id, reason)
 
 
 __all__ = ["ClaimsError", "LINK_STATUSES"]
