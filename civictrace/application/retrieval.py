@@ -39,6 +39,7 @@ from civictrace.domain.retrieval import (
     trigram_sim,
 )
 from civictrace.infrastructure.models_claims import EvidenceLink
+from civictrace.infrastructure.models_control import SupersessionRelationship
 from civictrace.infrastructure.models_corpus import (
     OriginalArtifact,
     Source,
@@ -588,6 +589,11 @@ def run_retrieval(
     successor_later = {
         lnk.earlier_version_id
         for lnk in session.query(SourceVersionLink).filter_by(workspace_id=ctx.workspace_id).all()
+    } | {
+        rel.earlier_version_id
+        for rel in session.query(SupersessionRelationship)
+        .filter_by(workspace_id=ctx.workspace_id, status="confirmed")
+        .all()
     }
     for fused_rank, (key, fused_score, route_ranks) in enumerate(fused, start=1):
         h = hit_by_key[key]

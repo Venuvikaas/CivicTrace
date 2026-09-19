@@ -319,6 +319,18 @@ def finalize_upload(
                 created_at=utcnow(),
             )
         )
+        # Phase 7: a new version explicitly invalidates dependent control
+        # decisions through dependency records — never a silent switch.
+        from civictrace.application.control import invalidate_on_new_version
+
+        invalidate_on_new_version(
+            session,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id or "",
+            actor=ctx.user_id,
+            new_version_id=version.id,
+            earlier_version_id=earlier.id,
+        )
 
     job = ProcessingJob(
         id=new_id(),

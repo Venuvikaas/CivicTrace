@@ -18,7 +18,7 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | CLM-03 | Spec §7.5 | Manual exact citations + confirm gates | Phase 4 | tests/test_phase4_claims.py | done |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/reports/retrieval_baseline_v1.json, evals/reports/semantic_baseline_v1.json | done |
 | RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | — | pending |
-| CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | — | pending |
+| CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | tests/test_phase7_control.py | done |
 | REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | — | pending |
 | AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9 | — | pending |
 | REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | — | pending |
