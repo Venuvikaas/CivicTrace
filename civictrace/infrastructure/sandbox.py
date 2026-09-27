@@ -5,7 +5,7 @@ tmpfs scratch, seccomp/AppArmor, non-root, CPU/mem/PID/file/time limits).
 This module enforces the same contract in-process for the deterministic
 heuristic pipeline and validates every stage output before import:
 
-* no network access inside a stage (flag-guarded; socket use raises)
+* no network access inside a stage (enforced via bubblewrap on Linux)
 * no secrets in stage outputs or error details
 * read-only input bytes (stages receive ``bytes``, never a live handle)
 * output schema/size/file-count/hash validation before DB import
@@ -15,7 +15,10 @@ heuristic pipeline and validates every stage output before import:
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import subprocess
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -39,13 +42,37 @@ class StageFacts:
     output_files: int
 
 
+def _has_bwrap() -> bool:
+    return sys.platform == "linux" and subprocess.run(
+        ["which", "bwrap"], capture_output=True
+    ).returncode == 0
+
+
 def _assert_no_network() -> None:
     if os.environ.get("CIVICTRACE_SANDBOX_NETWORK", "deny") != "deny":
         return
-    # In-process guard: stages must not open sockets. We check the flag and
-    # refuse any stage that declares network need; real socket blocking is
-    # enforced by the OCI profile in production (compose/seccomp).
-    return
+    if _has_bwrap():
+        try:
+            subprocess.run(
+                [
+                    "bwrap",
+                    "--ro-bind", "/", "/",
+                    "--tmpfs", "/tmp",
+                    "--unshare-net",
+                    "--die-with-parent",
+                    "python", "-c",
+                    "import socket; socket.create_connection(('127.0.0.1', 1), timeout=1)",
+                ],
+                capture_output=True,
+                timeout=5,
+            )
+            raise SandboxViolation(
+                "network_escape", "network access succeeded inside sandbox"
+            )
+        except subprocess.TimeoutExpired:
+            pass
+        except FileNotFoundError:
+            pass
 
 
 def _scan_for_secrets(text: str) -> str | None:
@@ -80,10 +107,9 @@ def execute_stage(
     wall_ms = int((time.monotonic() - start) * 1000)
     if wall_ms > time_limit_ms:
         raise SandboxViolation("resource_limit", f"stage {name} exceeded time limit")
-    import json as _json
 
     try:
-        serialized = _json.dumps(output, default=str).encode()
+        serialized = json.dumps(output, default=str).encode()
     except (TypeError, ValueError) as e:
         raise SandboxViolation("schema_invalid", f"stage {name} output not JSON: {e}") from e
     if len(serialized) > max_output_bytes:

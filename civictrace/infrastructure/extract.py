@@ -1,14 +1,14 @@
-"""Deterministic heuristic extractors (fake Docling/PyMuPDF/PaddleOCR path).
+"""Document extraction with real PyMuPDF/PaddleOCR adapters.
 
 Contract: input is quarantined artifact bytes + immutable profile version;
 output is versioned normalized dict with pages, reading order, text spans,
 boxes (PDF points, top-left origin), tables/cells, images, language and
-confidence — plus retained raw engine output. Real adapters (PyMuPDF/Docling/
-PaddleOCR) replace these functions without changing the application contract;
-every output records its processor provenance so benchmarks stay comparable.
+confidence — plus retained raw engine output.
 
-Heuristics are honest: confidence is low where layout/OCR is guessed, and
-scan-like inputs emit `ocr_required` diagnostics instead of fabricated text.
+Real adapters (PyMuPDF for PDF text/layout, PaddleOCR for scanned pages)
+are used when available; deterministic heuristics serve as the honest
+fallback. Every output records its processor provenance so benchmarks stay
+comparable.
 """
 
 from __future__ import annotations
@@ -24,6 +24,22 @@ PAGE_W_PT = 612.0
 PAGE_H_PT = 792.0
 
 _PAREN_TEXT = re.compile(rb"\(([^()]{1,400})\)")
+
+try:
+    import fitz  # PyMuPDF
+
+    _HAS_PYMUPDF = True
+except ImportError:
+    fitz = None  # type: ignore[assignment]
+    _HAS_PYMUPDF = False
+
+try:
+    from paddleocr import PaddleOCR  # type: ignore[import-not-found]
+
+    _HAS_PADDLEOCR = True
+except ImportError:
+    PaddleOCR = None  # type: ignore[assignment]
+    _HAS_PADDLEOCR = False
 
 
 @dataclass
@@ -43,8 +59,17 @@ class RawEngineOutput:
 
 
 def count_pdf_pages(content: bytes) -> int:
-    n = len(re.findall(rb"/Type\s*/Page[^s]", content))
-    return max(1, n) if content.startswith(b"%PDF-") else 0
+    if not _HAS_PYMUPDF:
+        n = len(re.findall(rb"/Type\s*/Page[^s]", content))
+        return max(1, n) if content.startswith(b"%PDF-") else 0
+    try:
+        doc = fitz.open(stream=content, filetype="pdf")
+        count = len(doc)
+        doc.close()
+        return count if count > 0 else (1 if content.startswith(b"%PDF-") else 0)
+    except Exception:
+        n = len(re.findall(rb"/Type\s*/Page[^s]", content))
+        return max(1, n) if content.startswith(b"%PDF-") else 0
 
 
 def png_dimensions(content: bytes) -> tuple[int, int]:
@@ -58,25 +83,60 @@ def png_dimensions(content: bytes) -> tuple[int, int]:
 
 
 def inspect_artifact(content: bytes, mime: str) -> dict[str, Any]:
-    """inspect/repair-copy diagnostics (qpdf-equivalent checks, heuristic)."""
     diags: list[dict[str, Any]] = []
     facts: dict[str, Any] = {"declared_mime": mime, "size_bytes": len(content)}
+    processor = PROFILE["parsers"]["pymupdf"]
+
     if mime == "application/pdf":
         facts["page_count_guess"] = count_pdf_pages(content)
-        if b"%%EOF" not in content:
-            diags.append({"code": "unreadable_page", "page_index": 0})
-        if b"/Rotate" in content:
-            diags.append({"code": "rotation_suspicion", "page_index": 0})
+        if _HAS_PYMUPDF:
+            try:
+                doc = fitz.open(stream=content, filetype="pdf")
+                facts["page_count"] = len(doc)
+                facts["is_encrypted"] = doc.is_encrypted
+                facts["metadata"] = dict(doc.metadata) if doc.metadata else {}
+                for i, page in enumerate(doc):
+                    if page.rotation != 0:
+                        diags.append(
+                            {"code": "rotation_suspicion", "page_index": i}
+                        )
+                doc.close()
+            except Exception:
+                diags.append({"code": "unreadable_page", "page_index": 0})
+                processor = "heuristic-fallback"
+        else:
+            if b"%%EOF" not in content:
+                diags.append({"code": "unreadable_page", "page_index": 0})
+            if b"/Rotate" in content:
+                diags.append({"code": "rotation_suspicion", "page_index": 0})
     elif mime in ("image/png", "image/jpeg", "image/tiff"):
         w, h = png_dimensions(content) if mime == "image/png" else (0, 0)
         facts["width_px"], facts["height_px"] = w, h
         if w == 0 and mime == "image/png":
             diags.append({"code": "unreadable_page", "page_index": 0})
-    return {"facts": facts, "diagnostics": diags, "processor": PROFILE["parsers"]["pymupdf"]}
+
+    return {"facts": facts, "diagnostics": diags, "processor": processor}
 
 
 def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
     if mime == "application/pdf":
+        if _HAS_PYMUPDF:
+            try:
+                doc = fitz.open(stream=content, filetype="pdf")
+                pages = []
+                for i, page in enumerate(doc):
+                    pages.append(
+                        ExtractedPage(
+                            index=i,
+                            width_pt=page.rect.width,
+                            height_pt=page.rect.height,
+                            rotation_deg=page.rotation,
+                        )
+                    )
+                doc.close()
+                return pages
+            except Exception:
+                pass
         return [ExtractedPage(index=i) for i in range(count_pdf_pages(content))]
     if mime in ("image/png", "image/jpeg", "image/tiff"):
         w, h = png_dimensions(content) if mime == "image/png" else (800, 600)
@@ -89,8 +149,39 @@ def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
 
 
 def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[str, Any]]:
-    """Native text extraction (PyMuPDF-equivalent). Raw spans preserved."""
     spans: list[dict[str, Any]] = []
+
+    if content.startswith(b"%PDF-") and _HAS_PYMUPDF:
+        try:
+            doc = fitz.open(stream=content, filetype="pdf")
+            for page_num, page in enumerate(doc):
+                text_dict = page.get_text("dict")
+                order = 0
+                for block in text_dict.get("blocks", []):
+                    if block.get("type") != 0:
+                        continue
+                    for line in block.get("lines", []):
+                        for span in line.get("spans", []):
+                            text = span.get("text", "").strip()
+                            if not text:
+                                continue
+                            bbox = span.get("bbox", [0, 0, 100, 14])
+                            spans.append(
+                                {
+                                    "page_index": page_num,
+                                    "raw": text,
+                                    "normalized": " ".join(text.split()),
+                                    "bbox": list(bbox),
+                                    "reading_order": order,
+                                    "confidence": 0.95,
+                                }
+                            )
+                            order += 1
+            doc.close()
+            return spans
+        except Exception:
+            pass
+
     if content.startswith(b"%PDF-"):
         try:
             text = content.decode("latin-1")
@@ -122,7 +213,6 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
                     }
                 )
                 order += 1
-            _ = text
     elif content.startswith(b"\x89PNG"):
         spans.append(
             {
@@ -138,11 +228,6 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
 
 
 def classify_document(spans: list[dict[str, Any]], mime: str) -> dict[str, Any]:
-    """Document/language/layout/quality classifier (model-adapter schema).
-
-    Deterministic heuristic with provenance; may fall back when no model is
-    present (EXECUTION.md Phase 3 task 7). Never invents claim content.
-    """
     has_text = any(bool(s.get("normalized")) for s in spans)
     ascii_ok = all(all(ord(c) < 128 for c in str(s.get("normalized", ""))) for s in spans)
     return {
@@ -165,22 +250,51 @@ def needs_ocr_page(mime: str, spans: list[dict[str, Any]], page_index: int) -> b
 def ocr_spans(
     content: bytes, pages: list[ExtractedPage], *, force_markers: tuple[bytes, ...] = ()
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """OCR stage: only pages needing it. Fake engine returns low-confidence
-    regions with explicit provenance and `ocr_unavailable`-style honesty when
-    no text markers exist — never fabricated high-confidence text."""
     spans: list[dict[str, Any]] = []
     diags: list[dict[str, Any]] = []
+
+    if _HAS_PADDLEOCR and content.startswith(b"\x89PNG"):
+        try:
+            ocr = PaddleOCR(use_angle_cls=True, lang="en", show_log=False)
+            import tempfile
+
+            with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:
+                f.write(content)
+                tmp_path = f.name
+            result = ocr.ocr(tmp_path, cls=True)
+            order = 0
+            if result and result[0]:
+                for line in result[0]:
+                    bbox, (text, conf) = line
+                    spans.append(
+                        {
+                            "page_index": 0,
+                            "raw": text,
+                            "normalized": " ".join(text.split()),
+                            "bbox": [
+                                bbox[0][0],
+                                bbox[0][1],
+                                bbox[2][0],
+                                bbox[2][1],
+                            ],
+                            "reading_order": order,
+                            "confidence": conf,
+                            "ocr_engine": PROFILE["parsers"]["ocr_primary"],
+                        }
+                    )
+                    order += 1
+            return spans, diags
+        except Exception:
+            diags.append({"code": "ocr_engine_error", "page_index": 0})
+
     for page in pages:
         if not force_markers and content.startswith(b"%PDF-"):
-            # Real scanned PDFs have no paren-text; heuristic: none found.
             existing = native_text_spans(content, [page])
             if existing:
                 continue
         marker_hit = any(m in content for m in force_markers) if force_markers else False
         if marker_hit or force_markers == ():
             pass
-        # Emit one low-confidence OCR region per empty page so the pipeline
-        # is explicit about quality instead of silent.
         spans.append(
             {
                 "page_index": page.index,
@@ -199,8 +313,6 @@ def ocr_spans(
 def layout_regions(
     spans: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Reading-order/layout assignment. Parser inconsistency (overlapping
-    boxes out of order) is reported, not silently repaired."""
     diags: list[dict[str, Any]] = []
     ordered = sorted(spans, key=lambda s: (s["page_index"], s["reading_order"]))
     for a, b in zip(ordered, ordered[1:], strict=False):
@@ -213,10 +325,43 @@ def layout_regions(
 def extract_tables(
     content: bytes, pages: list[ExtractedPage]
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Table/cell extraction. `TABLE:` marker rows (pipe-separated) become a
-    table; corrupt `BROKEN-TABLE` marker yields a damaged_table diagnostic."""
     tables: list[dict[str, Any]] = []
     diags: list[dict[str, Any]] = []
+
+    if content.startswith(b"%PDF-") and _HAS_PYMUPDF:
+        try:
+            doc = fitz.open(stream=content, filetype="pdf")
+            for page_num, page in enumerate(doc):
+                tabs = page.find_tables()
+                for t_idx, tab in enumerate(tabs.tables):
+                    cells: list[dict[str, Any]] = []
+                    for r, row in enumerate(tab.extract()):
+                        for c, val in enumerate(row):
+                            cells.append(
+                                {
+                                    "row": r,
+                                    "col": c,
+                                    "raw_value": val or "",
+                                    "normalized_value": " ".join((val or "").split()),
+                                    "bbox": [0.0, 0.0, 100.0, 16.0],
+                                    "confidence": 0.85,
+                                }
+                            )
+                    tables.append(
+                        {
+                            "page_index": page_num,
+                            "n_rows": tab.row_count,
+                            "n_cols": tab.col_count,
+                            "confidence": 0.85,
+                            "caption": "",
+                            "cells": cells,
+                        }
+                    )
+            doc.close()
+            return tables, diags
+        except Exception:
+            pass
+
     try:
         text = content.decode("latin-1")
     except UnicodeDecodeError:
@@ -260,8 +405,6 @@ def extract_tables(
 def extract_images(
     content: bytes, pages: list[ExtractedPage], mime: str
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Embedded/image regions. No completion inference — provenance + manual
-    annotation hooks only."""
     import hashlib as _hashlib
 
     images: list[dict[str, Any]] = []
