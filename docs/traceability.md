@@ -1,25 +1,199 @@
-# Traceability (Phase 0)
+# Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
-One row per Product Specification requirement. No phase closes with an
-unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
+Source: `CivicTrace_Revised_Product_Idea.md`. Status: done = verified by test/artifact;
+partial = implemented with known gap; pending = not yet started.
 
-| Req ID | Source § | Requirement | Phase/Task | Tests | Status |
-|---|---|---|---|---|---|
-| FND-01 | Exec §8 Ph0 | Reproducible repo boots, health endpoints, UI shell, CI | Phase 0 / tasks 1-4 | tests/test_api_health.py, test_phase0_contracts.py | done |
-| FND-02 | Exec §8 Ph0 | Schema/version conventions, OpenAPI client, Problem Details | Phase 0 / task 3 | test_api_health.py (problem details), export_openapi --check | done |
-| FND-03 | Exec §9 | Eval schema, gates, slice vocabulary, empty-dataset baseline | Phase 0 / task 5 | test_phase0_contracts.py, evals/runner.py | done |
-| FND-04 | Exec §11 | Canonical fixture manifest, six placeholder docs, synthetic rights | Phase 0 / task 6 | test_phase0_contracts.py | done |
-| FND-05 | Exec §4-10 | ADRs + threat-model skeleton + no-secret logging | Phase 0 / task 7 | test_logging_redaction.py | done |
-| CASE-01 | Spec §7.1 | Case/claim/review model | Phase 1 (case shell), 4, 10 | tests/test_phase1_authz.py, test_phase1_cases_api.py, test_audit_chain.py, test_rls_postgres.py | done (case shell; claim states Phase 4/10) |
-| CORP-01 | Spec §7.4 | Immutable source provenance | Phase 2 | tests/test_phase2_ingest.py | done |
-| PROC-01 | Spec §7/S.1 | Sandboxed processing + diagnostics | Phase 3 | tests/test_phase3_processing.py | done |
-| CLM-01 | Spec §7.2 | Typed claims, versions, templates, wording policy | Phase 4 | tests/test_phase4_claims.py | done |
-| CLM-02 | Spec §7.3 | Coverage ledger + records requests + vocabulary | Phase 4 | tests/test_phase4_claims.py | done |
-| CLM-03 | Spec §7.5 | Manual exact citations + confirm gates | Phase 4 | tests/test_phase4_claims.py | done |
-| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6,12 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/runner.py, evals/reports/fusion_canonical@v1_dev_*.json | done |
-| CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | tests/test_phase7_control.py | done |
-| REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
-| AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9,12 | tests/test_phase9_ai.py, evals/runner.py, evals/reports/adversarial_canonical@v1_dev_*.json | done |
-| REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | tests/test_phase10_review.py | done |
-| EXP-01 | Spec §7.10 | Redacted reproducible export + offline verifier | Phase 11 | tests/test_phase11_export.py | done |
-| E2E-01 | Exec §11-12 | Canonical E2E + hardening + release gate | Phase 12 | tests/test_phase12_canonical.py, tests/test_phase12_ops.py, scripts/demo.py, scripts/load_test.py, scripts/chaos_test.py, scripts/backup_restore_drill.py, docs/adr/019-phase12-release.md, docs/runbooks/operations.md | done |
+## §5.A Case and claim layer
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| CASE-01 | Durable cases with scope, participants, disclosure status | Phase 1,4,10 | tests/test_phase1_cases_api.py, test_audit_chain.py | done |
+| CASE-02 | Typed claims (quantity variance, milestone timing, etc.) | Phase 4 | tests/test_phase4_claims.py | done |
+| CASE-03 | Claim versions with visible changes | Phase 4 | tests/test_phase4_claims.py | done |
+| CASE-04 | Evidence roles (supports, contradicts, contextualizes, defines, supersedes) | Phase 4 | tests/test_phase4_claims.py | done |
+| CASE-05 | Workflow states (draft → gathering → ready → reviewed → approved → corrected → retracted) | Phase 4,10 | tests/test_phase4_claims.py, test_phase10_review.py | done |
+| CASE-06 | Reviewer decisions and comments | Phase 10 | tests/test_phase10_review.py | done |
+| CASE-07 | Alternative explanations | Phase 10 | tests/test_phase10_review.py | done |
+| CASE-08 | Disputes | Phase 10 | tests/test_phase10_review.py | done |
+| CASE-09 | Corrections create linked versions | Phase 10 | tests/test_phase10_review.py | done |
+| CASE-10 | Retractions | Phase 10 | tests/test_phase10_review.py | done |
+
+## §5.B Evidence sufficiency layer
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| EVT-01 | Configurable evidence templates per claim type | Phase 4 | tests/test_phase4_claims.py | done |
+| EVT-02 | Templates versioned | Phase 4 | tests/test_phase4_claims.py | done |
+| EVT-03 | Corpus coverage ledger per expected record | Phase 4 | tests/test_phase4_claims.py | done |
+| EVT-04 | Coverage states: found, pending, unavailable, redacted, rejected, superseded, not_searched | Phase 4 | tests/test_phase4_claims.py | done |
+| EVT-05 | "Not present in corpus" ≠ "does not exist" | Phase 4 | tests/test_phase4_claims.py | done |
+| EVT-06 | Missing-record items with assignment + tracking | Phase 4 | tests/test_phase4_claims.py | partial (assignment UI pending F-07) |
+| EVT-07 | Records request workflow | Phase 4 | tests/test_phase4_claims.py | partial (request tracking UI pending F-07) |
+
+## §5.C Retrieval and reconciliation layer
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| RET-01 | Exact identifier retrieval | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-02 | Metadata filter retrieval | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-03 | Lexical search | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-04 | Semantic retrieval | Phase 6 | tests/test_phase6_semantic.py | done |
+| RET-05 | Table/cell queries | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-06 | Visual retrieval (gated) | Phase 6 | tests/test_phase6_semantic.py | done (gate closed) |
+| RET-07 | Query router selects routes | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-08 | Route visibility (why each candidate appeared) | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-09 | RRF fusion with diagnostics | Phase 5 | tests/test_phase5_retrieval.py | done |
+| RET-10 | ANN overlap metric | Phase 6 | evals/metrics.py, evals/runner.py | done |
+| REC-01 | Monetary amount reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-02 | Quantity/unit reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-03 | Date/deadline reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-04 | Contractual version reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-05 | Document identity reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-06 | Deterministic digests + replay equality | Phase 8 | tests/test_phase8_reconcile.py | done |
+| REC-07 | Provisional computation when input unverified | Phase 8 | tests/test_phase8_reconcile.py | done |
+
+## §5.D Challenge and review layer
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| REV-01 | Contradictory evidence tracking | Phase 10 | tests/test_phase10_review.py | done |
+| REV-02 | Alternative explanations | Phase 10 | tests/test_phase10_review.py | done |
+| REV-03 | Unresolved gaps visible | Phase 10 | tests/test_phase10_review.py | done |
+| REV-04 | Reviewer sign-off enforced (state transition) | Phase 10 | tests/test_phase10_review.py | done |
+| REV-05 | Challenge snapshot freshness | Phase 10 | tests/test_phase10_review.py | done |
+| REV-06 | Separation of duties (author ≠ challenger ≠ export approver) | Phase 10 | tests/test_phase10_review.py | done |
+| REV-07 | Correction linkage | Phase 10 | tests/test_phase10_review.py | done |
+| REV-08 | Retraction | Phase 10 | tests/test_phase10_review.py | done |
+| REV-09 | Dispute resolution | Phase 10 | tests/test_phase10_review.py | done |
+
+## §5.E Reproducible evidence package
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| EXP-01 | Export package with manifest + integrity digest | Phase 11 | tests/test_phase11_export.py | done |
+| EXP-02 | Offline package verification | Phase 11 | scripts/verify_package.py | done |
+| EXP-03 | Ed25519 signed export path | Phase 11 | tests/test_phase11_export.py, test_phase12_signed_export.py | done |
+| EXP-04 | Key rotation | Phase 11 | tests/test_phase12_signed_export.py | done |
+| EXP-05 | Redaction review (hidden text, metadata, embedded) | Phase 11 | tests/test_phase11_export.py | done |
+| EXP-06 | Disclosure controls | Phase 11 | tests/test_phase11_export.py | done |
+| EXP-07 | Correction/retraction in export | Phase 10,11 | tests/test_phase10_review.py, test_phase11_export.py | done |
+| EXP-08 | Source references, versions, hashes in package | Phase 11 | tests/test_phase11_export.py | done |
+| EXP-09 | Parser/model provenance in package | Phase 11 | tests/test_phase11_export.py | done |
+| EXP-10 | Known limitations in package | Phase 11 | tests/test_phase11_export.py | done |
+
+## §7 Essential features
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| FND-01 | Reproducible repo boots, health endpoints, UI shell, CI | Phase 0 | tests/test_api_health.py, test_phase0_contracts.py | done |
+| FND-02 | Schema/version conventions, OpenAPI client, Problem Details | Phase 0 | test_api_health.py, export_openapi --check | done |
+| FND-03 | Eval schema, gates, slice vocabulary, baseline | Phase 0,12 | evals/runner.py, evals/gates.py, evals/metrics.py | done |
+| FND-04 | Canonical fixture manifest, synthetic rights | Phase 0 | test_phase0_contracts.py, fixtures/canonical | done |
+| FND-05 | ADRs + threat-model skeleton + no-secret logging | Phase 0 | test_logging_redaction.py, docs/adr/* | done |
+| FND-06 | Region-level citation workspace (viewer + overlay) | Phase 2 | tests/test_phase2_ingest.py | partial (API done; UI overlay pending F-07) |
+| FND-07 | Amendment precedence + source-control view | Phase 7 | tests/test_phase7_control.py | done |
+| FND-08 | Deterministic reconciliation engine | Phase 8 | tests/test_phase8_reconcile.py | done |
+| FND-09 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, test_phase6_semantic.py | done |
+| FND-10 | Challenge and approval workflow | Phase 10 | tests/test_phase10_review.py | done |
+
+## §7 Supporting features
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| SUP-01 | Data-quality diagnostics (unreadable, rotated, broken tables) | Phase 3 | tests/test_phase3_processing.py | done |
+| SUP-02 | Collaboration controls (roles, assignments, comments, queues) | Phase 1,4 | tests/test_phase1_authz.py, test_phase4_claims.py | done |
+| SUP-03 | Citation support checking | Phase 9 | tests/test_phase9_ai.py | done |
+| SUP-04 | Safe photograph handling (metadata, duplicates, annotations) | Phase 6,9 | tests/test_phase6_semantic.py | done |
+| SUP-05 | Limited exploratory assistant (AI proposals) | Phase 9 | tests/test_phase9_ai.py | done |
+| SUP-06 | Versioned policy/jurisdiction packs | Phase 4 | tests/test_phase4_claims.py | done |
+| SUP-07 | Privacy-preserving deployment mode | Phase 11 | docs/adr/018-export-package.md | partial (egress policy documented; enforcement pending real hosted adapter) |
+| SUP-08 | Evaluation and regression harness | Phase 12 | evals/runner.py, evals/datasets/canonical/v1 | done |
+
+## §9 AI boundary
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| AI-01 | Structured, cited, abstaining AI proposals | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-02 | Human accept required for durable state | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-03 | Injection resistance | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-04 | Fabricated citation detection | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-05 | Unauthorized handle rejection | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-06 | Schema failure handling | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-07 | Model outage visible | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-08 | Abstention on weak evidence | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-09 | No state mutation by AI | Phase 9 | tests/test_phase9_ai.py | done |
+| AI-10 | Unsupported claim rate zero | Phase 9 | tests/test_phase9_ai.py | done |
+
+## §10 Architecture direction
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| ARC-01 | Modular monolith with typed domain core | Phase 0-12 | civictrace/domain/*, docs/adr/001-modular-monolith.md | done |
+| ARC-02 | Asynchronous evidence-processing workers | Phase 11 | civictrace/workers/main.py, actors.py | done |
+| ARC-03 | Content-addressed object storage for originals | Phase 2 | tests/test_phase2_ingest.py | done |
+| ARC-04 | Transactional relational DB for state/permissions | Phase 1 | tests/test_phase1_authz.py | done |
+| ARC-05 | Derivatives keyed by source hash + parser/model version | Phase 2 | tests/test_phase2_ingest.py | done |
+| ARC-06 | Sandboxed processing boundary | Phase 3 | tests/test_phase3_processing.py, civictrace/infrastructure/sandbox.py | done |
+| ARC-07 | Federated retrieval behind common interface | Phase 5,6 | civictrace/application/retrieval.py | done |
+| ARC-08 | Versioned rule/jurisdiction packs | Phase 4 | tests/test_phase4_claims.py | done |
+| ARC-09 | AI providers behind adapters with capability/cost/policy | Phase 9 | civictrace/infrastructure/models_*.py | done |
+| ARC-10 | Export service with integrity manifest | Phase 11 | tests/test_phase11_export.py | done |
+| ARC-11 | Degraded operation (models fail, workbench useful) | Phase 9,11 | tests/test_phase9_ai.py, test_phase11_export.py | done |
+
+## §11 Security/Privacy/Reliability
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| SEC-01 | Workspace/case isolation across storage, indexes, caches, jobs | Phase 1 | tests/test_phase1_authz.py, test_rls_postgres.py | done |
+| SEC-02 | Least-privilege roles | Phase 1 | tests/test_phase1_authz.py | done |
+| SEC-03 | Sandboxed parsing (MIME verify, malware scan, limits) | Phase 3 | tests/test_phase3_processing.py | done |
+| SEC-04 | Content hashing + source-version preservation | Phase 2 | tests/test_phase2_ingest.py | done |
+| SEC-05 | Authorization filtering before retrieval/generation | Phase 5,9 | tests/test_phase5_retrieval.py, test_phase9_ai.py | done |
+| SEC-06 | Document content as untrusted data (no instruction execution) | Phase 9 | tests/test_phase9_ai.py | done |
+| SEC-07 | Scoped model/connector credentials | Phase 9 | civictrace/infrastructure/models_*.py | done |
+| SEC-08 | Encrypted storage and transport | Phase 11 | docs/adr/018-export-package.md | partial (transport via TLS termination; storage encryption via S3) |
+| SEC-09 | Secret minimization + trace redaction | Phase 0 | test_logging_redaction.py | done |
+| SEC-10 | Dependency pinning + SBOM + vulnerability scanning | Phase 0,12 | scripts/security.py, pyproject.toml | done |
+| SEC-11 | Immutable/tamper-evident event history | Phase 1 | test_audit_chain.py | done |
+| SEC-12 | Centralized authorization dependency (IDOR guard) | Phase 12 | apps/api/deps.py | done |
+| PRV-01 | Purpose/access-basis metadata for sources | Phase 2 | tests/test_phase2_ingest.py | done |
+| PRV-02 | Personal-data detection assists review | Phase 11 | tests/test_phase11_export.py | done |
+| PRV-03 | Case-level retention/deletion policy | Phase 11 | docs/adr/018-export-package.md | partial (policy documented; UI pending F-07) |
+| PRV-04 | Field/source-aware disclosure controls | Phase 11 | tests/test_phase11_export.py | done |
+| PRV-05 | Reviewer-approved irreversible export redaction | Phase 11 | tests/test_phase11_export.py | done |
+| PRV-06 | Explicit data-egress policy for hosted models | Phase 11 | docs/adr/018-export-package.md | partial (policy documented; enforcement pending real hosted adapter) |
+| PRV-07 | Local/private deployment option | Phase 12 | deploy/helm/, compose.yaml | done |
+| RLB-01 | Extraction accuracy by document/language type | Phase 12 | evals/runner.py, evals/datasets/canonical/v1 | partial (canonical fixture only; broader corpus pending) |
+| RLB-02 | Retrieval recall measurement | Phase 12 | evals/runner.py | done |
+| RLB-03 | Table/number correctness | Phase 12 | evals/runner.py | done |
+| RLB-04 | Citation support and correct region | Phase 9 | tests/test_phase9_ai.py | done |
+| RLB-05 | Amendment-control accuracy | Phase 7 | tests/test_phase7_control.py | done |
+| RLB-06 | Deterministic computation correctness | Phase 8 | tests/test_phase8_reconcile.py | done |
+| RLB-07 | Unsupported-claim rate | Phase 9 | tests/test_phase9_ai.py | done |
+| RLB-08 | Abstention behavior | Phase 9 | tests/test_phase9_ai.py | done |
+| RLB-09 | Preserve originals even when extraction fails | Phase 2 | tests/test_phase2_ingest.py | done |
+| RLB-10 | Expose partial failures and low-quality inputs | Phase 3 | tests/test_phase3_processing.py | done |
+| RLB-11 | Reviewer confirmation for ambiguous identity/precedence | Phase 7,10 | tests/test_phase7_control.py, test_phase10_review.py | done |
+| RLB-12 | Prevent complete state when required stages failed | Phase 8 | tests/test_phase8_reconcile.py | done |
+| RLB-13 | Idempotent, retryable, cancelable, resumable jobs | Phase 3 | tests/test_phase3_processing.py | done |
+| RLB-14 | Model upgrade isolation behind regression testing | Phase 12 | evals/runner.py | done |
+| RLB-15 | Case usability during model/connector outages | Phase 9,11 | tests/test_phase9_ai.py, test_phase11_export.py | done |
+| RLB-16 | Distinguish independent sources from duplicates/derivatives | Phase 2 | tests/test_phase2_ingest.py | done |
+| RLB-17 | Corpus scope and search limitations visible in export | Phase 11 | tests/test_phase11_export.py | done |
+
+## §12 Criticism responses
+
+| Req ID | Requirement | Phase | Tests / Artifacts | Status |
+|---|---|---|---|---|
+| CRT-01 | Case-centric (not document-centric) | Phase 0-12 | civictrace/domain/*, docs/adr/* | done |
+| CRT-02 | Narrow target audience (civil-society teams) | Phase 0 | PRODUCT_SPEC.md §4 | done |
+| CRT-03 | Evidence access as explicit go/stop condition | Phase 0 | PRODUCT_SPEC.md §12 | done |
+| CRT-04 | Corpus coverage as first-class object | Phase 4 | tests/test_phase4_claims.py | done |
+
+## Known gaps (require external resources)
+
+| Finding | Blocker | Notes |
+|---|---|---|
+| F-05 | Real compose deployment | Load test needs live services for meaningful probe |
+| F-06 | Real embedding/visual models | Semantic/visual gates need real model adapters + promotion run |
+| F-07 | Product UI epic | Frontend workbench (PDF.js viewer, overlay, claim board, challenge pane) |
