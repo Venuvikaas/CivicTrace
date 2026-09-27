@@ -16,10 +16,10 @@ unmapped in-scope requirement. Source: `CivicTrace_Revised_Product_Idea.md`.
 | CLM-01 | Spec §7.2 | Typed claims, versions, templates, wording policy | Phase 4 | tests/test_phase4_claims.py | done |
 | CLM-02 | Spec §7.3 | Coverage ledger + records requests + vocabulary | Phase 4 | tests/test_phase4_claims.py | done |
 | CLM-03 | Spec §7.5 | Manual exact citations + confirm gates | Phase 4 | tests/test_phase4_claims.py | done |
-| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/reports/retrieval_baseline_v1.json, evals/reports/semantic_baseline_v1.json | done |
+| RET-01 | Spec §7.8 | Hybrid retrieval with diagnostics | Phase 5,6,12 | tests/test_phase5_retrieval.py, tests/test_phase6_semantic.py, evals/runner.py, evals/reports/fusion_canonical@v1_dev_*.json | done |
 | CTRL-01 | Spec §7.6 | Amendment precedence / source control | Phase 7 | tests/test_phase7_control.py | done |
 | REC-01 | Spec §7.7 | Deterministic reconciliation | Phase 8 | tests/test_phase8_reconcile.py | done |
-| AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9 | tests/test_phase9_ai.py, evals/reports/ai_proposals_v1.json | done |
+| AI-01 | Spec §9 | Structured, cited, abstaining AI proposals + human accept | Phase 9,12 | tests/test_phase9_ai.py, evals/runner.py, evals/reports/adversarial_canonical@v1_dev_*.json | done |
 | REV-01 | Spec §7.9 | Challenge/approval/corrections | Phase 10 | tests/test_phase10_review.py | done |
 | EXP-01 | Spec §7.10 | Redacted reproducible export + offline verifier | Phase 11 | tests/test_phase11_export.py | done |
 | E2E-01 | Exec §11-12 | Canonical E2E + hardening + release gate | Phase 12 | tests/test_phase12_canonical.py, tests/test_phase12_ops.py, scripts/demo.py, scripts/load_test.py, scripts/chaos_test.py, scripts/backup_restore_drill.py, docs/adr/019-phase12-release.md, docs/runbooks/operations.md | done |

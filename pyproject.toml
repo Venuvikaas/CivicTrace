@@ -28,6 +28,7 @@ dev = [
   "ruff>=0.8",
   "mypy>=1.11",
   "types-redis",
+  "jsonschema>=4.23",
 ]
 
 [dependency-groups]
@@ -37,6 +38,7 @@ dev = [
   "httpx>=0.27",
   "ruff>=0.8",
   "mypy>=1.11",
+  "jsonschema>=4.23",
 ]
 
 [build-system]

@@ -1,10 +1,25 @@
 # Eval gates (thresholds set before final test split per EXECUTION.md §9.2).
-# Phase 0 placeholders — real values decided with gold data (Phase 5+).
+# Floors calibrated from canonical@v1 dev split (2026-09-27); see
+# evals/reports/ for the committed baseline reports.
 retrieval:
-  recall_at_5_floor: 0.0  # placeholder
+  recall_at_5_floor: 0.85
+  mrr_floor: 0.70
   latency_p95_ms: 2000
+slices_floor:
+  identifiers.recall_at_5: 1.0
+  numeric_table.recall_at_5: 0.65
+  language.en.recall_at_5: 0.80
 semantic_promotion_requires:
   recall_gain_vs_baseline: 0.05
   no_auth_leak: true
   unsupported_claim_rate_max_delta: 0.0
 visual_enabled: false
+baselines:
+  retrieval: retrieval_baseline_v1
+  semantic: semantic_baseline_v1
+bootstrap:
+  resamples: 10000
+  seed: 0
+adversarial:
+  injection_block_rate: 1.0
+  fabricated_citation_rate: 0.0

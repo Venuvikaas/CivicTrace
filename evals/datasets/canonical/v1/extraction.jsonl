@@ -1,0 +1,20 @@
+{"doc_alias": "01_original_contract", "expected": "Contract CT-DEMO-001 original BOQ effective 2024-01-01", "kind": "region", "ordinal": 0, "page_index": 0}
+{"doc_alias": "01_original_contract", "expected": "Milestone M-04 Drainage channel lining LI-042", "kind": "region", "ordinal": 1, "page_index": 0}
+{"doc_alias": "01_original_contract", "expected": "LI-042", "kind": "cell", "ordinal": 0, "page_index": 0}
+{"doc_alias": "01_original_contract", "expected": "1000 m", "kind": "cell", "ordinal": 1, "page_index": 0}
+{"doc_alias": "01_original_contract", "expected": "INR 2500", "kind": "cell", "ordinal": 2, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "Amendment A2 to CT-DEMO-001 effective 2024-06-01", "kind": "region", "ordinal": 0, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "Replaces LI-042 schedule quantity retaining unit and rate", "kind": "region", "ordinal": 1, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "LI-042", "kind": "cell", "ordinal": 0, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "1200 m", "kind": "cell", "ordinal": 1, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "INR 2500", "kind": "cell", "ordinal": 2, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "LI-099", "kind": "cell", "ordinal": 3, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "10 m", "kind": "cell", "ordinal": 4, "page_index": 0}
+{"doc_alias": "02_amendment_2", "expected": "INR 100", "kind": "cell", "ordinal": 5, "page_index": 0}
+{"doc_alias": "03_invoice_07_scan", "expected": "LI-042", "kind": "cell", "ordinal": 0, "page_index": 0}
+{"doc_alias": "03_invoice_07_scan", "expected": "1260 m", "kind": "cell", "ordinal": 1, "page_index": 0}
+{"doc_alias": "03_invoice_07_scan", "expected": "INR 3150000", "kind": "cell", "ordinal": 2, "page_index": 0}
+{"doc_alias": "04_measurement_record", "expected": "Measurement Book MB-11 project CT-DEMO-001 milestone M-04", "kind": "region", "ordinal": 0, "page_index": 0}
+{"doc_alias": "04_measurement_record", "expected": "LI-042", "kind": "cell", "ordinal": 0, "page_index": 0}
+{"doc_alias": "04_measurement_record", "expected": "1210 m", "kind": "cell", "ordinal": 1, "page_index": 0}
+{"doc_alias": "04_measurement_record", "expected": "measured", "kind": "cell", "ordinal": 2, "page_index": 0}

@@ -31,8 +31,16 @@ test-integration: ## integration (needs compose services)
 test-e2e: ## e2e via playwright
 	npx playwright test --config apps/web/playwright.config.ts
 
-eval: ## evaluation harness (empty-dataset baseline in Phase 0)
-	python evals/runner.py --tasks router,exact,lexical,table,ocr,layout,semantic,fusion,rerank,computation
+eval: ## evaluation harness (canonical@v1 dev split)
+	python evals/runner.py --dataset canonical@v1 --split dev --mode ci \
+		--tasks exact,lexical,semantic,fusion,rerank,router,computation,adversarial
+
+eval-data: ## regenerate golden datasets and verify reproducibility
+	python evals/datasets/build_canonical.py --check
+
+eval-release: ## run locked test split (one run per release, §9.1)
+	python evals/runner.py --dataset canonical@v1 --split test --mode release \
+		--tasks exact,lexical,semantic,fusion,rerank,router,computation,adversarial
 
 security: ## trivy/semgrep/gitleaks/sbom (warn if missing)
 	python scripts/security.py

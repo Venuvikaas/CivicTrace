@@ -1,0 +1,1 @@
+{"assertion": "LI-042 permitted 1200 m vs invoiced 1260 m (unit m)", "claim_type": "quantity_variance", "id": "c-quantity-variance-li042", "status": "defined_not_evaluated_v1", "supporting_handles": ["02_amendment_2#cell:1", "03_invoice_07_scan#cell:1"], "template_key": "quantity-variance-v1"}

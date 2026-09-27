@@ -1,0 +1,93 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "CivicTrace eval report",
+  "description": "Validates the report JSON the eval runner writes per task/dataset/split.",
+  "type": "object",
+  "required": ["schema_version", "task", "dataset", "split", "mode", "git_sha", "generated_at", "environment", "metrics", "per_example", "slices", "gates"],
+  "properties": {
+    "schema_version": {"enum": ["eval-report/v1"]},
+    "task": {"type": "string"},
+    "dataset": {
+      "type": "object",
+      "required": ["name", "version", "hash"],
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "split": {"enum": ["dev", "test"]},
+    "mode": {"enum": ["ci", "nightly", "release"]},
+    "git_sha": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+    "generated_at": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T", "description": "ISO-8601 timestamp; the only wall-clock field allowed."},
+    "environment": {
+      "type": "object",
+      "required": ["python", "platform", "index_version", "router_version", "fusion_version"],
+      "properties": {
+        "python": {"type": "string"},
+        "platform": {"type": "string"},
+        "index_version": {"type": "string"},
+        "router_version": {"type": "string"},
+        "fusion_version": {"type": "string"}
+      }
+    },
+    "model": {"type": "object", "description": "Model/prompt/schema revision; may be empty for deterministic tasks."},
+    "metrics": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/metric_entry"}
+    },
+    "per_example": {"type": "array", "items": {"type": "object"}},
+    "slices": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {"$ref": "#/$defs/slice_entry"}
+      }
+    },
+    "gates": {
+      "type": "object",
+      "required": ["passed", "failures"],
+      "properties": {
+        "passed": {"type": "boolean"},
+        "failures": {"type": "array", "items": {"type": "object"}}
+      }
+    },
+    "skipped": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["task", "reason"],
+        "properties": {
+          "task": {"type": "string"},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "extras": {"type": "object"}
+  },
+  "$defs": {
+    "metric_entry": {
+      "type": "object",
+      "required": ["value", "n"],
+      "properties": {
+        "value": {"type": "number", "description": "Point estimate; floors alarm on this, not on the CI."},
+        "ci95": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number"},
+          "description": "95% percentile bootstrap CI [lo, hi]; promotion decisions use the lower bound."
+        },
+        "n": {"type": "integer", "minimum": 0, "description": "Sample count; always published (§9.1)."}
+      }
+    },
+    "slice_entry": {
+      "type": "object",
+      "required": ["value", "n"],
+      "properties": {
+        "value": {"type": "number"},
+        "n": {"type": "integer", "minimum": 0}
+      }
+    }
+  }
+}

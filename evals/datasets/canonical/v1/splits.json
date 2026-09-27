@@ -1,0 +1,42 @@
+{
+  "created": {
+    "author": "build_canonical.py",
+    "date": "2026-09-26",
+    "git_sha": "33a5dd0e7a3d350a46e9f0554778bd8718bd3bc7"
+  },
+  "dataset": "canonical@v1",
+  "dataset_hash": "7b1e2f35c00b2684efe2d63d3c83673a17f4a158cfe0b7c9fae2d9998aa369d6",
+  "group_key": "source_lineage",
+  "groups": {
+    "contract_lineage": {
+      "docs": [
+        "01_original_contract",
+        "02_amendment_2"
+      ],
+      "split": "dev"
+    },
+    "invoice_scan": {
+      "docs": [
+        "03_invoice_07_scan"
+      ],
+      "split": "test"
+    },
+    "measurement": {
+      "docs": [
+        "04_measurement_record"
+      ],
+      "split": "test"
+    },
+    "site_photo": {
+      "docs": [
+        "05_site_photo"
+      ],
+      "split": "dev"
+    }
+  },
+  "integrity_sha256": "2dae44f19c5e8fdace1cf71622705335225b776ff99f7cd14ac91b9312af234c",
+  "locked": {
+    "test": true
+  },
+  "train": null
+}
