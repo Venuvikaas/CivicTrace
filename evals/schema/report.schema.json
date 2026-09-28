@@ -68,7 +68,7 @@
   "$defs": {
     "metric_entry": {
       "type": "object",
-      "required": ["value", "n"],
+      "required": ["value", "ci95", "n"],
       "properties": {
         "value": {"type": "number", "description": "Point estimate; floors alarm on this, not on the CI."},
         "ci95": {

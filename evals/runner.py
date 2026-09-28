@@ -217,6 +217,29 @@ def _candidates_to_handles(
     return handles
 
 
+def _task_arm(task: str, allowed: list[str]) -> tuple[list[str] | None, bool, bool]:
+    """Map a task to its retrieval arm for one query.
+
+    Returns (routes_requested, use_rerank, eligible). A single route task is
+    eligible only when the query's gold allowed_routes include it, so each
+    arm is measured on its own rows — never on the fused union. ``fusion``
+    is the fused run over all allowed routes; ``rerank`` reranks that union;
+    ``router`` lets the router choose freely (no routes_requested) so the
+    route-set metrics measure autonomous routing. ``semantic`` has no
+    eligible queries while F-06 provides no embedding model, which the caller
+    reports as a skipped task.
+    """
+    if task == "fusion":
+        return (list(allowed) if allowed else None, False, True)
+    if task == "rerank":
+        return (list(allowed) if allowed else None, True, True)
+    if task == "router":
+        return (None, False, True)
+    if task in allowed:
+        return ([task], False, True)
+    return ([task], False, False)
+
+
 def _run_retrieval_queries(
     client: Any,
     bundle: DatasetBundle,
@@ -224,8 +247,9 @@ def _run_retrieval_queries(
     ws_id: str,
     case_id: str,
     split: str,
+    task: str,
 ) -> list[dict[str, Any]]:  # noqa: S603
-    """Run all queries for the split through the retrieval API."""
+    """Run the split's queries for one task arm through the retrieval API."""
     alice = {"x-test-issuer": "t", "x-test-subject": "eval-alice"}
     queries = [q for q in bundle.queries if q["split"] == split]
     results: list[dict[str, Any]] = []
@@ -236,9 +260,15 @@ def _run_retrieval_queries(
         allowed = list(q.get("allowed_routes", []))
         required = str(q.get("required_route", "lexical"))
 
+        routes_requested, use_rerank, eligible = _task_arm(task, allowed)
+        if not eligible:
+            continue
+
         payload: dict[str, Any] = {"query_text": query_text}
-        if allowed:
-            payload["routes_requested"] = allowed
+        if routes_requested:
+            payload["routes_requested"] = routes_requested
+        if use_rerank:
+            payload["rerank"] = True
 
         start = time.perf_counter()
         try:
@@ -267,8 +297,10 @@ def _run_retrieval_queries(
         row: dict[str, Any] = {
             "query_id": q["id"],
             "query": query_text,
+            "task": task,
             "required_route": required,
             "allowed_routes": allowed,
+            "routes_requested": routes_requested,
             "top_k": top_k,
             "handles": handles,
             "relevant": relevant_handles,
@@ -287,7 +319,13 @@ def _compute_task_metrics(
     rows: list[dict[str, Any]],
     bundle: DatasetBundle,
 ) -> dict[str, Any]:
-    """Compute metrics for a single task from per-query rows."""
+    """Compute metrics for a single task arm from its eligible per-query rows.
+
+    Split-level metrics are recall@5 (exactly k=5), MRR, nDCG@5, and route
+    F1, each with a 95% bootstrap CI and sample count. The exact-target row
+    uses the grade-2 authoritative handle when one exists, else the
+    deterministically smallest relevant handle — never set iteration order.
+    """
     if not rows:
         return {"metrics": {}, "slices": {}, "extras": {}, "per_example": []}
 
@@ -304,12 +342,10 @@ def _compute_task_metrics(
         handles = row["handles"]
         relevant = row["relevant"]
         graded = row["graded"]
-        top_k = int(row["top_k"])
-        k = min(top_k, 10)
 
-        recall = recall_at_k(handles, relevant, k) if relevant else 0.0
+        recall = recall_at_k(handles, relevant, 5) if relevant else 0.0
         mrr_val = mrr(handles, relevant) if relevant else 0.0
-        ndcg_val = ndcg(handles, graded, k) if graded else 0.0
+        ndcg_val = ndcg(handles, graded, 5) if graded else 0.0
 
         recall_values.append(recall)
         mrr_values.append(mrr_val)
@@ -324,14 +360,15 @@ def _compute_task_metrics(
             route_exact_count += 1
 
         if relevant:
-            target = next(iter(relevant))
+            authoritative = sorted(h for h, g in graded.items() if g == 2 and h in relevant)
+            target = authoritative[0] if authoritative else sorted(relevant)[0]
             if exact_target_success(handles, target):
                 exact_target_count += 1
 
         per_example.append(
             {
                 "query_id": row["query_id"],
-                "recall_at_k": round(recall, 4),
+                "recall_at_5": round(recall, 4),
                 "mrr": round(mrr_val, 4),
                 "ndcg": round(ndcg_val, 4),
                 "route_f1": round(prf["f1"], 4),
@@ -377,19 +414,21 @@ def _compute_task_metrics(
                 "ndcg": ndcg_val,
             }
         )
-    raw_slices = aggregate_by_slice(slice_rows, ["recall_at_5", "mrr", "ndcg"])
+    raw_aggregates = aggregate_by_slice(slice_rows, ["recall_at_5", "mrr", "ndcg"])
     slices: dict[str, Any] = {}
-    for dim_name, values in raw_slices.items():
+    for dim_name, dim_values in raw_aggregates.items():
         if dim_name in ("identifiers", "numeric_table", "rare_term"):
-            true_key = next((k for k in values if k.lower() == "true"), None)
+            true_key = next((k for k in dim_values if k.lower() == "true"), None)
             if true_key is not None:
                 for metric_name in ("recall_at_5", "mrr", "ndcg"):
-                    if metric_name in values[true_key]:
-                        slices.setdefault(dim_name, {})[metric_name] = values[true_key][metric_name]
+                    if metric_name in dim_values[true_key]:
+                        slices.setdefault(dim_name, {})[metric_name] = dim_values[true_key][
+                            metric_name
+                        ]
         else:
-            for value_key, metrics in values.items():
+            for value_key, bucket in dim_values.items():
                 slice_key = f"{dim_name}.{value_key}" if dim_name == "language" else value_key
-                slices[slice_key] = metrics
+                slices[slice_key] = bucket
 
     return {
         "metrics": metrics,
@@ -600,9 +639,15 @@ def _write_report(
     mode: str,
     task_result: dict[str, Any],
     git_sha: str,
+    verdict: dict[str, Any],
     report_dir: Path | None = None,
 ) -> Path:
-    """Write a per-task report JSON; return the path."""
+    """Write a per-task report JSON; return the path.
+
+    The gate verdict is evaluated by the caller before any report is
+    written, so every report — including ones from a failing run — carries
+    the real verdict, never a hardcoded pass.
+    """
     import datetime
 
     out_dir = report_dir or REPORTS_DIR
@@ -636,7 +681,7 @@ def _write_report(
         "metrics": task_result.get("metrics", {}),
         "per_example": task_result.get("per_example", []),
         "slices": task_result.get("slices", {}),
-        "gates": {"passed": True, "failures": []},
+        "gates": {"passed": bool(verdict["passed"]), "failures": list(verdict["failures"])},
         "extras": task_result.get("extras", {}),
     }
 
@@ -656,6 +701,13 @@ def main() -> int:
     args = ap.parse_args()
 
     tasks = [t.strip() for t in args.tasks.split(",") if t.strip()]
+    unknown = [t for t in tasks if t not in ALL_TASKS]
+    if unknown:
+        print(
+            f"unknown tasks: {', '.join(unknown)} (choose from {', '.join(ALL_TASKS)})",
+            file=sys.stderr,
+        )
+        return 1
 
     name, _, version = args.dataset.partition("@")
     if not version:
@@ -697,9 +749,6 @@ def main() -> int:
 
     print(f"handle_map={len(handle_map)} entries")
 
-    split_rows = _run_retrieval_queries(client, bundle, handle_map, ws_id, case_id, args.split)
-    print(f"ran {len(split_rows)} queries on split={args.split}")
-
     task_reports: dict[str, dict[str, Any]] = {}
     report_dir = Path(args.report_dir)
     report_dir.mkdir(parents=True, exist_ok=True)
@@ -710,15 +759,30 @@ def main() -> int:
         elif task == "adversarial":
             result = _run_adversarial_task(client, factory, ws_id, case_id)
         else:
-            result = _compute_task_metrics(task, split_rows, bundle)
+            task_rows = _run_retrieval_queries(
+                client, bundle, handle_map, ws_id, case_id, args.split, task
+            )
+            print(f"ran {len(task_rows)} queries for task={task} on split={args.split}")
+            if not task_rows:
+                reason = "no model" if task == "semantic" else "no eligible queries in split"
+                result = {
+                    "metrics": {},
+                    "slices": {},
+                    "extras": {"skipped": reason},
+                    "per_example": [],
+                }
+            else:
+                result = _compute_task_metrics(task, task_rows, bundle)
 
         task_reports[task] = result
-        report_path = _write_report(
-            task, bundle, args.split, args.mode, result, git_sha, report_dir
-        )
-        print(f"  {task}: {report_path.name}")
 
     verdict = evaluate_gates(gates, task_reports)
+
+    for task, result in task_reports.items():
+        report_path = _write_report(
+            task, bundle, args.split, args.mode, result, git_sha, verdict, report_dir
+        )
+        print(f"  {task}: {report_path.name}")
 
     summary_path = report_dir / f"summary_{name}@{version}_{args.split}_{git_sha[:8]}.json"
     summary = {
