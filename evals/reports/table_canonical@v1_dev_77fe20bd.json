@@ -1,0 +1,327 @@
+{
+  "dataset": {
+    "hash": "7b1e2f35c00b2684efe2d63d3c83673a17f4a158cfe0b7c9fae2d9998aa369d6",
+    "name": "canonical",
+    "version": "v1"
+  },
+  "environment": {
+    "fusion_version": "rrf-v1-k60",
+    "index_version": "index-v1-lexical",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.6",
+    "router_version": "router-v1"
+  },
+  "extras": {
+    "exact_target_rate": 0.2308,
+    "latency_p50_ms": 15.8,
+    "latency_p95_ms": 27.95,
+    "route_exact_rate": 0.0
+  },
+  "gates": {
+    "failures": [],
+    "passed": true
+  },
+  "generated_at": "2026-09-28T15:00:54Z",
+  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
+  "metrics": {
+    "mrr": {
+      "ci95": [
+        0.1154,
+        0.6154
+      ],
+      "n": 13,
+      "value": 0.3462
+    },
+    "ndcg": {
+      "ci95": [
+        0.1255,
+        0.5915
+      ],
+      "n": 13,
+      "value": 0.3406
+    },
+    "recall_at_5": {
+      "ci95": [
+        0.0769,
+        0.4615
+      ],
+      "n": 13,
+      "value": 0.2564
+    },
+    "route_f1": {
+      "ci95": [
+        0.6026,
+        0.6667
+      ],
+      "n": 13,
+      "value": 0.641
+    }
+  },
+  "mode": "ci",
+  "model": {},
+  "per_example": [
+    {
+      "latency_ms": 12.72,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-exact-quoted-schedule",
+      "recall_at_5": 0.0,
+      "route_f1": 0.5
+    },
+    {
+      "latency_ms": 16.89,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-lex-original-boq",
+      "recall_at_5": 0.0,
+      "route_f1": 0.5
+    },
+    {
+      "latency_ms": 12.64,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-lex-contract-line",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 12.82,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-lex-replaces",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 15.26,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-lex-replaces-short",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 23.16,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-lex-quantity-rate",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 15.8,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-sem-revised",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 20.1,
+      "mrr": 0.0,
+      "ndcg": 0.0,
+      "query_id": "q-sem-amended",
+      "recall_at_5": 0.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 14.78,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-tab-1000",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 17.52,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-tab-1200",
+      "recall_at_5": 0.5,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 30.37,
+      "mrr": 1.0,
+      "ndcg": 0.7967,
+      "query_id": "q-tab-2500-inr",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 15.31,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-tab-100-inr",
+      "recall_at_5": 0.5,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 26.33,
+      "mrr": 0.5,
+      "ndcg": 0.6309,
+      "query_id": "q-tab-10m",
+      "recall_at_5": 0.3333,
+      "route_f1": 0.6667
+    }
+  ],
+  "schema_version": "eval-report/v1",
+  "slices": {
+    "False": {
+      "mrr": {
+        "n": 12,
+        "value": 0.375
+      },
+      "ndcg": {
+        "n": 12,
+        "value": 0.369
+      },
+      "recall_at_5": {
+        "n": 12,
+        "value": 0.2778
+      }
+    },
+    "amendment": {
+      "mrr": {
+        "n": 5,
+        "value": 0.2
+      },
+      "ndcg": {
+        "n": 5,
+        "value": 0.2
+      },
+      "recall_at_5": {
+        "n": 5,
+        "value": 0.1
+      }
+    },
+    "identifiers": {
+      "mrr": {
+        "n": 1,
+        "value": 0.0
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 0.0
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 0.0
+      }
+    },
+    "identity": {
+      "mrr": {
+        "n": 2,
+        "value": 0.0
+      },
+      "ndcg": {
+        "n": 2,
+        "value": 0.0
+      },
+      "recall_at_5": {
+        "n": 2,
+        "value": 0.0
+      }
+    },
+    "language.en": {
+      "mrr": {
+        "n": 13,
+        "value": 0.3462
+      },
+      "ndcg": {
+        "n": 13,
+        "value": 0.3406
+      },
+      "recall_at_5": {
+        "n": 13,
+        "value": 0.2564
+      }
+    },
+    "native": {
+      "mrr": {
+        "n": 13,
+        "value": 0.3462
+      },
+      "ndcg": {
+        "n": 13,
+        "value": 0.3406
+      },
+      "recall_at_5": {
+        "n": 13,
+        "value": 0.2564
+      }
+    },
+    "numeric_table": {
+      "mrr": {
+        "n": 5,
+        "value": 0.9
+      },
+      "ndcg": {
+        "n": 5,
+        "value": 0.8855
+      },
+      "recall_at_5": {
+        "n": 5,
+        "value": 0.6667
+      }
+    },
+    "quantity_variance": {
+      "mrr": {
+        "n": 4,
+        "value": 0.375
+      },
+      "ndcg": {
+        "n": 4,
+        "value": 0.4077
+      },
+      "recall_at_5": {
+        "n": 4,
+        "value": 0.3333
+      }
+    },
+    "quoted": {
+      "mrr": {
+        "n": 1,
+        "value": 0.0
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 0.0
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 0.0
+      }
+    },
+    "rare_term": {
+      "mrr": {
+        "n": 1,
+        "value": 1.0
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 1.0
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 0.5
+      }
+    },
+    "rate": {
+      "mrr": {
+        "n": 2,
+        "value": 1.0
+      },
+      "ndcg": {
+        "n": 2,
+        "value": 0.8984
+      },
+      "recall_at_5": {
+        "n": 2,
+        "value": 0.75
+      }
+    }
+  },
+  "split": "dev",
+  "task": "table"
+}

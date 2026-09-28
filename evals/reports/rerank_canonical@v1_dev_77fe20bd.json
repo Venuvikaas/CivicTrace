@@ -12,272 +12,292 @@
     "router_version": "router-v1"
   },
   "extras": {
-    "exact_target_rate": 0.6,
-    "latency_p50_ms": 17.8,
-    "latency_p95_ms": 22.43,
+    "exact_target_rate": 0.6667,
+    "latency_p50_ms": 22.81,
+    "latency_p95_ms": 35.85,
     "route_exact_rate": 1.0
   },
   "gates": {
     "failures": [],
     "passed": true
   },
-  "generated_at": "2026-09-27T10:27:54Z",
-  "git_sha": "33a5dd0e7a3d350a46e9f0554778bd8718bd3bc7",
+  "generated_at": "2026-09-28T15:00:54Z",
+  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
   "metrics": {
     "mrr": {
+      "ci95": [
+        0.7333,
+        0.9167
+      ],
       "n": 30,
       "value": 0.8333
     },
     "ndcg": {
+      "ci95": [
+        0.7505,
+        0.9283
+      ],
       "n": 30,
       "value": 0.8446
     },
     "recall_at_5": {
+      "ci95": [
+        0.8167,
+        0.9833
+      ],
       "n": 30,
       "value": 0.9111
+    },
+    "route_f1": {
+      "ci95": [
+        1.0,
+        1.0
+      ],
+      "n": 30,
+      "value": 1.0
     }
   },
   "mode": "ci",
   "model": {},
   "per_example": [
     {
-      "latency_ms": 38.34,
+      "latency_ms": 40.68,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 22.1,
+      "latency_ms": 23.95,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-quoted",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 20.79,
+      "latency_ms": 51.78,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-underscore",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 20.74,
+      "latency_ms": 22.08,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-flat",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 22.7,
+      "latency_ms": 24.82,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-lower",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 21.4,
+      "latency_ms": 20.35,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-ctdemo",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 16.06,
+      "latency_ms": 18.39,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-a2",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 22.0,
+      "latency_ms": 29.2,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-li099",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 15.8,
+      "latency_ms": 21.22,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-m04",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
+      "route_f1": 1.0
+    },
+    {
+      "latency_ms": 23.99,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-quoted-drainage",
+      "recall_at_5": 1.0,
+      "route_f1": 1.0
+    },
+    {
+      "latency_ms": 21.26,
+      "mrr": 0.5,
+      "ndcg": 0.6309,
+      "query_id": "q-exact-quoted-schedule",
+      "recall_at_5": 1.0,
+      "route_f1": 1.0
+    },
+    {
+      "latency_ms": 26.82,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-lex-drainage",
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
       "latency_ms": 16.87,
       "mrr": 1.0,
       "ndcg": 1.0,
-      "query_id": "q-exact-quoted-drainage",
-      "recall_at_k": 1.0,
-      "route_f1": 1.0
-    },
-    {
-      "latency_ms": 17.93,
-      "mrr": 0.5,
-      "ndcg": 0.6309,
-      "query_id": "q-exact-quoted-schedule",
-      "recall_at_k": 1.0,
-      "route_f1": 1.0
-    },
-    {
-      "latency_ms": 14.96,
-      "mrr": 1.0,
-      "ndcg": 1.0,
-      "query_id": "q-lex-drainage",
-      "recall_at_k": 1.0,
-      "route_f1": 1.0
-    },
-    {
-      "latency_ms": 18.23,
-      "mrr": 1.0,
-      "ndcg": 1.0,
       "query_id": "q-lex-channel-lining",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 16.08,
+      "latency_ms": 27.67,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-drainage-shuffled",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 18.42,
+      "latency_ms": 24.92,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-original-boq",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 14.08,
+      "latency_ms": 22.49,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-contract-line",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 19.8,
+      "latency_ms": 22.07,
       "mrr": 0.5,
       "ndcg": 0.6309,
       "query_id": "q-lex-amendment-full",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 13.58,
+      "latency_ms": 15.18,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-replaces",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 15.06,
+      "latency_ms": 26.32,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-replaces-short",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 16.88,
+      "latency_ms": 21.5,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-unit-rate",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 14.14,
+      "latency_ms": 18.37,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-quantity-rate",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 15.61,
+      "latency_ms": 18.66,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-sem-revised",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 13.88,
+      "latency_ms": 23.13,
       "mrr": 0.0,
       "ndcg": 0.0,
       "query_id": "q-sem-amended",
-      "recall_at_k": 0.0,
+      "recall_at_5": 0.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 19.42,
+      "latency_ms": 15.44,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-tab-1000",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 15.89,
+      "latency_ms": 19.31,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-tab-1200",
-      "recall_at_k": 0.5,
+      "recall_at_5": 0.5,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 17.53,
+      "latency_ms": 25.56,
       "mrr": 1.0,
       "ndcg": 0.7967,
       "query_id": "q-tab-2500-inr",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 20.01,
+      "latency_ms": 28.02,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-tab-100-inr",
-      "recall_at_k": 0.5,
+      "recall_at_5": 0.5,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 19.79,
+      "latency_ms": 28.22,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-tab-10m",
-      "recall_at_k": 0.3333,
+      "recall_at_5": 0.3333,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 17.67,
+      "latency_ms": 29.94,
       "mrr": 0.5,
       "ndcg": 0.6309,
       "query_id": "q-lex-effective-date",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     },
     {
-      "latency_ms": 18.29,
+      "latency_ms": 18.58,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-milestone-drainage",
-      "recall_at_k": 1.0,
+      "recall_at_5": 1.0,
       "route_f1": 1.0
     }
   ],
@@ -481,5 +501,5 @@
     }
   },
   "split": "dev",
-  "task": "exact"
+  "task": "rerank"
 }

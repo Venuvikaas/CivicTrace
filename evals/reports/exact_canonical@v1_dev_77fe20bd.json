@@ -1,0 +1,357 @@
+{
+  "dataset": {
+    "hash": "7b1e2f35c00b2684efe2d63d3c83673a17f4a158cfe0b7c9fae2d9998aa369d6",
+    "name": "canonical",
+    "version": "v1"
+  },
+  "environment": {
+    "fusion_version": "rrf-v1-k60",
+    "index_version": "index-v1-lexical",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.6",
+    "router_version": "router-v1"
+  },
+  "extras": {
+    "exact_target_rate": 0.4667,
+    "latency_p50_ms": 25.39,
+    "latency_p95_ms": 36.71,
+    "route_exact_rate": 0.0
+  },
+  "gates": {
+    "failures": [],
+    "passed": true
+  },
+  "generated_at": "2026-09-28T15:00:54Z",
+  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
+  "metrics": {
+    "mrr": {
+      "ci95": [
+        0.5889,
+        0.8556
+      ],
+      "n": 15,
+      "value": 0.7222
+    },
+    "ndcg": {
+      "ci95": [
+        0.6448,
+        0.8774
+      ],
+      "n": 15,
+      "value": 0.7607
+    },
+    "recall_at_5": {
+      "ci95": [
+        0.9,
+        1.0
+      ],
+      "n": 15,
+      "value": 0.9667
+    },
+    "route_f1": {
+      "ci95": [
+        0.6111,
+        0.6667
+      ],
+      "n": 15,
+      "value": 0.6444
+    }
+  },
+  "mode": "ci",
+  "model": {},
+  "per_example": [
+    {
+      "latency_ms": 44.43,
+      "mrr": 0.5,
+      "ndcg": 0.5296,
+      "query_id": "q-exact-li042",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 30.08,
+      "mrr": 0.5,
+      "ndcg": 0.5296,
+      "query_id": "q-exact-li042-quoted",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 33.4,
+      "mrr": 0.5,
+      "ndcg": 0.5296,
+      "query_id": "q-exact-li042-underscore",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 27.13,
+      "mrr": 0.5,
+      "ndcg": 0.5296,
+      "query_id": "q-exact-li042-flat",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 26.8,
+      "mrr": 0.5,
+      "ndcg": 0.5296,
+      "query_id": "q-exact-li042-lower",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 28.46,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-ctdemo",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 29.19,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-a2",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 16.79,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-li099",
+      "recall_at_5": 0.5,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 21.75,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-m04",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 24.02,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-exact-quoted-drainage",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 18.58,
+      "mrr": 0.3333,
+      "ndcg": 0.5,
+      "query_id": "q-exact-quoted-schedule",
+      "recall_at_5": 1.0,
+      "route_f1": 0.5
+    },
+    {
+      "latency_ms": 20.02,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-lex-original-boq",
+      "recall_at_5": 1.0,
+      "route_f1": 0.5
+    },
+    {
+      "latency_ms": 25.39,
+      "mrr": 0.5,
+      "ndcg": 0.6309,
+      "query_id": "q-lex-amendment-full",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 22.05,
+      "mrr": 0.5,
+      "ndcg": 0.6309,
+      "query_id": "q-lex-effective-date",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    },
+    {
+      "latency_ms": 17.94,
+      "mrr": 1.0,
+      "ndcg": 1.0,
+      "query_id": "q-lex-milestone-drainage",
+      "recall_at_5": 1.0,
+      "route_f1": 0.6667
+    }
+  ],
+  "schema_version": "eval-report/v1",
+  "slices": {
+    "False": {
+      "mrr": {
+        "n": 9,
+        "value": 0.8333
+      },
+      "ndcg": {
+        "n": 9,
+        "value": 0.8657
+      },
+      "recall_at_5": {
+        "n": 9,
+        "value": 0.9444
+      }
+    },
+    "amendment": {
+      "mrr": {
+        "n": 5,
+        "value": 0.6667
+      },
+      "ndcg": {
+        "n": 5,
+        "value": 0.7524
+      },
+      "recall_at_5": {
+        "n": 5,
+        "value": 0.9
+      }
+    },
+    "case_variant": {
+      "mrr": {
+        "n": 1,
+        "value": 0.5
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 0.5296
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 1.0
+      }
+    },
+    "flat_variant": {
+      "mrr": {
+        "n": 1,
+        "value": 0.5
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 0.5296
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 1.0
+      }
+    },
+    "identifiers": {
+      "mrr": {
+        "n": 12,
+        "value": 0.6944
+      },
+      "ndcg": {
+        "n": 12,
+        "value": 0.7316
+      },
+      "recall_at_5": {
+        "n": 12,
+        "value": 0.9583
+      }
+    },
+    "identity": {
+      "mrr": {
+        "n": 4,
+        "value": 1.0
+      },
+      "ndcg": {
+        "n": 4,
+        "value": 1.0
+      },
+      "recall_at_5": {
+        "n": 4,
+        "value": 1.0
+      }
+    },
+    "language.en": {
+      "mrr": {
+        "n": 15,
+        "value": 0.7222
+      },
+      "ndcg": {
+        "n": 15,
+        "value": 0.7607
+      },
+      "recall_at_5": {
+        "n": 15,
+        "value": 0.9667
+      }
+    },
+    "native": {
+      "mrr": {
+        "n": 15,
+        "value": 0.7222
+      },
+      "ndcg": {
+        "n": 15,
+        "value": 0.7607
+      },
+      "recall_at_5": {
+        "n": 15,
+        "value": 0.9667
+      }
+    },
+    "quantity_variance": {
+      "mrr": {
+        "n": 6,
+        "value": 0.5833
+      },
+      "ndcg": {
+        "n": 6,
+        "value": 0.608
+      },
+      "recall_at_5": {
+        "n": 6,
+        "value": 1.0
+      }
+    },
+    "quoted": {
+      "mrr": {
+        "n": 3,
+        "value": 0.6111
+      },
+      "ndcg": {
+        "n": 3,
+        "value": 0.6765
+      },
+      "recall_at_5": {
+        "n": 3,
+        "value": 1.0
+      }
+    },
+    "rare_term": {
+      "mrr": {
+        "n": 1,
+        "value": 1.0
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 1.0
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 0.5
+      }
+    },
+    "underscore_variant": {
+      "mrr": {
+        "n": 1,
+        "value": 0.5
+      },
+      "ndcg": {
+        "n": 1,
+        "value": 0.5296
+      },
+      "recall_at_5": {
+        "n": 1,
+        "value": 1.0
+      }
+    }
+  },
+  "split": "dev",
+  "task": "exact"
+}

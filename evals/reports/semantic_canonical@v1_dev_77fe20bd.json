@@ -1,0 +1,31 @@
+{
+  "dataset": {
+    "hash": "7b1e2f35c00b2684efe2d63d3c83673a17f4a158cfe0b7c9fae2d9998aa369d6",
+    "name": "canonical",
+    "version": "v1"
+  },
+  "environment": {
+    "fusion_version": "rrf-v1-k60",
+    "index_version": "index-v1-lexical",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.14.6",
+    "router_version": "router-v1"
+  },
+  "extras": {
+    "skipped": "no model"
+  },
+  "gates": {
+    "failures": [],
+    "passed": true
+  },
+  "generated_at": "2026-09-28T15:00:54Z",
+  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
+  "metrics": {},
+  "mode": "ci",
+  "model": {},
+  "per_example": [],
+  "schema_version": "eval-report/v1",
+  "slices": {},
+  "split": "dev",
+  "task": "semantic"
+}
