@@ -14,6 +14,7 @@ tests stay pure with synthetic inputs.
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Mapping
 from pathlib import Path
@@ -295,10 +296,16 @@ def evaluate_promotion(
     """Semantic-arm promotion verdict per plan §3.3.
 
     Each arm is {"recall_at_5": {"value", "ci95": [lo, hi], "n"},
-    "no_auth_leak": bool, "unsupported_claim_rate": float}. Promotion needs:
-    point-estimate gain >= threshold AND candidate CI lower bound clearing
-    baseline + threshold (no over-claiming), no auth leak on the candidate,
-    and no unsupported-claim-rate regression beyond the allowed delta.
+    "no_auth_leak": bool, "unsupported_claim_rate": float,
+    "is_real_model": bool}. Promotion needs: point-estimate gain >=
+    threshold AND candidate CI lower bound clearing baseline + threshold (no
+    over-claiming), no auth leak on the candidate, and no
+    unsupported-claim-rate regression beyond the allowed delta.
+
+    The verdict fails closed: a missing or non-finite baseline value, a
+    missing/empty/non-finite candidate metric or CI, or a candidate that is
+    not a verified real model all block promotion with an explicit reason.
+    A surrogate is never promotable as model performance.
     """
     reasons: list[str] = []
     requires = gates.get("semantic_promotion_requires", {})
@@ -308,18 +315,38 @@ def evaluate_promotion(
     max_delta = float(requires.get("unsupported_claim_rate_max_delta", 0.0))
 
     base_arm = baseline.get("recall_at_5", {})
+    base_value = _finite_number(base_arm.get("value") if isinstance(base_arm, Mapping) else None)
+    if base_value is None:
+        reasons.append(
+            "baseline recall_at_5 value is missing or non-finite; "
+            "promotion requires a declared measured baseline"
+        )
+        base_value = 0.0
+
     cand_arm = candidate.get("recall_at_5", {})
-    base_value = float(base_arm.get("value", 0.0)) if isinstance(base_arm, Mapping) else 0.0
-    cand_value = float(cand_arm.get("value", 0.0)) if isinstance(cand_arm, Mapping) else 0.0
-    cand_ci = (
-        cand_arm.get("ci95", [cand_value, cand_value])
-        if isinstance(cand_arm, Mapping)
-        else [
-            cand_value,
-            cand_value,
-        ]
-    )
-    cand_lower = float(cand_ci[0])
+    cand_arm_map = cand_arm if isinstance(cand_arm, Mapping) else {}
+    cand_value = _finite_number(cand_arm_map.get("value"))
+    if cand_value is None:
+        reasons.append(
+            "candidate recall_at_5 metric is missing, empty, or non-finite; "
+            "promotion requires measured candidate metrics"
+        )
+        cand_value = 0.0
+
+    cand_ci = cand_arm_map.get("ci95") if cand_arm_map else None
+    cand_lower = _finite_ci_lower(cand_ci)
+    if cand_lower is None:
+        reasons.append(
+            "candidate ci95 is missing or invalid; "
+            "promotion requires the CI lower bound to clear the bar"
+        )
+        cand_lower = 0.0
+
+    if candidate.get("is_real_model") is not True:
+        reasons.append(
+            "candidate is not a verified real model (is_real_model must be True); "
+            "surrogate or skipped arms cannot be promoted as model performance"
+        )
 
     gain = cand_value - base_value
     if gain < gain_needed:
@@ -336,10 +363,36 @@ def evaluate_promotion(
     if candidate.get("no_auth_leak") is not True:
         reasons.append("candidate arm reports an authorization leak (no_auth_leak must be True)")
 
-    base_unsupported = float(baseline.get("unsupported_claim_rate", 0.0))
-    cand_unsupported = float(candidate.get("unsupported_claim_rate", 0.0))
-    delta = cand_unsupported - base_unsupported
-    if delta > max_delta:
+    base_unsupported = _finite_number(baseline.get("unsupported_claim_rate"))
+    cand_unsupported = _finite_number(candidate.get("unsupported_claim_rate"))
+    if base_unsupported is None or cand_unsupported is None:
+        reasons.append(
+            "unsupported-claim rate is missing or non-finite on baseline or candidate; "
+            "the regression check cannot be evaluated"
+        )
+    elif cand_unsupported - base_unsupported > max_delta:
+        delta = cand_unsupported - base_unsupported
         reasons.append(f"unsupported-claim-rate delta {delta:.4f} exceeds max {max_delta:.4f}")
 
     return {"promote": not reasons, "reasons": reasons}
+
+
+def _finite_number(value: Any) -> float | None:
+    """Return value as a finite float, or None when absent, non-numeric, or non-finite."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        result = float(value)
+        return result if math.isfinite(result) else None
+    return None
+
+
+def _finite_ci_lower(ci: Any) -> float | None:
+    """Return the finite lower bound of a [lo, hi] CI, or None when invalid."""
+    if not isinstance(ci, (list, tuple)) or len(ci) != 2:
+        return None
+    low = _finite_number(ci[0])
+    high = _finite_number(ci[1])
+    if low is None or high is None or low > high:
+        return None
+    return low

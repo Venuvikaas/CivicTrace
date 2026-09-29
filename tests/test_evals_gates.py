@@ -56,11 +56,18 @@ def _reports() -> dict[str, dict[str, Any]]:
     }
 
 
-def _arm(value: float, low: float, leak: bool = True, unsupported: float = 0.0) -> dict[str, Any]:
+def _arm(
+    value: float,
+    low: float,
+    leak: bool = True,
+    unsupported: float = 0.0,
+    real: bool = True,
+) -> dict[str, Any]:
     return {
         "recall_at_5": {"value": value, "ci95": [low, value + 0.05], "n": 40},
         "no_auth_leak": leak,
         "unsupported_claim_rate": unsupported,
+        "is_real_model": real,
     }
 
 
@@ -181,3 +188,47 @@ def test_promotion_auth_leak_and_unsupported_delta():
     )
     assert verdict["promote"] is False
     assert any("unsupported" in r for r in verdict["reasons"])
+
+
+def test_promotion_fails_closed_on_malformed_evidence():
+    gates = _gates()
+    good_base = _arm(0.80, 0.75)
+    good_cand = _arm(0.95, 0.90)
+
+    verdict = evaluate_promotion(gates, {}, dict(good_cand))
+    assert verdict["promote"] is False
+    assert any("baseline" in r for r in verdict["reasons"])
+
+    verdict = evaluate_promotion(gates, {"recall_at_5": {"value": float("nan")}}, good_cand)
+    assert verdict["promote"] is False
+    assert any("baseline" in r for r in verdict["reasons"])
+
+    verdict = evaluate_promotion(gates, dict(good_base), {})
+    assert verdict["promote"] is False
+    assert any("candidate recall_at_5" in r for r in verdict["reasons"])
+
+    bad = dict(good_cand)
+    bad["recall_at_5"] = {"value": float("nan"), "ci95": [float("nan"), float("nan")], "n": 10}
+    verdict = evaluate_promotion(gates, dict(good_base), bad)
+    assert verdict["promote"] is False
+    assert any("candidate recall_at_5" in r for r in verdict["reasons"])
+
+    bad = dict(good_cand)
+    del bad["recall_at_5"]["ci95"]
+    verdict = evaluate_promotion(gates, dict(good_base), bad)
+    assert verdict["promote"] is False
+    assert any("ci95" in r for r in verdict["reasons"])
+
+
+def test_promotion_rejects_surrogate_candidate():
+    verdict = evaluate_promotion(
+        _gates(), _arm(0.80, 0.75), _arm(0.95, 0.90, leak=True, unsupported=0.0, real=False)
+    )
+    assert verdict["promote"] is False
+    assert any("is_real_model" in r for r in verdict["reasons"])
+
+    bad = _arm(0.95, 0.90)
+    del bad["is_real_model"]
+    verdict = evaluate_promotion(_gates(), _arm(0.80, 0.75), bad)
+    assert verdict["promote"] is False
+    assert any("is_real_model" in r for r in verdict["reasons"])

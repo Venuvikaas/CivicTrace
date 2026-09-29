@@ -545,7 +545,12 @@ def run_retrieval(
             start = time.perf_counter()
             hits, diag = search_semantic(session, ctx, query_text, version_ids=version_scope)
             timings[route] = int((time.perf_counter() - start) * 1000)
-            if diag.get("code") in ("model_outage", "semantic_no_index"):
+            if diag.get("code") in (
+                "model_outage",
+                "model_unavailable",
+                "semantic_no_index",
+                "revision_mismatch",
+            ):
                 errors.append(
                     {
                         "route": "semantic",
@@ -559,6 +564,17 @@ def run_retrieval(
                         "route": "semantic",
                         "code": "stale_excluded",
                         "detail": f"{diag['stale_excluded']} stale embeddings excluded",
+                    }
+                )
+            if int(diag.get("identity_mismatch_excluded", 0) or 0) > 0:
+                errors.append(
+                    {
+                        "route": "semantic",
+                        "code": "identity_mismatch_excluded",
+                        "detail": (
+                            f"{diag['identity_mismatch_excluded']} embeddings from another "
+                            "model identity excluded"
+                        ),
                     }
                 )
         elif key in _ROUTE_CACHE and version_scope is None:

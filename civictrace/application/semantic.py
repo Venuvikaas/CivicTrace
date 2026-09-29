@@ -24,14 +24,12 @@ from civictrace.domain.modeling import (
     FAKE_INSTRUCTION,
     FAKE_RERANKER_MODEL,
     FAKE_RERANKER_REVISION,
-    NORMALIZATION_VERSION,
     content_hash,
     cosine,
     embedding_key,
-    fake_vector,
-    truncate_tokens,
 )
-from civictrace.domain.retrieval import tokenize, trigram_sim
+from civictrace.domain.retrieval import tokenize
+from civictrace.domain.semantic_ports import ProviderUnavailable
 from civictrace.infrastructure.models_processing import Page, Region
 from civictrace.infrastructure.models_retrieval import RetrievalCandidate
 from civictrace.infrastructure.models_semantic import (
@@ -43,6 +41,13 @@ from civictrace.infrastructure.models_semantic import (
     RerankerModel,
     RerankRecord,
     SemanticEval,
+)
+from civictrace.infrastructure.semantic_providers import (
+    embedding_identity,
+    embedding_provider_capability,
+    reranker_capability,
+    resolve_embedding_provider,
+    resolve_reranker,
 )
 
 
@@ -89,6 +94,15 @@ def seed_models(session: Session, ctx: ActorContext) -> dict[str, Any]:
         .one_or_none()
     )
     if emb is None:
+        # Never create a second active row: seeding after a real model was
+        # activated inserts the surrogate as disabled, so the single-active
+        # invariant holds no matter which operation runs first.
+        other_active = (
+            session.query(EmbeddingModel)
+            .filter_by(workspace_id=ctx.workspace_id, status="active")
+            .count()
+            > 0
+        )
         emb = EmbeddingModel(
             id=new_id(),
             workspace_id=ctx.workspace_id,
@@ -99,7 +113,7 @@ def seed_models(session: Session, ctx: ActorContext) -> dict[str, Any]:
             modality="text",
             provider="fake",
             egress_class="local",
-            status="active",
+            status="disabled" if other_active else "active",
             created_at=utcnow(),
         )
         session.add(emb)
@@ -110,6 +124,13 @@ def seed_models(session: Session, ctx: ActorContext) -> dict[str, Any]:
         .one_or_none()
     )
     if rer is None:
+        # Same single-active guard as the embedding surrogate above.
+        rer_active = (
+            session.query(RerankerModel)
+            .filter_by(workspace_id=ctx.workspace_id, status="active")
+            .count()
+            > 0
+        )
         rer = RerankerModel(
             id=new_id(),
             workspace_id=ctx.workspace_id,
@@ -117,7 +138,7 @@ def seed_models(session: Session, ctx: ActorContext) -> dict[str, Any]:
             revision=FAKE_RERANKER_REVISION,
             provider="fake",
             egress_class="local",
-            status="active",
+            status="disabled" if rer_active else "active",
             created_at=utcnow(),
         )
         session.add(rer)
@@ -181,6 +202,13 @@ def seed_models(session: Session, ctx: ActorContext) -> dict[str, Any]:
 
 
 def active_embedding_model(session: Session, workspace_id: str) -> EmbeddingModel | None:
+    """The single active embedding model, if any.
+
+    Activation demotes siblings (see `set_model_status`), so at most one
+    active row exists; the query orders defensively by creation time. Callers
+    must surface the serving model's identity — never assume which model
+    serves.
+    """
     return (
         session.query(EmbeddingModel)
         .filter_by(workspace_id=workspace_id, status="active")
@@ -256,14 +284,55 @@ def set_model_status(
     model = session.query(table).filter_by(id=model_id, workspace_id=ctx.workspace_id).one_or_none()
     if model is None:
         raise DomainError("model not found")
-    if status == "active" and not _is_fake_provider(model.provider):
-        raise SemanticError(
-            "model_unavailable", f"{model.name} has no pinned weights in this environment"
-        )
+    if status == "active":
+        _require_servable_model(kind, model)
+        # Single-active per kind: activating one model demotes its siblings,
+        # so a seeded surrogate can never silently shadow a real model.
+        for sibling in (
+            session.query(table).filter_by(workspace_id=ctx.workspace_id, status="active").all()
+        ):
+            if sibling.id != model.id:
+                sibling.status = "disabled"
+                _model_event(
+                    session, ctx, kind, sibling.id, "status->disabled", {"superseded_by": model.id}
+                )
     model.status = status
     session.flush()
     _model_event(session, ctx, kind, model.id, f"status->{status}")
     session.commit()
+
+
+def _require_servable_model(kind: str, model: Any) -> dict[str, Any]:
+    """Activation/build gate: the provider must resolve AND serve.
+
+    A declared-but-unloaded model, an unpinned real model, an unknown provider
+    id, or hosted egress all fail closed here. Deterministic surrogates serve
+    only when explicitly registered, and report `is_real_model=False`.
+    """
+    if str(getattr(model, "egress_class", "")) == "hosted" or str(model.provider) == "hosted":
+        raise SemanticError("egress_denied", "hosted egress is deny-by-default")
+    capability = (
+        embedding_provider_capability(model) if kind == "embedding" else reranker_capability(model)
+    )
+    if not capability.get("available"):
+        raise SemanticError(
+            "model_unavailable", str(capability.get("reason", "provider unavailable"))
+        )
+    return capability
+
+
+def model_capability(session: Session, model_id: str) -> dict[str, Any]:
+    """Observable capability for one registered model (never guesses)."""
+    for kind, table in (("embedding", EmbeddingModel), ("reranker", RerankerModel)):
+        row = session.query(table).filter_by(id=model_id).one_or_none()
+        if row is not None:
+            capability = (
+                embedding_provider_capability(row)
+                if kind == "embedding"
+                else reranker_capability(row)
+            )
+            return {"kind": kind, "status": str(getattr(row, "status", "")), **capability}
+    raise DomainError("model not found")
 
 
 def _region_context(session: Session, ctx: ActorContext, region: Region) -> dict[str, Any]:
@@ -302,12 +371,11 @@ def build_embeddings(
         raise SemanticError("model_unavailable", "no embedding model registered")
     if model.status != "active":
         raise SemanticError("model_disabled", f"model {model.name} is {model.status}")
-    if model.egress_class == "hosted" or model.provider == "hosted":
-        raise SemanticError("egress_denied", "hosted egress is deny-by-default")
-    if not _is_fake_provider(model.provider):
-        raise SemanticError(
-            "model_unavailable", f"{model.name} has no local weights in this environment"
-        )
+    capability = _require_servable_model("embedding", model)
+    provider = resolve_embedding_provider(model)
+    # Canonical identity shared with the read path: written embedding keys
+    # and index params must describe exactly the identity search enforces.
+    identity = embedding_identity(model)
     build = EmbeddingBuild(
         id=new_id(),
         workspace_id=ctx.workspace_id,
@@ -341,7 +409,9 @@ def build_embeddings(
         if not text.strip():
             continue
         digest = content_hash(text)
-        key = embedding_key(digest, model.revision, model.instruction, NORMALIZATION_VERSION)
+        # Canonical identity: the one shared helper both build and search use,
+        # so written keys and read-time expectations can never disagree.
+        key = embedding_key(digest, identity.revision, identity.instruction, identity.normalization)
         existing = (
             session.query(Embedding)
             .filter_by(
@@ -357,13 +427,24 @@ def build_embeddings(
             reused += 1
             continue
         try:
-            # `fake-skewed` simulates a misconfigured adapter that emits a
-            # fixed 256-d vector regardless of declared dimensions, so the
-            # quarantine path is exercisable without real weights.
-            emit_dim = FAKE_EMBEDDING_DIM if model.provider == "fake-skewed" else model.dimensions
-            vector = fake_vector(text, emit_dim)
+            # The adapter emits vectors for the pinned model; a misconfigured
+            # adapter that ignores its declared width still quarantines below.
+            vector = provider.embed_documents([text])[0]
+        except ProviderUnavailable as e:
+            return _fail_build(session, ctx, build, e.code, e.detail)
         except (ValueError, IndexError) as e:
             raise SemanticError("model_error", str(e)) from e
+        except Exception as e:  # noqa: BLE001 - no provider failure may become a 500
+            # A provider that fails outside its contract (alternate runtime,
+            # evicted weights) fails the build explicitly; the prior active
+            # index is left untouched.
+            return _fail_build(
+                session,
+                ctx,
+                build,
+                "model_unavailable",
+                f"provider embed failed: {type(e).__name__}: {e}"[:300],
+            )
         if len(vector) != model.dimensions:
             session.add(
                 Embedding(
@@ -375,8 +456,8 @@ def build_embeddings(
                     content_hash=digest,
                     embedding_key=key,
                     model_id=model.id,
-                    instruction=model.instruction,
-                    normalization=NORMALIZATION_VERSION,
+                    instruction=identity.instruction,
+                    normalization=identity.normalization,
                     dimensions=len(vector),
                     vector=[],
                     context={},
@@ -396,8 +477,8 @@ def build_embeddings(
                 content_hash=digest,
                 embedding_key=key,
                 model_id=model.id,
-                instruction=model.instruction,
-                normalization=NORMALIZATION_VERSION,
+                instruction=identity.instruction,
+                normalization=identity.normalization,
                 dimensions=model.dimensions,
                 vector=list(vector),
                 context=_region_context(session, ctx, region),
@@ -434,10 +515,16 @@ def build_embeddings(
             model_id=model.id,
             strategy="exact_scan",
             params={
-                "provider": "fake",
-                "dimensions": model.dimensions,
-                "instruction": model.instruction,
-                "normalization": NORMALIZATION_VERSION,
+                "provider": identity.provider,
+                "model": identity.name,
+                "model_revision": identity.revision,
+                "dimensions": identity.dimensions,
+                "instruction": identity.instruction,
+                "instruction_applied_to": identity.instruction_applied_to,
+                "normalization": identity.normalization,
+                "is_real_model": identity.is_real_model,
+                "egress_class": identity.egress_class,
+                "runtime": "local" if identity.egress_class == "local" else "hosted",
             },
             corpus_snapshot={"snapshot_id": snapshot["snapshot_id"]},
             status="active",
@@ -454,7 +541,15 @@ def build_embeddings(
         "embeddings.build",
         "embedding_build",
         build.id,
-        after={"embedded": build.targets_embedded, "quarantined": quarantined, "reused": reused},
+        after={
+            "embedded": build.targets_embedded,
+            "quarantined": quarantined,
+            "reused": reused,
+            "provider": provider.identity.provider,
+            "model_revision": provider.identity.revision,
+            "is_real_model": provider.identity.is_real_model,
+            "capability_available": bool(capability.get("available")),
+        },
         case_id=ctx.case_id,
     )
     session.commit()
@@ -498,6 +593,62 @@ def retry_build(session: Session, ctx: ActorContext, build_id: str) -> Embedding
     return build_embeddings(session, ctx, build.model_id)
 
 
+def authorized_embedding_rows(
+    session: Session,
+    ctx: ActorContext,
+    model_id: str,
+    *,
+    version_ids: set[str] | None = None,
+) -> list[tuple[Embedding, Region]]:
+    """Authorization pre-filter: the eligible candidate set.
+
+    Runs BEFORE any embedding lookup, similarity scoring, reranking or cache
+    consideration. The workspace/case predicate and the region join are applied
+    inside the database query, so unauthorized content is never loaded, never
+    scored, and never reaches a provider. `version_ids` narrows the corpus
+    scope when the caller recorded one.
+    """
+    query = (
+        session.query(Embedding, Region)
+        .join(Region, Region.id == Embedding.target_id)
+        .filter(
+            Embedding.workspace_id == ctx.workspace_id,
+            Embedding.case_id == ctx.case_id,
+            Embedding.model_id == model_id,
+            Embedding.status == "ready",
+            Embedding.target_type == "region",
+            Region.workspace_id == ctx.workspace_id,
+            Region.case_id == ctx.case_id,
+        )
+    )
+    if version_ids is not None:
+        query = query.filter(Region.source_version_id.in_(version_ids))
+    return [(emb, region) for emb, region in query.all()]
+
+
+def _embedding_identity_context(identity: Any) -> dict[str, str]:
+    """The embedding-space identity a search must match to score.
+
+    Takes the canonical `embedding_identity(model)` — the exact object the
+    build used — so read-time enforcement can never disagree with what was
+    written.
+    """
+    return {
+        "model_revision": identity.revision,
+        "instruction": identity.instruction,
+        "normalization": identity.normalization,
+    }
+
+
+def _index_identity(index: Any) -> dict[str, str]:
+    params = index.params if isinstance(index.params, dict) else {}
+    return {
+        "model_revision": str(params.get("model_revision", "")),
+        "instruction": str(params.get("instruction", "")),
+        "normalization": str(params.get("normalization", "")),
+    }
+
+
 def search_semantic(
     session: Session,
     ctx: ActorContext,
@@ -508,8 +659,12 @@ def search_semantic(
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Exact-scan semantic path over authorized embeddings.
 
-    Returns (hits, diagnostics). Empty index or disabled model yields a
-    diagnostic, never an exception — the caller degrades to baseline routes.
+    Ordering is fixed: authorization pre-filter -> eligible set -> embedding
+    lookup / similarity -> (reranking happens later, also authorized-only).
+
+    Returns (hits, diagnostics). An unavailable provider, empty index or
+    disabled model yields an explicit diagnostic, never surrogate output and
+    never an exception — the caller degrades to baseline routes.
     """
     model = active_embedding_model(session, ctx.workspace_id)
     if model is None or model.status != "active":
@@ -517,40 +672,92 @@ def search_semantic(
             "code": "model_outage",
             "detail": "no active embedding model; degraded to exact/lexical/table",
         }
-    tokens, truncated = truncate_tokens(tokenize(query_text), model.max_query_tokens)
-    query_vector = fake_vector(" ".join(tokens), model.dimensions)
+    try:
+        provider = resolve_embedding_provider(model)
+    except ProviderUnavailable as e:
+        return [], {"code": "model_unavailable", "detail": e.detail}
+    try:
+        available, reason = provider.availability()
+    except ProviderUnavailable as e:
+        return [], {"code": "model_unavailable", "detail": e.detail}
+    except Exception as e:  # noqa: BLE001 - any observation failure degrades, never 500s
+        return [], {
+            "code": "model_unavailable",
+            "detail": f"provider availability check failed: {type(e).__name__}: {e}"[:300],
+        }
+    if not available:
+        return [], {"code": "model_unavailable", "detail": reason}
+
+    # 1. authorization pre-filter (SQL predicate) -> 2. eligible set
+    rows = authorized_embedding_rows(session, ctx, model.id, version_ids=version_ids)
     index = (
         session.query(EmbeddingIndex)
         .filter_by(case_id=ctx.case_id, model_id=model.id, status="active")
         .one_or_none()
     )
-    rows = (
-        session.query(Embedding)
-        .filter_by(
-            workspace_id=ctx.workspace_id, case_id=ctx.case_id, model_id=model.id, status="ready"
-        )
-        .all()
-    )
-    scored: list[tuple[float, Embedding]] = []
+    if index is None:
+        return [], {
+            "code": "semantic_no_index",
+            "detail": "no authorized embeddings; run the embeddings build",
+        }
+    # Revision enforcement: the active index must describe the currently
+    # active model identity. A mismatch means the stored space and the
+    # serving model disagree — score nothing and say so explicitly.
+    identity = embedding_identity(model)
+    expected_identity = _embedding_identity_context(identity)
+    if _index_identity(index) != expected_identity:
+        return [], {
+            "code": "revision_mismatch",
+            "detail": (
+                f"active index records {_index_identity(index)} but the active model "
+                f"requires {expected_identity}; rebuild before semantic search"
+            ),
+            "authorized_candidates": len(rows),
+        }
+    # 3. embedding lookup / similarity, authorized set only
+    try:
+        query_vector = provider.embed_query(query_text)
+    except ProviderUnavailable as e:
+        # A provider that fails mid-call degrades like an unavailable one:
+        # no surrogate output, no exception, no fabricated hits.
+        return [], {"code": "model_unavailable", "detail": e.detail}
+    except Exception as e:  # noqa: BLE001 - no provider failure may become a 500
+        # Non-ProviderUnavailable failures (alternate runtimes, evicted
+        # weights, OOM) degrade identically: explicit diagnostic, no hits.
+        return [], {
+            "code": "model_unavailable",
+            "detail": f"provider query failed: {type(e).__name__}: {e}"[:300],
+        }
+    truncated = len(tokenize(query_text)) > provider.identity.max_query_tokens
+    scored: list[tuple[float, Embedding, Region]] = []
     stale = 0
-    for emb in rows:
-        region = session.query(Region).filter_by(id=emb.target_id).one_or_none()
-        if region is None or region.case_id != ctx.case_id:
-            continue  # authorization pre-filter: never score foreign content
-        if version_ids is not None and region.source_version_id not in version_ids:
-            continue
+    identity_mismatch = 0
+    for emb, region in rows:
         if emb.content_hash != content_hash(region.normalized_text or ""):
             stale += 1
+            continue
+        # Read-time identity enforcement: a row whose stored key does not
+        # match the serving model's (revision, instruction, normalization)
+        # belongs to another embedding space and must never be scored.
+        # `identity` is the canonical embedding_identity(model) shared with
+        # the build, so expectations match written keys by construction.
+        expected_key = embedding_key(
+            emb.content_hash,
+            identity.revision,
+            identity.instruction,
+            identity.normalization,
+        )
+        if emb.embedding_key != expected_key:
+            identity_mismatch += 1
             continue
         try:
             distance = round(1.0 - cosine(query_vector, list(emb.vector)), 6)
         except ValueError:
             continue
-        scored.append((distance, emb))
-    scored.sort(key=lambda pair: pair[0])
+        scored.append((distance, emb, region))
+    scored.sort(key=lambda item: (item[0], item[1].target_id))
     hits: list[dict[str, Any]] = []
-    for distance, emb in scored[:top_n]:
-        region = session.query(Region).filter_by(id=emb.target_id).one()
+    for distance, emb, region in scored[:top_n]:
         hits.append(
             {
                 "source_version_id": region.source_version_id,
@@ -561,9 +768,14 @@ def search_semantic(
                 "reason": {
                     "match": "semantic",
                     "distance": distance,
-                    "model": model.name,
-                    "model_revision": model.revision,
-                    "instruction": model.instruction,
+                    "model": provider.identity.name,
+                    "model_revision": provider.identity.revision,
+                    "provider": provider.identity.provider,
+                    "is_real_model": provider.identity.is_real_model,
+                    "instruction": provider.identity.instruction,
+                    "normalization": provider.identity.normalization,
+                    "embedding_key": emb.embedding_key,
+                    "content_hash": emb.content_hash,
                     "index_strategy": index.strategy if index else "exact_scan",
                     "index_params": index.params if index else {},
                     "truncated_query": truncated,
@@ -571,11 +783,69 @@ def search_semantic(
                 "matched_text": region.normalized_text,
             }
         )
-    diagnostics: dict[str, Any] = {"truncated_query": truncated, "stale_excluded": stale}
+    diagnostics: dict[str, Any] = {
+        "truncated_query": truncated,
+        "stale_excluded": stale,
+        "identity_mismatch_excluded": identity_mismatch,
+        "authorized_candidates": len(rows),
+        "provider": provider.identity.provider,
+        "model": provider.identity.name,
+        "model_revision": provider.identity.revision,
+        "is_real_model": provider.identity.is_real_model,
+    }
     if not rows:
         diagnostics["code"] = "semantic_no_index"
-        diagnostics["detail"] = "no embeddings built; run the embeddings build"
+        diagnostics["detail"] = "no authorized embeddings; run the embeddings build"
+    elif rows and not hits and identity_mismatch == len(rows):
+        diagnostics["code"] = "revision_mismatch"
+        diagnostics["detail"] = (
+            "all authorized embeddings belong to another model revision, "
+            "instruction, or normalization; rebuild before semantic search"
+        )
     return hits, diagnostics
+
+
+def _rerank_unavailable(
+    session: Session,
+    ctx: ActorContext,
+    run_id: str,
+    candidate_ids: list[str],
+    *,
+    model: Any | None,
+    reason: str,
+) -> None:
+    """Persist an explicit unavailable record; the caller keeps fused results."""
+    session.add(
+        RerankRecord(
+            id=new_id(),
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id or "",
+            run_id=run_id,
+            model_id=(model.id if model else ""),
+            model_revision=model.revision if model else "none",
+            input_candidate_ids=list(candidate_ids),
+            scores={},
+            truncation={"unavailable": True, "reason": reason[:300]},
+            status="rerank_unavailable",
+            created_at=utcnow(),
+        )
+    )
+    session.commit()
+
+
+def authorized_rerank_candidates(
+    session: Session, ctx: ActorContext, candidate_ids: list[str]
+) -> list[RetrievalCandidate]:
+    """Authorization pre-filter for reranking: only in-case candidates."""
+    return (
+        session.query(RetrievalCandidate)
+        .filter(
+            RetrievalCandidate.id.in_(candidate_ids),
+            RetrievalCandidate.workspace_id == ctx.workspace_id,
+            RetrievalCandidate.case_id == ctx.case_id,
+        )
+        .all()
+    )
 
 
 def rerank_candidates(
@@ -586,9 +856,13 @@ def rerank_candidates(
     query_text: str,
     candidate_ids: list[str],
 ) -> RerankRecord | None:
-    """Rerank already-authorized fused candidates. Returns None when the
-    reranker is unavailable — the caller keeps fused results with an
-    explicit `rerank_unavailable` diagnostic."""
+    """Rerank already-authorized fused candidates through the Reranker port.
+
+    Ordering: authorization pre-filter -> budget -> provider scoring. Only
+    authorized candidate text is ever handed to a provider. Returns None when
+    the reranker is genuinely unavailable — the caller keeps fused results with
+    an explicit `rerank_unavailable` diagnostic.
+    """
     from civictrace.infrastructure.models_retrieval import RetrievalRun
 
     run = session.query(RetrievalRun).filter_by(id=run_id, case_id=ctx.case_id).one_or_none()
@@ -596,54 +870,94 @@ def rerank_candidates(
         raise DomainError("retrieval run not found")
     model = active_reranker_model(session, ctx.workspace_id)
     if model is None or model.status != "active":
-        session.add(
-            RerankRecord(
-                id=new_id(),
-                workspace_id=ctx.workspace_id,
-                case_id=ctx.case_id or "",
-                run_id=run.id,
-                model_id=(model.id if model else ""),
-                model_revision=model.revision if model else "none",
-                input_candidate_ids=list(candidate_ids),
-                scores={},
-                truncation={"unavailable": True},
-                status="rerank_unavailable",
-                created_at=utcnow(),
-            )
+        _rerank_unavailable(
+            session,
+            ctx,
+            run.id,
+            candidate_ids,
+            model=model,
+            reason="no active reranker model",
         )
-        session.commit()
         return None
-    tokens, truncated = truncate_tokens(tokenize(query_text), model.max_query_tokens)
-    budgeted = candidate_ids[: model.max_candidates_per_call]
-    budget_truncated = len(candidate_ids) > len(budgeted)
-    candidates = (
-        session.query(RetrievalCandidate)
-        .filter(
-            RetrievalCandidate.id.in_(budgeted),
-            RetrievalCandidate.case_id == ctx.case_id,
+    try:
+        reranker = resolve_reranker(model)
+    except ProviderUnavailable as e:
+        _rerank_unavailable(session, ctx, run.id, candidate_ids, model=model, reason=e.detail)
+        return None
+    try:
+        available, reason = reranker.availability()
+    except ProviderUnavailable as e:
+        _rerank_unavailable(session, ctx, run.id, candidate_ids, model=model, reason=e.detail)
+        return None
+    except Exception as e:  # noqa: BLE001 - any observation failure degrades, never 500s
+        _rerank_unavailable(
+            session,
+            ctx,
+            run.id,
+            candidate_ids,
+            model=model,
+            reason=f"provider availability check failed: {type(e).__name__}: {e}"[:300],
         )
-        .all()
-    )  # authorization: only in-case candidates reranked
-    scores: dict[str, float] = {}
-    for candidate in candidates:
-        hay = set(tokenize(candidate.matched_text or ""))
-        overlap = len(set(tokens) & hay) / len(set(tokens)) if tokens else 0.0
-        sim = trigram_sim(query_text, candidate.matched_text or "")
-        bonus = 0.1 if any(ch.isdigit() for ch in (candidate.matched_text or "")) else 0.0
-        scores[candidate.id] = round(0.6 * overlap + 0.3 * sim + bonus, 4)
+        return None
+    if not available:
+        _rerank_unavailable(session, ctx, run.id, candidate_ids, model=model, reason=reason)
+        return None
+
+    # 1. authorization pre-filter, 2. budget truncation, 3. provider scoring
+    budgeted = candidate_ids[: reranker.identity.max_candidates_per_call]
+    candidates = authorized_rerank_candidates(session, ctx, budgeted)
+    excluded = [cid for cid in budgeted if all(c.id != cid for c in candidates)]
+    documents = [(c.id, c.matched_text or "") for c in candidates]
+    try:
+        raw_scores = reranker.score(query_text, documents)
+    except ProviderUnavailable as e:
+        # A reranker that fails mid-call degrades to fused results rather
+        # than destroying the run: explicit record, no fabricated scores.
+        _rerank_unavailable(session, ctx, run.id, candidate_ids, model=model, reason=e.detail)
+        return None
+    except Exception as e:  # noqa: BLE001 - no provider failure may become a 500
+        _rerank_unavailable(
+            session,
+            ctx,
+            run.id,
+            candidate_ids,
+            model=model,
+            reason=f"provider scoring failed: {type(e).__name__}: {e}"[:300],
+        )
+        return None
+    try:
+        scores = {c.id: float(score) for c, score in zip(candidates, raw_scores, strict=True)}
+    except (ValueError, TypeError, ArithmeticError) as e:  # noqa: BLE001 - malformed provider output
+        # A provider that returns the wrong number of scores (or
+        # non-numeric scores) violates its contract: degrade explicitly
+        # rather than misattributing fabricated scores.
+        _rerank_unavailable(
+            session,
+            ctx,
+            run.id,
+            candidate_ids,
+            model=model,
+            reason=f"provider returned malformed scores: {type(e).__name__}: {e}"[:300],
+        )
+        return None
     record = RerankRecord(
         id=new_id(),
         workspace_id=ctx.workspace_id,
         case_id=ctx.case_id or "",
         run_id=run.id,
         model_id=model.id,
-        model_revision=model.revision,
+        model_revision=reranker.identity.revision,
         input_candidate_ids=list(candidate_ids),
-        scores=dict(scores),
+        scores=scores,
         truncation={
-            "query_truncated": truncated,
-            "candidates_truncated": budget_truncated,
-            "max_candidates": model.max_candidates_per_call,
+            "query_truncated": len(tokenize(query_text)) > reranker.identity.max_query_tokens,
+            "candidates_truncated": len(candidate_ids) > len(budgeted),
+            "max_candidates": reranker.identity.max_candidates_per_call,
+            "unauthorized_excluded": len(excluded),
+            "provider": reranker.identity.provider,
+            "model": reranker.identity.name,
+            "is_real_model": reranker.identity.is_real_model,
+            "egress_class": reranker.identity.egress_class,
         },
         status="applied",
         created_at=utcnow(),

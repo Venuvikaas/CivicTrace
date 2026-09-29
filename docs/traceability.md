@@ -37,7 +37,7 @@ partial = implemented with known gap; pending = not yet started.
 | RET-01 | Exact identifier retrieval | Phase 5 | tests/test_phase5_retrieval.py | done |
 | RET-02 | Metadata filter retrieval | Phase 5 | tests/test_phase5_retrieval.py | done |
 | RET-03 | Lexical search | Phase 5 | tests/test_phase5_retrieval.py | done |
-| RET-04 | Semantic retrieval | Phase 6 | tests/test_phase6_semantic.py | done |
+| RET-04 | Semantic retrieval | Phase 6 | tests/test_phase6_semantic.py, tests/test_phase6_providers.py | done (provider ports + deterministic surrogate; real local model adapter available but requires pinned weights in the environment) |
 | RET-05 | Table/cell queries | Phase 5 | tests/test_phase5_retrieval.py | done |
 | RET-06 | Visual retrieval (gated) | Phase 6 | tests/test_phase6_semantic.py | done (gate closed) |
 | RET-07 | Query router selects routes | Phase 5 | tests/test_phase5_retrieval.py | done |

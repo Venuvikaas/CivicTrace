@@ -63,6 +63,18 @@ ALL_TASKS = (
     "adversarial",
 )
 
+# Route diagnostics that describe what a still-serving route excluded or
+# degraded, not a failure of the arm. An arm is unavailable only when its
+# queries actually failed; these codes must never mark it unavailable.
+INFORMATIONAL_ROUTE_ERROR_CODES = frozenset(
+    {
+        "stale_excluded",
+        "identity_mismatch_excluded",
+        "image_unavailable",
+        "rerank_unavailable",
+    }
+)
+
 
 def _git_sha() -> str:
     try:
@@ -225,9 +237,10 @@ def _task_arm(task: str, allowed: list[str]) -> tuple[list[str] | None, bool, bo
     arm is measured on its own rows — never on the fused union. ``fusion``
     is the fused run over all allowed routes; ``rerank`` reranks that union;
     ``router`` lets the router choose freely (no routes_requested) so the
-    route-set metrics measure autonomous routing. ``semantic`` has no
-    eligible queries while F-06 provides no embedding model, which the caller
-    reports as a skipped task.
+    route-set metrics measure autonomous routing. ``semantic`` runs as a
+    semantic-only arm over every split query; whether it produces candidates
+    depends on a configured provider, and the caller reports an explicit
+    skipped task when none is configured.
     """
     if task == "fusion":
         return (list(allowed) if allowed else None, False, True)
@@ -235,6 +248,8 @@ def _task_arm(task: str, allowed: list[str]) -> tuple[list[str] | None, bool, bo
         return (list(allowed) if allowed else None, True, True)
     if task == "router":
         return (None, False, True)
+    if task == "semantic":
+        return (["semantic"], False, True)
     if task in allowed:
         return ([task], False, True)
     return ([task], False, False)
@@ -248,11 +263,17 @@ def _run_retrieval_queries(
     case_id: str,
     split: str,
     task: str,
-) -> list[dict[str, Any]]:  # noqa: S603
-    """Run the split's queries for one task arm through the retrieval API."""
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:  # noqa: S603
+    """Run the split's queries for one task arm through the retrieval API.
+
+    Returns (rows, diagnostics). Diagnostics carry route-level failures so a
+    degraded arm (for example a fused run whose reranker was unavailable) is
+    reported explicitly rather than looking like a measured result.
+    """
     alice = {"x-test-issuer": "t", "x-test-subject": "eval-alice"}
     queries = [q for q in bundle.queries if q["split"] == split]
     results: list[dict[str, Any]] = []
+    diagnostics: dict[str, Any] = {"rerank_unavailable": False, "route_errors": []}
 
     for q in queries:
         query_text = str(q["query"])
@@ -271,6 +292,7 @@ def _run_retrieval_queries(
             payload["rerank"] = True
 
         start = time.perf_counter()
+        query_errs: list[dict[str, Any]] = []
         try:
             resp = client.post(
                 f"/api/v1/cases/{case_id}/retrieval-runs?workspace_id={ws_id}",
@@ -281,10 +303,24 @@ def _run_retrieval_queries(
             candidates = resp.get("candidates", [])
             handles = _candidates_to_handles(candidates, handle_map)
             routes_used = resp.get("routes", allowed)
-        except Exception:
+            for err in resp.get("errors", []) or []:
+                if not isinstance(err, dict):
+                    continue
+                diagnostics["route_errors"].append(err)
+                query_errs.append(err)
+                if err.get("code") == "rerank_unavailable":
+                    diagnostics["rerank_unavailable"] = True
+        except Exception as e:
             latency_ms = (time.perf_counter() - start) * 1000.0
             handles = []
             routes_used = []
+            failure = {
+                "route": task,
+                "code": "request_failed",
+                "detail": f"retrieval request failed: {type(e).__name__}",
+            }
+            diagnostics["route_errors"].append(failure)
+            query_errs.append(failure)
 
         relevant_handles = set()
         graded: dict[str, int] = {}
@@ -308,10 +344,11 @@ def _run_retrieval_queries(
             "slices": slices,
             "latency_ms": round(latency_ms, 2),
             "routes_used": routes_used,
+            "route_errors": query_errs,
         }
         results.append(row)
 
-    return results
+    return results, diagnostics
 
 
 def _compute_task_metrics(
@@ -641,6 +678,7 @@ def _write_report(
     git_sha: str,
     verdict: dict[str, Any],
     report_dir: Path | None = None,
+    model: dict[str, Any] | None = None,
 ) -> Path:
     """Write a per-task report JSON; return the path.
 
@@ -677,7 +715,7 @@ def _write_report(
             "router_version": "router-v1",
             "fusion_version": "rrf-v1-k60",
         },
-        "model": {},
+        "model": dict(model or {}),
         "metrics": task_result.get("metrics", {}),
         "per_example": task_result.get("per_example", []),
         "slices": task_result.get("slices", {}),
@@ -689,6 +727,232 @@ def _write_report(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     return report_path
+
+
+def _provider_config() -> dict[str, Any]:
+    """Operator-declared provider configuration for this evaluation run.
+
+    Unset means "no provider configured": the semantic arm is then reported as
+    skipped, never as a zero score. A configured real model must pin an exact
+    revision; a deterministic surrogate is allowed but is reported with
+    `is_real_model: false` so it can never be read as model performance.
+    """
+    emb_provider = os.environ.get("CIVICTRACE_EMBEDDING_PROVIDER", "").strip()
+    rer_provider = os.environ.get("CIVICTRACE_RERANKER_PROVIDER", "").strip()
+    return {
+        "embedding": {
+            "provider": emb_provider,
+            "name": os.environ.get("CIVICTRACE_EMBEDDING_MODEL", "").strip(),
+            "revision": os.environ.get("CIVICTRACE_EMBEDDING_REVISION", "unpinned").strip(),
+            "dimensions": int(os.environ.get("CIVICTRACE_EMBEDDING_DIMENSIONS", "1024")),
+            "instruction": os.environ.get(
+                "CIVICTRACE_EMBEDDING_INSTRUCTION", "retrieve evidence passages"
+            ),
+        }
+        if emb_provider
+        else None,
+        "reranker": {
+            "provider": rer_provider,
+            "name": os.environ.get("CIVICTRACE_RERANKER_MODEL", "").strip(),
+            "revision": os.environ.get("CIVICTRACE_RERANKER_REVISION", "unpinned").strip(),
+        }
+        if rer_provider
+        else None,
+    }
+
+
+def _prepare_semantic_providers(
+    factory: Any, ws_id: str, case_id: str, config: dict[str, Any]
+) -> dict[str, Any]:
+    """Register, activate and exercise the declared providers for this run.
+
+    Returns observable capability per kind. A provider that cannot be resolved
+    or cannot serve is reported unavailable; it never silently degrades into
+    the other arm's numbers.
+    """
+    from civictrace.application.authz import ActorContext
+    from civictrace.application.semantic import (
+        build_embeddings,
+        model_capability,
+        set_model_status,
+    )
+    from civictrace.domain import new_id
+    from civictrace.domain.identity import utcnow
+    from civictrace.infrastructure.models_identity import User
+    from civictrace.infrastructure.models_semantic import EmbeddingModel, RerankerModel
+    from civictrace.infrastructure.semantic_providers import provider_is_real
+
+    with factory() as session:
+        user = session.query(User).filter_by(subject="eval-alice").one()
+        ctx = ActorContext(user_id=user.id, workspace_id=ws_id, case_id=case_id)
+        out: dict[str, Any] = {"embedding": None, "reranker": None}
+
+        emb_cfg = config.get("embedding")
+        if emb_cfg:
+            row = (
+                session.query(EmbeddingModel)
+                .filter_by(workspace_id=ws_id, name=emb_cfg["name"])
+                .one_or_none()
+            )
+            if row is None:
+                row = EmbeddingModel(
+                    id=new_id(),
+                    workspace_id=ws_id,
+                    name=emb_cfg["name"],
+                    revision=emb_cfg["revision"],
+                    dimensions=emb_cfg["dimensions"],
+                    instruction=emb_cfg["instruction"],
+                    modality="text",
+                    provider=emb_cfg["provider"],
+                    egress_class="local",
+                    status="disabled",
+                    created_at=utcnow(),
+                )
+                session.add(row)
+                session.commit()
+            try:
+                # Governed activation path: availability is re-checked and any
+                # sibling surrogate is demoted, so the serving model is the
+                # one this run configured.
+                set_model_status(session, ctx, "embedding", row.id, "active")
+                build = build_embeddings(session, ctx, row.id)
+                out["embedding"] = {
+                    **model_capability(session, row.id),
+                    "build_status": build.status,
+                    "targets_embedded": build.targets_embedded,
+                    "targets_quarantined": build.targets_quarantined,
+                    "error_code": build.error_code,
+                }
+            except Exception as exc:  # noqa: BLE001 - capability is an observation
+                session.rollback()
+                out["embedding"] = {
+                    "available": False,
+                    "is_real_model": provider_is_real(emb_cfg["provider"]),
+                    "provider": emb_cfg["provider"],
+                    "model": emb_cfg["name"],
+                    "model_revision": emb_cfg["revision"],
+                    "reason": f"{type(exc).__name__}: {exc}"[:300],
+                }
+
+        rer_cfg = config.get("reranker")
+        if rer_cfg:
+            row = (
+                session.query(RerankerModel)
+                .filter_by(workspace_id=ws_id, name=rer_cfg["name"])
+                .one_or_none()
+            )
+            if row is None:
+                row = RerankerModel(
+                    id=new_id(),
+                    workspace_id=ws_id,
+                    name=rer_cfg["name"],
+                    revision=rer_cfg["revision"],
+                    provider=rer_cfg["provider"],
+                    egress_class="local",
+                    status="disabled",
+                    created_at=utcnow(),
+                )
+                session.add(row)
+                session.commit()
+            try:
+                set_model_status(session, ctx, "reranker", row.id, "active")
+                out["reranker"] = model_capability(session, row.id)
+            except Exception as exc:  # noqa: BLE001 - capability is an observation
+                session.rollback()
+                out["reranker"] = {
+                    "available": False,
+                    "is_real_model": provider_is_real(rer_cfg["provider"]),
+                    "provider": rer_cfg["provider"],
+                    "model": rer_cfg["name"],
+                    "model_revision": rer_cfg["revision"],
+                    "reason": f"{type(exc).__name__}: {exc}"[:300],
+                }
+    return out
+
+
+def _arm_model_provenance(capability: dict[str, Any] | None) -> dict[str, Any]:
+    """Model provenance recorded in the report for a provider-backed arm."""
+    if not capability:
+        return {}
+    keys = (
+        "provider",
+        "model",
+        "model_revision",
+        "dimensions",
+        "instruction",
+        "instruction_applied_to",
+        "normalization",
+        "is_real_model",
+        "egress_class",
+        "available",
+        "reason",
+        "build_status",
+    )
+    return {key: capability[key] for key in keys if key in capability}
+
+
+def _semantic_skip_extras(capability: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Skip marker for the semantic arm, or None when the arm may run.
+
+    Fail closed and explicit: an unconfigured/unavailable provider — or a
+    provider whose embedding build did not succeed — is a skipped arm, never
+    a zero-scored arm. The unconfigured case keeps the exact F-01 skip
+    marker; a configured-but-unavailable provider adds its reason; a failed
+    build names its status. A provider/build failure must never become a
+    measured 0.0 semantic score.
+    """
+    if not (capability and capability.get("available")):
+        extras: dict[str, Any] = {"skipped": "no model"}
+        if capability:
+            extras["detail"] = str(capability.get("reason", "provider unavailable"))[:300]
+        return extras
+    build_status = capability.get("build_status")
+    if build_status is not None and build_status != "succeeded":
+        detail = f"embedding build did not succeed (status={build_status})"
+        error_code = capability.get("error_code")
+        if error_code:
+            detail += f": {error_code}"
+        return {"skipped": "no model", "detail": detail[:300]}
+    return None
+
+
+def _row_unavailable(row: dict[str, Any]) -> bool:
+    """Whether one query row actually failed rather than merely reporting
+    informational diagnostics.
+
+    A route that returns candidates while reporting an exclusion
+    (`stale_excluded`, `identity_mismatch_excluded`) or a degraded neighbour
+    (`rerank_unavailable`) served the query: those are informational, not an
+    arm outage. Only a row that produced no candidates AND carries at least
+    one failure-class error counts as unavailable. Unknown error codes stay
+    failure-class, so a genuinely degraded arm is never read as measured.
+    """
+    if row.get("handles"):
+        return False
+    errors = [err for err in row.get("route_errors", []) if isinstance(err, dict)]
+    return any(str(err.get("code", "")) not in INFORMATIONAL_ROUTE_ERROR_CODES for err in errors)
+
+
+def _arm_error_extras(
+    task_rows: list[dict[str, Any]], arm_diagnostics: dict[str, Any]
+) -> dict[str, Any]:
+    """Explicit failure surface for a retrieval arm that produced rows.
+
+    Route-level failures collected during the run are recorded in extras for
+    EVERY arm, and an arm whose every query actually failed is marked
+    unavailable — so a degraded arm can never be read as a clean measured
+    result, and a served arm that merely reports informational diagnostics is
+    never mislabeled as unavailable.
+    """
+    extras: dict[str, Any] = {}
+    route_errors = [
+        dict(err) for err in arm_diagnostics.get("route_errors", []) if isinstance(err, dict)
+    ]
+    if route_errors:
+        extras["route_errors"] = route_errors
+    if task_rows and all(_row_unavailable(row) for row in task_rows):
+        extras["arm_unavailable"] = True
+    return extras
 
 
 def main() -> int:
@@ -750,8 +1014,21 @@ def main() -> int:
     print(f"handle_map={len(handle_map)} entries")
 
     task_reports: dict[str, dict[str, Any]] = {}
+    arm_models: dict[str, dict[str, Any]] = {}
     report_dir = Path(args.report_dir)
     report_dir.mkdir(parents=True, exist_ok=True)
+
+    provider_config = _provider_config()
+    capability: dict[str, Any] = {"embedding": None, "reranker": None}
+    if provider_config.get("embedding") or provider_config.get("reranker"):
+        capability = _prepare_semantic_providers(factory, ws_id, case_id, provider_config)
+        for kind in ("embedding", "reranker"):
+            cap = capability.get(kind)
+            if cap:
+                print(
+                    f"provider[{kind}] model={cap.get('model')} "
+                    f"available={cap.get('available')} real={cap.get('is_real_model')}"
+                )
 
     for task in tasks:
         if task == "computation":
@@ -759,12 +1036,26 @@ def main() -> int:
         elif task == "adversarial":
             result = _run_adversarial_task(client, factory, ws_id, case_id)
         else:
-            task_rows = _run_retrieval_queries(
+            if task == "semantic":
+                arm_models[task] = _arm_model_provenance(capability.get("embedding"))
+            elif task == "rerank":
+                arm_models[task] = _arm_model_provenance(capability.get("reranker"))
+            if task == "semantic":
+                skip = _semantic_skip_extras(capability.get("embedding"))
+                if skip is not None:
+                    print(
+                        f"skipped task={task}: no model "
+                        f"({skip.get('detail', 'provider not configured')})"
+                    )
+                    result = {"metrics": {}, "slices": {}, "extras": skip, "per_example": []}
+                    task_reports[task] = result
+                    continue
+            task_rows, arm_diagnostics = _run_retrieval_queries(
                 client, bundle, handle_map, ws_id, case_id, args.split, task
             )
             print(f"ran {len(task_rows)} queries for task={task} on split={args.split}")
             if not task_rows:
-                reason = "no model" if task == "semantic" else "no eligible queries in split"
+                reason = "no eligible queries in split"
                 result = {
                     "metrics": {},
                     "slices": {},
@@ -773,6 +1064,21 @@ def main() -> int:
                 }
             else:
                 result = _compute_task_metrics(task, task_rows, bundle)
+                if task == "rerank":
+                    # Never silently equal fusion: an unavailable reranker
+                    # degrades to fused results, and the report says so.
+                    result["extras"]["rerank_status"] = (
+                        "rerank_unavailable"
+                        if arm_diagnostics.get("rerank_unavailable")
+                        else "applied"
+                    )
+                    if arm_diagnostics.get("rerank_unavailable"):
+                        result["extras"]["rerank_detail"] = (
+                            "fused results returned; no reranking applied"
+                        )
+                # Route-level failures surface on EVERY arm: a degraded arm
+                # is never silently indistinguishable from a measured one.
+                result["extras"].update(_arm_error_extras(task_rows, arm_diagnostics))
 
         task_reports[task] = result
 
@@ -780,7 +1086,15 @@ def main() -> int:
 
     for task, result in task_reports.items():
         report_path = _write_report(
-            task, bundle, args.split, args.mode, result, git_sha, verdict, report_dir
+            task,
+            bundle,
+            args.split,
+            args.mode,
+            result,
+            git_sha,
+            verdict,
+            report_dir,
+            model=arm_models.get(task, {}),
         )
         print(f"  {task}: {report_path.name}")
 
@@ -795,6 +1109,7 @@ def main() -> int:
             task: {
                 "metrics": res.get("metrics", {}),
                 "extras": res.get("extras", {}),
+                "model": arm_models.get(task, {}),
             }
             for task, res in task_reports.items()
         },
