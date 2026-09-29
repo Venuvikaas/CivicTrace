@@ -18,8 +18,8 @@
     "failures": [],
     "passed": true
   },
-  "generated_at": "2026-09-28T15:00:54Z",
-  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
+  "generated_at": "2026-09-29T14:56:08Z",
+  "git_sha": "9eabc165c812a06b9bd9f9b76f14256cb06b9eaf",
   "metrics": {},
   "mode": "ci",
   "model": {},

@@ -13,16 +13,16 @@
   },
   "extras": {
     "exact_target_rate": 0.4667,
-    "latency_p50_ms": 25.39,
-    "latency_p95_ms": 36.71,
+    "latency_p50_ms": 16.71,
+    "latency_p95_ms": 26.27,
     "route_exact_rate": 0.0
   },
   "gates": {
     "failures": [],
     "passed": true
   },
-  "generated_at": "2026-09-28T15:00:54Z",
-  "git_sha": "77fe20bd578b1663376661f07816e41ce3081532",
+  "generated_at": "2026-09-29T14:56:08Z",
+  "git_sha": "9eabc165c812a06b9bd9f9b76f14256cb06b9eaf",
   "metrics": {
     "mrr": {
       "ci95": [
@@ -61,7 +61,7 @@
   "model": {},
   "per_example": [
     {
-      "latency_ms": 44.43,
+      "latency_ms": 37.65,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042",
@@ -69,7 +69,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 30.08,
+      "latency_ms": 21.39,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-quoted",
@@ -77,7 +77,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 33.4,
+      "latency_ms": 17.02,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-underscore",
@@ -85,7 +85,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 27.13,
+      "latency_ms": 18.26,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-flat",
@@ -93,7 +93,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 26.8,
+      "latency_ms": 18.77,
       "mrr": 0.5,
       "ndcg": 0.5296,
       "query_id": "q-exact-li042-lower",
@@ -101,7 +101,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 28.46,
+      "latency_ms": 16.31,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-ctdemo",
@@ -109,7 +109,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 29.19,
+      "latency_ms": 15.1,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-a2",
@@ -117,7 +117,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 16.79,
+      "latency_ms": 15.4,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-li099",
@@ -125,7 +125,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 21.75,
+      "latency_ms": 14.68,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-m04",
@@ -133,7 +133,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 24.02,
+      "latency_ms": 16.06,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-exact-quoted-drainage",
@@ -141,7 +141,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 18.58,
+      "latency_ms": 21.4,
       "mrr": 0.3333,
       "ndcg": 0.5,
       "query_id": "q-exact-quoted-schedule",
@@ -149,7 +149,7 @@
       "route_f1": 0.5
     },
     {
-      "latency_ms": 20.02,
+      "latency_ms": 16.71,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-original-boq",
@@ -157,7 +157,7 @@
       "route_f1": 0.5
     },
     {
-      "latency_ms": 25.39,
+      "latency_ms": 17.51,
       "mrr": 0.5,
       "ndcg": 0.6309,
       "query_id": "q-lex-amendment-full",
@@ -165,7 +165,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 22.05,
+      "latency_ms": 15.04,
       "mrr": 0.5,
       "ndcg": 0.6309,
       "query_id": "q-lex-effective-date",
@@ -173,7 +173,7 @@
       "route_f1": 0.6667
     },
     {
-      "latency_ms": 17.94,
+      "latency_ms": 14.41,
       "mrr": 1.0,
       "ndcg": 1.0,
       "query_id": "q-lex-milestone-drainage",
