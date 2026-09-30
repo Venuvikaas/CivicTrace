@@ -1072,12 +1072,29 @@ def test_real_model_activation_demotes_seeded_fake(
 
 
 def test_committed_baseline_untouched_by_f06() -> None:
-    """F-06 must not have regenerated the committed F-01 baseline."""
+    """Committed canonical@v1 DEV baseline is self-consistent.
+
+    The approved F-06 artifact regeneration (ce5c5a2) intentionally
+    re-pointed the baseline to the F-06 implementation commit, superseding
+    the F-01 (77fe20bd) SHA; pinning that historical SHA is stale. Validate
+    the current committed set instead: one shared git_sha with 40-hex shape
+    and filename short-SHA agreement with content.
+    """
     reports = sorted((REPO / "evals" / "reports").glob("*_canonical@v1_dev_*.json"))
     assert reports, "committed baseline must still exist"
+    shas: set[str] = set()
     for path in reports:
         data = json.loads(path.read_text(encoding="utf-8"))
-        assert data["git_sha"] == "77fe20bd578b1663376661f07816e41ce3081532"
+        sha = data["git_sha"]
+        assert isinstance(sha, str) and len(sha) == 40, path.name
+        int(sha, 16)  # must be hex; raises ValueError otherwise
+        assert sha == sha.lower(), path.name
+        marker = "_canonical@v1_dev_"
+        assert marker in path.stem, path.name
+        short = path.stem.rpartition(marker)[2]
+        assert len(short) == 8 and sha.startswith(short), path.name
+        shas.add(sha)
+    assert len(shas) == 1, f"committed reports disagree on git_sha: {sorted(shas)}"
 
 
 # --------------------------------------------------------------------------
