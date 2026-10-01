@@ -643,7 +643,7 @@ def test_promotion_baseline_cli_check_fails_when_artifact_missing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     gen = _gen()
-    reports = tmp_path / "reports"
+    reports = tmp_path / "repo" / "evals" / "reports"
     reports.mkdir(parents=True)
     dataset_yaml = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
     rc = gen.main(["--check", "--reports-dir", str(reports), "--dataset-yaml", str(dataset_yaml)])
@@ -661,3 +661,121 @@ def test_promotion_baseline_loader_rejects_missing_file(tmp_path: Path) -> None:
     gen = _gen()
     with pytest.raises(gen.PromotionBaselineError, match="not found"):
         gen.load_promotion_baseline(tmp_path / "missing.json")
+
+
+# ---------------------------------------------------------------------------
+# Resolver branch coverage (M1) + odd-shaped reports-dir (M2). Staged
+# tmp_path repositories; each test reaches its intended branch rather than
+# failing earlier for an unrelated reason.
+# ---------------------------------------------------------------------------
+
+
+def test_promotion_baseline_resolver_rejects_missing_baselines(tmp_path: Path) -> None:
+    gen = _gen()
+    repo, _reports, _dataset_yaml = _stage_check_repo(tmp_path)
+    (repo / "evals" / "gates.yaml").write_text(
+        "visual_enabled: false\n", encoding="utf-8"
+    )
+    with pytest.raises(
+        gen.PromotionBaselineError, match="lacks a baselines mapping"
+    ):
+        gen.resolve_promotion_baseline(repo)
+
+
+def test_promotion_baseline_resolver_rejects_missing_or_empty_pointer(
+    tmp_path: Path,
+) -> None:
+    gen = _gen()
+    repo, _reports, _dataset_yaml = _stage_check_repo(tmp_path)
+    gates_path = repo / "evals" / "gates.yaml"
+    gates_path.write_text("baselines:\n  retrieval: x\n", encoding="utf-8")
+    with pytest.raises(
+        gen.PromotionBaselineError, match="pointer is missing"
+    ):
+        gen.resolve_promotion_baseline(repo)
+    gates_path.write_text("baselines:\n  semantic: ''\n", encoding="utf-8")
+    with pytest.raises(
+        gen.PromotionBaselineError, match="pointer is missing"
+    ):
+        gen.resolve_promotion_baseline(repo)
+    gates_path.write_text("baselines:\n  semantic: '   '\n", encoding="utf-8")
+    with pytest.raises(
+        gen.PromotionBaselineError, match="pointer is missing"
+    ):
+        gen.resolve_promotion_baseline(repo)
+
+
+def test_promotion_baseline_resolver_rejects_dataset_yaml_hash_drift(
+    tmp_path: Path,
+) -> None:
+    gen = _gen()
+    repo, _reports, _dataset_yaml = _stage_check_repo(tmp_path)
+    dataset_path = repo / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
+    dataset_path.write_text(f'dataset_hash: "{"0" * 64}"\n', encoding="utf-8")
+    with pytest.raises(
+        gen.PromotionBaselineError, match="dataset.yaml"
+    ) as excinfo:
+        gen.resolve_promotion_baseline(repo)
+    assert "stale" in str(excinfo.value)
+
+
+def test_promotion_baseline_resolver_rejects_missing_source_report(
+    tmp_path: Path,
+) -> None:
+    gen = _gen()
+    repo, _reports, _dataset_yaml = _stage_check_repo(tmp_path)
+    artifact = json.loads(
+        (repo / "evals" / "reports" / "semantic_promotion_baseline.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    (repo / artifact["source_report"]).unlink()
+    with pytest.raises(
+        gen.PromotionBaselineError, match="source_report"
+    ) as excinfo:
+        gen.resolve_promotion_baseline(repo)
+    assert "stale" in str(excinfo.value)
+
+
+def test_promotion_baseline_resolver_rejects_source_git_sha_mismatch(
+    tmp_path: Path,
+) -> None:
+    gen = _gen()
+    repo, _reports, _dataset_yaml = _stage_check_repo(tmp_path)
+    artifact = json.loads(
+        (repo / "evals" / "reports" / "semantic_promotion_baseline.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    source_path = repo / artifact["source_report"]
+    source = json.loads(source_path.read_text(encoding="utf-8"))
+    old_sha = str(source["git_sha"])
+    new_sha = old_sha[:8] + "0" * 32
+    if new_sha == old_sha:
+        new_sha = old_sha[:8] + "1" * 32
+    assert new_sha != artifact["git_sha"]
+    source["git_sha"] = new_sha
+    source_path.write_text(json.dumps(source), encoding="utf-8")
+    with pytest.raises(
+        gen.PromotionBaselineError, match="git_sha"
+    ) as excinfo:
+        gen.resolve_promotion_baseline(repo)
+    assert "stale" in str(excinfo.value)
+
+
+def test_promotion_baseline_cli_check_rejects_odd_shaped_reports_dir(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gen = _gen()
+    # Odd-shaped explicit injection must fail closed on the shape itself,
+    # never by consulting the module-global REPO (whose own --check passes).
+    odd = tmp_path / "odd_reports"
+    odd.mkdir(parents=True)
+    dataset_yaml = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
+    rc = gen.main(
+        ["--check", "--reports-dir", str(odd), "--dataset-yaml", str(dataset_yaml)]
+    )
+    assert rc == 1
+    out = capsys.readouterr().out
+    assert "reports dir must be" in out
+    assert "artifact missing" not in out

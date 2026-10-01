@@ -225,15 +225,25 @@ def _repo_root_for_reports_dir(reports_dir: Path) -> Path:
     """Infer the repository root from an injected --reports-dir.
 
     The injected path is the source of truth: ``<repo>/evals/reports``
-    implies ``<repo>``. Any other layout falls back to the module-global
-    REPO so default behavior is unchanged.
+    implies ``<repo>``. Default invocation (no explicit ``--reports-dir``,
+    i.e. ``reports_dir == REPORTS_DIR``) continues using the module-global
+    REPO. Any other explicitly supplied layout fails closed instead of
+    silently consulting the module-global REPO.
     """
-    try:
-        if reports_dir.name == "reports" and reports_dir.parent.name == "evals":
+    if Path(reports_dir) == REPORTS_DIR:
+        return REPO
+    parent = getattr(reports_dir, "parent", None)
+    parent_name = getattr(parent, "name", None)
+    if getattr(reports_dir, "name", None) == "reports" and parent_name == "evals":
+        try:
             return reports_dir.parents[1]
-    except IndexError:
-        pass
-    return REPO
+        except IndexError as exc:
+            raise PromotionBaselineError(
+                f"reports dir must be <repo>/evals/reports, got {reports_dir!r}"
+            ) from exc
+    raise PromotionBaselineError(
+        f"reports dir must be <repo>/evals/reports, got {reports_dir!r}"
+    )
 
 
 def build_promotion_baseline(
@@ -246,10 +256,20 @@ def build_promotion_baseline(
     source = validate_source_report(source_path, dataset_hash)
     recall = source["metrics"]["recall_at_5"]
     sha: str = source["git_sha"]
-    repo_for_rel = _repo_root_for_reports_dir(reports_dir)
+    # Lenient repo inference for the relative source path only: shaped
+    # <repo>/evals/reports implies <repo>; any other unit-test layout falls
+    # back to the bare filename. Explicit CLI shape enforcement lives in
+    # _repo_root_for_reports_dir() as consumed by main().
     try:
-        rel_source = source_path.relative_to(repo_for_rel).as_posix()
-    except ValueError:
+        repo_for_rel: Path | None = _repo_root_for_reports_dir(reports_dir)
+    except PromotionBaselineError:
+        repo_for_rel = None
+    if repo_for_rel is not None:
+        try:
+            rel_source = source_path.relative_to(repo_for_rel).as_posix()
+        except ValueError:
+            rel_source = source_path.name
+    else:
         rel_source = source_path.name
 
     evidence = _adversarial_corroboration(reports_dir, sha, dataset_hash)
@@ -496,9 +516,10 @@ def main(argv: list[str] | None = None) -> int:
     # The injected --reports-dir is the source of truth for the repository
     # context: both artifact construction and pointer resolution derive from
     # it, never from the module-global REPO. Defaults resolve to REPO so
-    # default behavior is unchanged.
-    repo_root = _repo_root_for_reports_dir(reports_dir)
+    # default behavior is unchanged. Explicit odd-shaped values fail closed
+    # inside the try block below.
     try:
+        repo_root = _repo_root_for_reports_dir(reports_dir)
         if args.check:
             if not out_path.is_file():
                 print(f"FAIL: artifact missing: {out_path}")
