@@ -1,0 +1,35 @@
+{
+  "artifact": "semantic_promotion_baseline",
+  "artifact_version": "v1",
+  "baseline_arm": "fusion",
+  "dataset": {
+    "hash": "7b1e2f35c00b2684efe2d63d3c83673a17f4a158cfe0b7c9fae2d9998aa369d6",
+    "name": "canonical",
+    "version": "v1"
+  },
+  "derivation_evidence": {
+    "adversarial_report": "adversarial_canonical@v1_dev_9eabc165.json",
+    "detail": "sibling adversarial_canonical@v1_dev_9eabc165.json records unsupported_claim_rate_zero passing with rate=0.0 on dataset 7b1e2f35...",
+    "kind": "measured"
+  },
+  "generated_at": "2026-09-30T18:25:17Z",
+  "generated_by": "scripts/gen_promotion_baseline.py",
+  "git_sha": "9eabc165c812a06b9bd9f9b76f14256cb06b9eaf",
+  "model": {
+    "is_real_model": false,
+    "kind": "deterministic",
+    "note": "F-01 fusion arm: exact/lexical/table routes fused with rrf-v1-k60; no embedding model configured (source model:{}); deterministic/no model."
+  },
+  "recall_at_5": {
+    "ci95": [
+      0.8167,
+      0.9833
+    ],
+    "n": 30,
+    "value": 0.9111
+  },
+  "source_report": "evals/reports/fusion_canonical@v1_dev_9eabc165.json",
+  "split": "dev",
+  "unsupported_claim_rate": 0.0,
+  "unsupported_claim_rate_derivation": "unsupported_claim_rate=0.0 for the fusion baseline arm is corroborated by measurement: sibling adversarial_canonical@v1_dev_9eabc165.json records unsupported_claim_rate_zero passing with rate=0.0 on dataset 7b1e2f35... Structurally, the fusion arm is deterministic retrieval (source report model:{}) and generates no claims, so it cannot produce unsupported claims."
+}

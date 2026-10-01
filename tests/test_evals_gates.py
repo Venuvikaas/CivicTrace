@@ -556,39 +556,108 @@ def test_promotion_baseline_loader_rejects_recall_value_outside_ci(tmp_path: Pat
         gen.load_promotion_baseline(path)
 
 
-def test_promotion_baseline_cli_check_fails_on_tampered_artifact(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    gen = _gen()
-    # Stage a fake repo so the only difference between fresh and on-disk is the
-    # tamper itself (relative source_report paths resolve under the same root).
+def _stage_check_repo(
+    tmp_path: Path, pointer: str = "semantic_promotion_baseline"
+) -> tuple[Path, Path, Path]:
+    """Stage a hermetic repo tree for --check: reports + gates + dataset.yaml."""
     repo = tmp_path / "repo"
     reports = _stage_reports_copy(repo / "evals" / "reports")
     (repo / "evals" / "gates.yaml").write_text(
-        "baselines:\n  semantic: semantic_promotion_baseline\n", encoding="utf-8"
+        f"baselines:\n  semantic: {pointer}\n", encoding="utf-8"
     )
+    dataset_src = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
+    dataset_dst = repo / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
+    dataset_dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(dataset_src, dataset_dst)
+    return repo, reports, dataset_dst
+
+
+def test_promotion_baseline_loader_rejects_bad_artifact_version(tmp_path: Path) -> None:
+    gen = _gen()
+    artifact = _committed_baseline_artifact()
+    artifact["artifact_version"] = "v2"
+    path = _write_artifact(tmp_path, "bad_version.json", artifact)
+    with pytest.raises(gen.PromotionBaselineError, match="artifact_version"):
+        gen.load_promotion_baseline(path)
+
+
+def test_promotion_baseline_resolver_rejects_drifted_source_metrics(tmp_path: Path) -> None:
+    gen = _gen()
+    repo, _reports_dir, _dataset_yaml = _stage_check_repo(tmp_path)
+    # Drift the source report metrics while keeping them build-valid: the
+    # artifact still carries the old value, so the resolver must fail closed.
+    artifact = json.loads(
+        (repo / "evals" / "reports" / "semantic_promotion_baseline.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    source_rel = artifact["source_report"]
+    source_path = repo / source_rel
+    source = json.loads(source_path.read_text(encoding="utf-8"))
+    old_value = float(source["metrics"]["recall_at_5"]["value"])
+    drifted = old_value + 0.01
+    if drifted > 1.0 or drifted < float(source["metrics"]["recall_at_5"]["ci95"][0]):
+        drifted = old_value - 0.01
+    source["metrics"]["recall_at_5"]["value"] = drifted
+    source_path.write_text(json.dumps(source), encoding="utf-8")
+    with pytest.raises(gen.PromotionBaselineError, match="stale"):
+        gen.resolve_promotion_baseline(repo)
+
+
+def test_promotion_baseline_cli_check_fails_on_tampered_artifact(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gen = _gen()
+    # Injected staging tree is the source of truth for both artifact
+    # construction and pointer resolution; no module-global REPO patching.
+    _repo, reports, dataset_yaml = _stage_check_repo(tmp_path)
     tampered_path = reports / "semantic_promotion_baseline.json"
     tampered = json.loads(tampered_path.read_text(encoding="utf-8"))
-    tampered["artifact_version"] = "v2-tampered"
+    old_value = float(tampered["recall_at_5"]["value"])
+    tampered_value = old_value + 0.01
+    if tampered_value > 1.0 or tampered_value < float(tampered["recall_at_5"]["ci95"][0]):
+        tampered_value = old_value - 0.01
+    tampered["recall_at_5"]["value"] = tampered_value
     tampered_path.write_text(json.dumps(tampered), encoding="utf-8")
-    dataset_yaml = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
-    monkeypatch.setattr(gen, "REPO", repo)
     rc = gen.main(["--check", "--reports-dir", str(reports), "--dataset-yaml", str(dataset_yaml)])
     assert rc == 1
+    assert "stale" in capsys.readouterr().out
 
 
 def test_promotion_baseline_cli_check_fails_on_pointer_mismatch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     gen = _gen()
-    repo = tmp_path / "repo"
-    reports = _stage_reports_copy(repo / "evals" / "reports")
-    (repo / "evals" / "gates.yaml").write_text(
-        "baselines:\n  semantic: some_other_baseline\n", encoding="utf-8"
+    # Divergent pointer/path configuration uses only the injected staging
+    # tree (no monkeypatch of module-global REPO) and must fail for the
+    # pointer reason, not for a stale artifact.
+    _repo, reports, dataset_yaml = _stage_check_repo(
+        tmp_path, pointer="some_other_baseline"
     )
-    dataset_yaml = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
-    # main() reads the pointer from module-global REPO; point it at the staged
-    # gate config so the mismatch is exercised without touching the real repo.
-    monkeypatch.setattr(gen, "REPO", repo)
     rc = gen.main(["--check", "--reports-dir", str(reports), "--dataset-yaml", str(dataset_yaml)])
     assert rc == 1
+    assert "does not point at" in capsys.readouterr().out
+
+
+def test_promotion_baseline_cli_check_fails_when_artifact_missing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gen = _gen()
+    reports = tmp_path / "reports"
+    reports.mkdir(parents=True)
+    dataset_yaml = REPO / "evals" / "datasets" / "canonical" / "v1" / "dataset.yaml"
+    rc = gen.main(["--check", "--reports-dir", str(reports), "--dataset-yaml", str(dataset_yaml)])
+    assert rc == 1
+    assert "artifact missing" in capsys.readouterr().out
+
+
+def test_promotion_baseline_find_source_report_rejects_missing_dir(tmp_path: Path) -> None:
+    gen = _gen()
+    with pytest.raises(gen.PromotionBaselineError, match="reports directory not found"):
+        gen.find_source_report(tmp_path / "does-not-exist")
+
+
+def test_promotion_baseline_loader_rejects_missing_file(tmp_path: Path) -> None:
+    gen = _gen()
+    with pytest.raises(gen.PromotionBaselineError, match="not found"):
+        gen.load_promotion_baseline(tmp_path / "missing.json")
