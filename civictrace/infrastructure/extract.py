@@ -118,6 +118,40 @@ def inspect_artifact(content: bytes, mime: str) -> dict[str, Any]:
     return {"facts": facts, "diagnostics": diags, "processor": processor}
 
 
+def _page_rotation_matrix(page: Any) -> tuple[float, ...] | None:
+    """Return the unrotated -> rotated page transform, or None when identity.
+
+    ADR 007 stores bounding boxes in the post-rotation page frame (origin
+    top-left after normalized rotation). PyMuPDF reports text-dict bboxes in
+    the *unrotated* MediaBox frame while ``page.rect`` — the source of the
+    stored page dimensions — already reflects ``/Rotate``. The two frames only
+    coincide at 0°, which is skipped so that behaviour stays byte-identical.
+    """
+    rotation = int(getattr(page, "rotation", 0) or 0) % 360
+    if rotation == 0:
+        return None
+    matrix = getattr(page, "rotation_matrix", None)
+    if matrix is None:
+        return None
+    return tuple(float(v) for v in matrix)
+
+
+def _transform_bbox(bbox: Any, matrix: tuple[float, ...] | None) -> list[float]:
+    """Map a bbox through a PyMuPDF 6-tuple transform, re-normalizing corners.
+
+    PyMuPDF matrices are ``(a, b, c, d, e, f)`` with point mapping
+    ``(x, y) -> (a*x + c*y + e, b*x + d*y + f)``. Quarter-turn rotations can
+    swap corner ordering, so min/max are recomputed to keep x0<x1, y0<y1.
+    """
+    if matrix is None:
+        return [float(v) for v in bbox]
+    x0, y0, x1, y1 = (float(v) for v in bbox)
+    a, b, c, d, e, f = matrix
+    xs = (a * x0 + c * y0 + e, a * x1 + c * y1 + e)
+    ys = (b * x0 + d * y0 + f, b * x1 + d * y1 + f)
+    return [min(xs), min(ys), max(xs), max(ys)]
+
+
 def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
     if mime == "application/pdf":
         if _HAS_PYMUPDF:
@@ -156,6 +190,7 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
             doc = fitz.open(stream=content, filetype="pdf")
             for page_num, page in enumerate(doc):
                 text_dict = page.get_text("dict")
+                rotation_matrix = _page_rotation_matrix(page)
                 order = 0
                 for block in text_dict.get("blocks", []):
                     if block.get("type") != 0:
@@ -165,7 +200,9 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
                             text = span.get("text", "").strip()
                             if not text:
                                 continue
-                            bbox = span.get("bbox", [0, 0, 100, 14])
+                            bbox = _transform_bbox(
+                                span.get("bbox", [0, 0, 100, 14]), rotation_matrix
+                            )
                             spans.append(
                                 {
                                     "page_index": page_num,
