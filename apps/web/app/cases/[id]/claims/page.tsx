@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { ApiError, apiFetch } from "../../../../lib/api";
 import { ApiErrorView } from "../../../../lib/api-state";
@@ -76,7 +77,10 @@ export default function ClaimsBoardPage() {
       <ul>
         {claims.map((c) => (
           <li key={c.id}>
-            {c.title} — {c.state} (v{c.version_no})
+            <Link href={`/cases/${caseId}/claims/${c.id}`} data-testid={`claim-link-${c.id}`}>
+              {c.title}
+            </Link>{" "}
+            — {c.state} (v{c.version_no})
             <ul>
               {c.versions.map((v) => (
                 <li key={v.version_no}>
