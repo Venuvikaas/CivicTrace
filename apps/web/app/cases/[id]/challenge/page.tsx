@@ -1,37 +1,47 @@
 "use client";
 import { useState } from "react";
-
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { ApiError, apiFetch } from "../../../../lib/api";
+import { ApiErrorView } from "../../../../lib/api-state";
+import { useCase } from "../../../../lib/workspace-context";
 
 type Gate = string;
 
-export default function ChallengePage({ params }: { params: { id: string } }) {
+export default function ChallengePage() {
   const [claimId, setClaimId] = useState("");
   const [gates, setGates] = useState<Gate[]>([]);
   const [snapshotId, setSnapshotId] = useState("");
   const [message, setMessage] = useState("");
-  const ws = "demo";
+  const [error, setError] = useState<ApiError | null>(null);
+  const { workspaceId: ws, caseId } = useCase();
   async function check() {
     if (!claimId) return;
-    const r = await fetch(
-      `${base}/claims/${claimId}/readiness?workspace_id=${ws}&case_id=${params.id}`,
-    );
-    const body = await r.json();
-    setGates(body.unmet_gates ?? []);
-    setMessage(r.ok ? (body.ready ? "ready for challenge" : "blocked") : `failed: ${r.status}`);
+    setError(null);
+    try {
+      const body = await apiFetch<{ ready: boolean; unmet_gates?: Gate[] }>(
+        `/claims/${claimId}/readiness?workspace_id=${ws}&case_id=${caseId}`,
+      );
+      setGates(body.unmet_gates ?? []);
+      setMessage(body.ready ? "ready for challenge" : "blocked");
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`failed: ${err.status}`);
+    }
   }
   async function prepare() {
     if (!claimId) return;
-    const r = await fetch(
-      `${base}/claims/${claimId}/challenge/prepare?workspace_id=${ws}&case_id=${params.id}`,
-      { method: "POST" },
-    );
-    const body = await r.json();
-    if (r.ok) {
+    setError(null);
+    try {
+      const body = await apiFetch<{ id: string }>(
+        `/claims/${claimId}/challenge/prepare?workspace_id=${ws}&case_id=${caseId}`,
+        { method: "POST" },
+      );
       setSnapshotId(body.id);
       setMessage(`frozen snapshot ${body.id}`);
-    } else {
-      setMessage(`prepare failed: ${body.code} ${body.detail}`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`prepare failed: ${err.code} ${err.detail}`);
     }
   }
   return (
@@ -41,6 +51,7 @@ export default function ChallengePage({ params }: { params: { id: string } }) {
       <button onClick={check}>Gate checklist</button>
       <button onClick={prepare}>Freeze snapshot</button>
       <p data-testid="challenge-message">{message}</p>
+      {error ? <ApiErrorView error={error} /> : null}
       {snapshotId && <p>snapshot: {snapshotId}</p>}
       <ul>
         {gates.map((g) => (

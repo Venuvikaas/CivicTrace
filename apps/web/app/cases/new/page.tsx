@@ -1,18 +1,24 @@
 "use client";
 import { useState } from "react";
-
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { ApiError, apiFetch } from "../../../lib/api";
+import { ApiErrorView } from "../../../lib/api-state";
+import { useWorkspaceId } from "../../../lib/workspace-context";
 
 export default function NewCasePage() {
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
+  const ws = useWorkspaceId();
   async function submit() {
-    const res = await fetch(`${base}/workspaces/demo/cases`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title }),
-    });
-    setMessage(res.ok ? "created" : `failed: ${res.status}`);
+    setError(null);
+    try {
+      await apiFetch(`/workspaces/${ws}/cases`, { method: "POST", body: { title } });
+      setMessage("created");
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`failed: ${err.status}`);
+    }
   }
   return (
     <main>
@@ -22,6 +28,7 @@ export default function NewCasePage() {
       </label>
       <button onClick={submit}>Create</button>
       <p data-testid="new-case-message">{message}</p>
+      {error ? <ApiErrorView error={error} /> : null}
     </main>
   );
 }

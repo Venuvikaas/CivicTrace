@@ -1,18 +1,49 @@
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+"use client";
+import { useEffect, useState } from "react";
+import { ApiError, apiFetch } from "../../lib/api";
+import { ApiErrorView, LoadingState } from "../../lib/api-state";
+import { useWorkspaceId } from "../../lib/workspace-context";
 
-export default async function CasesPage() {
-  const res = await fetch(`${base}/workspaces/demo/cases`, { cache: "no-store" }).catch(() => null);
-  const data = res && res.ok ? await res.json() : { items: [] };
+type CaseRow = { id: string; title: string; status: string };
+
+export default function CasesPage() {
+  const ws = useWorkspaceId();
+  const [items, setItems] = useState<CaseRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<ApiError | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    apiFetch<{ items: CaseRow[] }>(`/workspaces/${ws}/cases`)
+      .then((body) => {
+        if (!cancelled) setItems(body.items);
+      })
+      .catch((e) => {
+        if (!cancelled) setError(e as ApiError);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ws]);
+
+  if (loading) return <LoadingState message="Loading cases…" />;
+  if (error) return <ApiErrorView error={error} />;
+
   return (
     <main>
       <h1>Cases</h1>
       <p data-testid="cases-empty">
-        {data.items.length === 0
+        {items.length === 0
           ? "No cases visible to your principal (Phase 1: membership-gated)."
-          : `${data.items.length} case(s)`}
+          : `${items.length} case(s)`}
       </p>
       <ul>
-        {data.items.map((c: { id: string; title: string; status: string }) => (
+        {items.map((c) => (
           <li key={c.id}>
             {c.title} — {c.status}
           </li>

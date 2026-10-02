@@ -1,0 +1,112 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import {
+  CaseNav,
+  CaseScope,
+  useCase,
+  useWorkspace,
+  WORKSPACE_STORAGE_KEY,
+  WorkspaceBadge,
+  WorkspaceProvider,
+} from "./workspace-context";
+
+function WorkspaceProbe() {
+  const { workspaceId } = useWorkspace();
+  return <p data-testid="probe">{workspaceId ?? "none"}</p>;
+}
+
+function CaseProbe() {
+  const { workspaceId, caseId } = useCase();
+  return (
+    <p data-testid="case-probe">
+      {workspaceId}/{caseId}
+    </p>
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.restoreAllMocks();
+});
+
+describe("WorkspaceProvider", () => {
+  test("renders setup prompt when no workspace is set", () => {
+    render(
+      <WorkspaceProvider>
+        <WorkspaceBadge />
+        <WorkspaceProbe />
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByTestId("workspace-setup")).toBeDefined();
+    expect(screen.getByTestId("probe").textContent).toBe("none");
+  });
+
+  test("confirmed workspace shows badge and persists to storage", async () => {
+    render(
+      <WorkspaceProvider>
+        <WorkspaceBadge />
+        <WorkspaceProbe />
+      </WorkspaceProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("workspace id"), { target: { value: "ws-9" } });
+    fireEvent.click(screen.getByText("Use workspace"));
+    expect(await screen.findByTestId("workspace-id")).toBeDefined();
+    expect(screen.getByTestId("workspace-id").textContent).toBe("ws-9");
+    expect(window.localStorage.getItem(WORKSPACE_STORAGE_KEY)).toBe("ws-9");
+  });
+
+  test("initialWorkspaceId seeds context without prompting", () => {
+    render(
+      <WorkspaceProvider initialWorkspaceId="ws-seed">
+        <WorkspaceBadge />
+        <WorkspaceProbe />
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByTestId("workspace-id").textContent).toBe("ws-seed");
+    expect(screen.queryByTestId("workspace-setup")).toBeNull();
+  });
+
+  test("stored workspace hydrates on mount", async () => {
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, "ws-stored");
+    render(
+      <WorkspaceProvider>
+        <WorkspaceBadge />
+        <WorkspaceProbe />
+      </WorkspaceProvider>,
+    );
+    expect(await screen.findByTestId("workspace-id")).toBeDefined();
+    expect(screen.getByTestId("workspace-id").textContent).toBe("ws-stored");
+  });
+
+  test("useWorkspace outside the provider throws", () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(() => render(<WorkspaceProbe />)).toThrow(/WorkspaceProvider/);
+    spy.mockRestore();
+  });
+});
+
+describe("CaseScope", () => {
+  test("case id is provided once and consumed with the workspace", () => {
+    render(
+      <WorkspaceProvider initialWorkspaceId="ws-1">
+        <CaseScope caseId="case-7">
+          <CaseNav />
+          <CaseProbe />
+        </CaseScope>
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByTestId("case-probe").textContent).toBe("ws-1/case-7");
+    expect(screen.getByTestId("case-nav")).toBeDefined();
+  });
+
+  test("missing case renders the nav placeholder, not section links", () => {
+    render(
+      <WorkspaceProvider initialWorkspaceId="ws-1">
+        <CaseNav />
+        <WorkspaceProbe />
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByTestId("case-nav-empty")).toBeDefined();
+    expect(screen.queryByTestId("case-nav")).toBeNull();
+  });
+});

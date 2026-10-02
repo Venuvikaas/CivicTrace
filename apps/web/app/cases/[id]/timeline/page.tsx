@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { ApiError, apiFetch } from "../../../../lib/api";
+import { ApiErrorView } from "../../../../lib/api-state";
+import { useCase } from "../../../../lib/workspace-context";
 
 type TimelineDoc = {
   id: string;
@@ -17,24 +18,29 @@ type Relationship = {
   confidence: string;
 };
 
-export default function TimelinePage({ params }: { params: { id: string } }) {
+export default function TimelinePage() {
   const [contractId, setContractId] = useState("");
   const [documents, setDocuments] = useState<TimelineDoc[]>([]);
   const [relationships, setRelationships] = useState<Relationship[]>([]);
   const [message, setMessage] = useState("");
-  const ws = "demo";
+  const [error, setError] = useState<ApiError | null>(null);
+  const { workspaceId: ws, caseId } = useCase();
   async function load() {
     if (!contractId) return;
     setMessage("loading…");
-    const r = await fetch(`${base}/contracts/${contractId}/timeline?workspace_id=${ws}`);
-    const body = await r.json();
-    if (!r.ok) {
-      setMessage(`load failed: ${r.status}`);
-      return;
+    setError(null);
+    try {
+      const body = await apiFetch<{ documents: TimelineDoc[]; relationships: Relationship[] }>(
+        `/contracts/${contractId}/timeline?workspace_id=${ws}`,
+      );
+      setDocuments(body.documents);
+      setRelationships(body.relationships);
+      setMessage(`case ${caseId}: ${body.documents.length} version(s), ${body.relationships.length} relationship(s)`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`load failed: ${err.status}`);
     }
-    setDocuments(body.documents);
-    setRelationships(body.relationships);
-    setMessage(`case ${params.id}: ${body.documents.length} version(s), ${body.relationships.length} relationship(s)`);
   }
   return (
     <main>
@@ -47,6 +53,7 @@ export default function TimelinePage({ params }: { params: { id: string } }) {
       />
       <button onClick={load}>Load timeline</button>
       <p data-testid="timeline-message">{message}</p>
+      {error ? <ApiErrorView error={error} /> : null}
       <ul>
         {documents.map((d) => (
           <li key={d.id}>

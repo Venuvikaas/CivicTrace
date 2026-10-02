@@ -1,53 +1,68 @@
 "use client";
 import { useState } from "react";
+import { ApiError, apiFetch } from "../../../../lib/api";
+import { ApiErrorView } from "../../../../lib/api-state";
+import { useCase } from "../../../../lib/workspace-context";
 
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
-
-export default function ExportPage({ params }: { params: { id: string } }) {
+export default function ExportPage() {
   const [claimId, setClaimId] = useState("");
   const [packageId, setPackageId] = useState("");
   const [message, setMessage] = useState("");
-  const ws = "demo";
+  const [error, setError] = useState<ApiError | null>(null);
+  const { workspaceId: ws, caseId } = useCase();
   async function request() {
     if (!claimId) return;
-    const r = await fetch(
-      `${base}/claims/${claimId}/exports/request?workspace_id=${ws}&case_id=${params.id}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" },
-    );
-    const body = await r.json();
-    if (r.ok) {
+    setError(null);
+    try {
+      const body = await apiFetch<{ id: string; profile: string }>(
+        `/claims/${claimId}/exports/request?workspace_id=${ws}&case_id=${caseId}`,
+        { method: "POST", body: {} },
+      );
       setPackageId(body.id);
       setMessage(`requested ${body.id} (${body.profile})`);
-    } else {
-      setMessage(`request failed: ${body.code} ${body.detail}`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`request failed: ${err.code} ${err.detail}`);
     }
   }
   async function build() {
     if (!packageId) return;
-    const r = await fetch(
-      `${base}/exports/${packageId}/build?workspace_id=${ws}&case_id=${params.id}`,
-      { method: "POST" },
-    );
-    const body = await r.json();
-    setMessage(`build: ${body.status}${body.error_code ? ` (${body.error_code})` : ""}`);
+    setError(null);
+    try {
+      const body = await apiFetch<{ status: string; error_code?: string }>(
+        `/exports/${packageId}/build?workspace_id=${ws}&case_id=${caseId}`,
+        { method: "POST" },
+      );
+      setMessage(`build: ${body.status}${body.error_code ? ` (${body.error_code})` : ""}`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`build failed: ${err.code} ${err.detail}`);
+    }
   }
   async function verify() {
     if (!packageId) return;
-    const dl = await fetch(
-      `${base}/exports/${packageId}/download?workspace_id=${ws}&case_id=${params.id}`,
-    );
-    if (!dl.ok) {
-      setMessage(`download failed: ${dl.status}`);
-      return;
+    setError(null);
+    try {
+      const bytes = await apiFetch<ArrayBuffer>(
+        `/exports/${packageId}/download?workspace_id=${ws}&case_id=${caseId}`,
+        { raw: "arrayBuffer" },
+      );
+      const body = await apiFetch<{ ok: boolean; errors: string[] }>(
+        `/exports/verify?workspace_id=${ws}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/zip" },
+          body: bytes,
+        },
+      );
+      setMessage(body.ok ? "VERIFIED: integrity holds" : `FAILED: ${body.errors.join("; ")}`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`download failed: ${err.status}`);
     }
-    const bytes = await dl.arrayBuffer();
-    const r = await fetch(`${base}/exports/verify?workspace_id=${ws}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/zip" },
-      body: bytes,
-    });
-    const body = await r.json();
-    setMessage(body.ok ? "VERIFIED: integrity holds" : `FAILED: ${body.errors.join("; ")}`);
   }
   return (
     <main>
@@ -57,6 +72,7 @@ export default function ExportPage({ params }: { params: { id: string } }) {
       <button onClick={build}>Build</button>
       <button onClick={verify}>Download + verify</button>
       <p data-testid="export-message">{message}</p>
+      {error ? <ApiErrorView error={error} /> : null}
       {packageId && <p>package: {packageId}</p>}
     </main>
   );

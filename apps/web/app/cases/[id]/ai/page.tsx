@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-
-const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
+import { ApiError, apiFetch } from "../../../../lib/api";
+import { ApiErrorView } from "../../../../lib/api-state";
+import { useCase } from "../../../../lib/workspace-context";
 
 type Proposal = {
   id: string;
@@ -12,18 +13,23 @@ type Proposal = {
   abstention_reason: string;
 };
 
-export default function AIPage({ params }: { params: { id: string } }) {
+export default function AIPage() {
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [message, setMessage] = useState("AI unavailable/private mode: manual workflows remain usable.");
-  const ws = "demo";
+  const [error, setError] = useState<ApiError | null>(null);
+  const { workspaceId: ws, caseId } = useCase();
   async function refresh() {
-    const r = await fetch(`${base}/cases/${params.id}/ai/proposals?workspace_id=${ws}`);
-    if (r.ok) {
-      const body = await r.json();
+    setError(null);
+    try {
+      const body = await apiFetch<{ items: Proposal[] }>(
+        `/cases/${caseId}/ai/proposals?workspace_id=${ws}`,
+      );
       setProposals(body.items);
       setMessage(`${body.items.length} proposal(s); each needs reviewer disposition.`);
-    } else {
-      setMessage(`AI unavailable (status ${r.status}); manual workflows remain usable.`);
+    } catch (e) {
+      const err = e as ApiError;
+      setError(err);
+      setMessage(`AI unavailable (status ${err.status}); manual workflows remain usable.`);
     }
   }
   return (
@@ -31,6 +37,7 @@ export default function AIPage({ params }: { params: { id: string } }) {
       <h1>AI proposals</h1>
       <button onClick={refresh}>Refresh</button>
       <p data-testid="ai-message">{message}</p>
+      {error ? <ApiErrorView error={error} /> : null}
       <ul>
         {proposals.map((p) => (
           <li key={p.id}>
