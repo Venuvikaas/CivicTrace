@@ -33,13 +33,23 @@ except ImportError:
     fitz = None  # type: ignore[assignment]
     _HAS_PYMUPDF = False
 
-try:
-    from paddleocr import PaddleOCR  # type: ignore[import-not-found]
+# NOTE: paddleocr is intentionally NOT imported at module level. Importing
+# it executes PaddleX cache initialization (~/.paddlex) at import time,
+# which crashes application boot under a read-only root filesystem (the API
+# container runs read_only). Use _paddleocr_class() on the OCR path only.
 
-    _HAS_PADDLEOCR = True
-except ImportError:
-    PaddleOCR = None  # type: ignore[assignment]
-    _HAS_PADDLEOCR = False
+
+def _paddleocr_class() -> Any:
+    """Import PaddleOCR lazily, only when the OCR execution path needs it.
+
+    Returns the PaddleOCR class, or None when paddleocr is not installed.
+    Behavior is otherwise unchanged: ocr_spans() falls back to heuristics.
+    """
+    try:
+        from paddleocr import PaddleOCR  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return PaddleOCR
 
 
 @dataclass
@@ -299,9 +309,12 @@ def ocr_spans(
     spans: list[dict[str, Any]] = []
     diags: list[dict[str, Any]] = []
 
-    if _HAS_PADDLEOCR and content.startswith(b"\x89PNG"):
+    # PaddleOCR is imported lazily here (never at module import time) so
+    # application startup never triggers PaddleX cache initialization.
+    paddle_ocr = _paddleocr_class() if content.startswith(b"\x89PNG") else None
+    if paddle_ocr is not None:
         try:
-            ocr = PaddleOCR(use_angle_cls=True, lang="en", show_log=False)
+            ocr = paddle_ocr(use_angle_cls=True, lang="en", show_log=False)
             import tempfile
 
             with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as f:

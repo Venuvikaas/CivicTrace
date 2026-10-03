@@ -11,8 +11,12 @@ and without PyMuPDF, and the LI-042 identifier survives both paths.
 from __future__ import annotations
 
 import importlib.util
+import subprocess
+import sys
+import types
 from pathlib import Path
 
+from civictrace.domain.processing import PROFILE
 from civictrace.infrastructure import extract as X
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "scripts" / "canonical_fixtures.py"
@@ -68,3 +72,61 @@ def test_table_cells_fallback_when_fitz_finds_no_tables() -> None:
     amendment = DOC_BUILDERS["02_amendment_2"]()
     _, tables = _extract(amendment)
     assert any("1200 m" in cell for table in tables for cell in table)
+
+
+def test_api_import_does_not_initialize_paddleocr() -> None:
+    """Importing the uvicorn app path must not touch PaddleOCR/PaddleX state.
+
+    Regression for the read-only-rootfs boot crash: importing paddleocr
+    creates ~/.paddlex at import time. Probed in a subprocess so earlier
+    tests in this process cannot pollute sys.modules either way.
+    """
+    code = (
+        "import sys;"
+        "import apps.api.main;"
+        "print('paddleocr' in sys.modules, 'paddlex' in sys.modules)"
+    )
+    result = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parents[1],
+        timeout=180,
+    )
+    assert result.returncode == 0, result.stderr[-2000:]
+    assert result.stdout.strip().splitlines()[-1] == "False False"
+
+
+def test_ocr_path_still_uses_paddleocr_when_invoked(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """The OCR execution path imports and drives PaddleOCR (faked, no models).
+
+    PaddleOCR instantiation downloads models on first real use, so the test
+    injects a recording fake module: proves ocr_spans() still routes PNG
+    content through PaddleOCR with the established arguments and shape.
+    """
+    calls: dict[str, object] = {}
+
+    class FakePaddleOCR:
+        def __init__(self, **kwargs: object) -> None:
+            calls["kwargs"] = kwargs
+
+        def ocr(self, path: str, cls: bool = True) -> object:  # noqa: ARG002
+            calls["path"] = path
+            calls["cls"] = cls
+            # Real PaddleOCR shape: [page_lines]; each line is
+            # [bbox_4pts, (text, confidence)]; ocr_spans reads result[0].
+            bbox = [[10.0, 20.0], [110.0, 20.0], [110.0, 36.0], [10.0, 36.0]]
+            line = [bbox, ("Scanned  1260 m", 0.88)]
+            return [[line]]
+
+    fake_module = types.ModuleType("paddleocr")
+    fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
+    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
+    assert calls["kwargs"] == {"use_angle_cls": True, "lang": "en", "show_log": False}
+    assert len(spans) == 1
+    assert spans[0]["normalized"] == "Scanned 1260 m"
+    assert spans[0]["bbox"] == [10.0, 20.0, 110.0, 36.0]
+    assert spans[0]["confidence"] == 0.88
+    assert spans[0]["ocr_engine"] == PROFILE["parsers"]["ocr_primary"]
