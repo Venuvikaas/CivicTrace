@@ -1,7 +1,7 @@
 # CivicTrace stable automation interface (EXECUTION.md §5).
 # Agents may change underlying commands but not these targets without an ADR.
 SHELL := /bin/sh
-.PHONY: bootstrap dev check test test-integration test-e2e eval security demo verify-package clean-room-demo load-test chaos-test backup-restore-drill security-ingestion
+.PHONY: bootstrap dev check test test-integration test-e2e eval security demo verify-package clean-room-demo load-test chaos-test backup-restore-drill security-ingestion release-manifest
 
 bootstrap: ## install deps, generate client, validate config
 	python -m pip install -U pip
@@ -38,8 +38,19 @@ eval: ## evaluation harness (canonical@v1 dev split)
 eval-data: ## regenerate golden datasets and verify reproducibility
 	python evals/datasets/build_canonical.py --check
 
-eval-release: ## run locked test split (one run per release, §9.1)
+# Release tag recorded in evals/datasets/canonical/v1/test_split_runs.json.
+# One recorded run per tag; set RELEASE_TAG=vX.Y for a real release
+# (empty defaults to "unrecorded"). After a locked run, regenerate the
+# dataset witness and commit both files:
+#   python evals/datasets/build_canonical.py && git add \
+#     evals/datasets/canonical/v1/test_split_runs.json \
+#     evals/datasets/canonical/v1/dataset.yaml
+# (Deleting the ledger is detectable: make eval-data --check fails when the
+# regenerated runs count no longer matches the committed dataset.yaml.)
+RELEASE_TAG ?=
+eval-release: ## run locked test split (one run per release tag, §9.1)
 	python evals/runner.py --dataset canonical@v1 --split test --mode release \
+		--release-tag "$(RELEASE_TAG)" \
 		--tasks exact,lexical,semantic,fusion,rerank,router,computation,adversarial
 
 security: ## trivy/semgrep/gitleaks/sbom (warn if missing)
@@ -61,6 +72,9 @@ backup-restore-drill: ## backup, simulate loss, restore, re-verify (§12.3)
 
 verify-package: ## verify an export package: make verify-package PACKAGE=build/canonical.zip
 	python scripts/verify_package.py --package "$(PACKAGE)"
+
+release-manifest: ## bind demo package + eval reports + chart version into one manifest
+	python scripts/gen_release_manifest.py --package build/canonical.zip --out build/release-manifest.json
 
 clean-room-demo: ## canonical workflow from empty services (both profiles)
 security-ingestion:

@@ -36,3 +36,30 @@ controlling source, superseded source, reconciliation, alternative explanation,
 challenge, review decision, correction, retraction, export package, audit event.
 Never render “not present in the collected corpus” as “missing”/“does not exist”
 in consequential UI or exports.
+
+## Release
+
+A release candidate binds one mint point:
+
+```bash
+make release-manifest  # needs build/canonical.zip from make demo
+```
+
+`build/release-manifest.json` records the git SHA, the demo package hash
+(plus its verify verdict), the canonical fixture manifest hash, eval report
+hashes, the Helm chart version, and any explicitly passed container tags.
+Anything absent is recorded as absent, never fabricated; the manifest is
+unsigned (a signer appends a signature out of band). Generation refuses a
+dirty working tree, so the SHA binding is only ever minted from a clean
+checkout. `generated_at` timestamps the mint, so two manifests minted from
+the same tree differ in bytes; reproducibility lives in the bound artifact
+hashes, not in the manifest bytes.
+
+What a release may truthfully claim is listed under "Release claims
+(demo-validated only)" in `docs/traceability.md`. In particular: no
+production deployment, no real model inference, no measured production
+load, and no passed held-out evaluation may be claimed from this
+repository's automated evidence alone. CI defines demo, deploy
+(helm lint/template + compose boot + DB-aware probe), live-E2E, and nightly
+drill jobs, but none has executed in Actions yet; executed evidence to date
+is local only.

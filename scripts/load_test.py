@@ -202,8 +202,10 @@ def run(iterations: int = 20) -> dict:
             "max": max(viewer_ms),
         },
         "gates": {
-            "retrieval_p95_ms": LAT_P95_MS,
-            "upload_p95_ms": LAT_P95_MS,
+            # Thresholds echoed for evidence readers (measurements live
+            # under retrieval_ms.p95 / upload_finalize_ms.p95 above).
+            "retrieval_p95_ms_threshold": LAT_P95_MS,
+            "upload_p95_ms_threshold": LAT_P95_MS,
             "zero_failures": True,
         },
         "pass": (

@@ -162,7 +162,7 @@ partial = implemented with known gap; pending = not yet started.
 | PRV-04 | Field/source-aware disclosure controls | Phase 11 | tests/test_phase11_export.py | done |
 | PRV-05 | Reviewer-approved irreversible export redaction | Phase 11 | tests/test_phase11_export.py | done |
 | PRV-06 | Explicit data-egress policy for hosted models | Phase 11 | docs/adr/018-export-package.md | partial (policy documented; enforcement pending real hosted adapter) |
-| PRV-07 | Local/private deployment option | Phase 12 | deploy/helm/, compose.yaml | done |
+| PRV-07 | Local/private deployment option | Phase 12 | deploy/helm/, compose.yaml, .github/workflows/ci.yml (deploy), scripts/deploy_probe.py | partial (CI deploy job lints/templates helm, validates compose config, boots the dev-grade compose stack with create_all schema init plus liveness and DB-aware probe; job is CI-unexecuted and validated locally only against a SQLite-backed API; helm self-describes as placeholder, images are dev-grade, no production parity — see F-05) |
 | RLB-01 | Extraction accuracy by document/language type | Phase 12 | evals/runner.py, evals/datasets/canonical/v1 | partial (canonical fixture only; broader corpus pending) |
 | RLB-02 | Retrieval recall measurement | Phase 12 | evals/runner.py | done |
 | RLB-03 | Table/number correctness | Phase 12 | evals/runner.py | done |
@@ -194,6 +194,34 @@ partial = implemented with known gap; pending = not yet started.
 
 | Finding | Blocker | Notes |
 |---|---|---|
-| F-05 | Real compose deployment | Load test needs live services for meaningful probe |
+| F-05 | Real compose deployment | Load test needs live services for meaningful probe; deploy/helm is a self-described placeholder (Chart.yaml), images are dev-grade. A CI deploy job now exists (helm lint/template, compose config/boot, create_all schema init, liveness + DB-aware probe via scripts/deploy_probe.py) but has never executed in Actions, and the probe is validated only against a local SQLite-backed API — job existence is not deployment validation |
 | F-06 | Real embedding/visual models | Semantic/visual gates need real model adapters + promotion run |
 | F-07 | Product UI epic | Frontend workbench (PDF.js viewer, overlay, claim board, challenge pane) |
+
+## Release claims (demo-validated only)
+
+A release may truthfully claim ONLY the following until the rows above turn green.
+Nothing here implies production deployment, real model inference, measured
+production load, or a passed held-out evaluation.
+
+- Deterministic canonical workflow passes via `make demo` (core profile) and
+  `make clean-room-demo` (core + deterministic fake-AI profiles); the
+  `build/canonical.zip` artifact verifies with `scripts/verify_package.py`.
+- AI-unavailable/manual path works: no-AI operation degrades to manual
+  review without blocking the reviewer (T5 banner + T7-A journey).
+- Deterministic fake-AI proposals execute (`fake-assistant-v1`); real local
+  model inference is explicitly excluded — qwen3 ids fail closed with
+  `model_unavailable` and no pinned weights exist in this repository.
+- Frontend reviewer journeys T1–T6 pass against stubbed APIs; the stubbed
+  Playwright suite is NOT live-backend evidence.
+- A live-backend Playwright job exists (`apps/web/playwright.live.config.ts`,
+  seeded only through public HTTP endpoints). It has passed once locally
+  (Windows; API on SQLite file DB with AUTH_MODE=fake + Next dev rewrite
+  proxy: status, workspace setup round-trip, claims-board read, claim
+  create + readback, detail render) but has never executed in CI, so it is
+  not yet CI evidence. A passing CI run may be claimed only after one is
+  observed and recorded.
+- Dependency/SAST/secret/SBOM scanning runs in CI via `scripts/security.py`.
+- CI defines demo, deploy, live-E2E, and nightly-drill jobs, but none has
+  executed in Actions (unpushed work has no CI runs); executed evidence to
+  date is local only. Job existence is not operational evidence.

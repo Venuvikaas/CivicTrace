@@ -1,0 +1,32 @@
+name: nightly-drills
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+# Load, chaos, and backup/restore drills. These scripts exercise the
+# application in-process (TestClient + throwaway stores), not the live
+# compose stack — a compose-backed load probe remains a documented gap
+# (traceability F-05). Artifacts are uploaded for release evidence.
+jobs:
+  drills:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: python scripts/demo.py --offline --profile core
+      - run: python scripts/load_test.py --iterations 20 --json-out build/load.json
+      - run: python scripts/chaos_test.py --json-out build/chaos.json
+      - run: >
+          python scripts/backup_restore_drill.py --rebuild-demo
+          --package build/canonical.zip --json-out build/restore.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drill-artifacts
+          path: |
+            build/load.json
+            build/chaos.json
+            build/restore.json

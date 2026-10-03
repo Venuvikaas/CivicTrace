@@ -5,6 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 
 from apps.api.config import settings
+from apps.api.metrics import snapshot as metrics_snapshot
 
 router = APIRouter(tags=["system"])
 
@@ -33,3 +34,13 @@ def ready() -> dict[str, object]:
 @router.get("/version")
 def version() -> dict[str, str]:
     return {"version": settings.app_version, "api": "v1"}
+
+
+@router.get("/metrics")
+def metrics() -> dict[str, object]:
+    """Minimal in-process request counters (Phase-12 task T8).
+
+    No authentication: same posture as the liveness probe. Counters reset
+    on restart and carry no payload data — method, route template, status.
+    """
+    return metrics_snapshot()

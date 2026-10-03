@@ -61,3 +61,100 @@ jobs:
         with: { node-version: "24" }
       - run: npm ci --prefix apps/web
       - run: npm run typecheck --prefix apps/web
+
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: python scripts/demo.py --offline --profile core
+      - run: python scripts/demo.py --offline --profile ai
+      - run: python scripts/verify_package.py --package build/canonical.zip
+
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install helm
+        run: curl -sfL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+      - run: helm lint deploy/helm
+      - run: helm template release deploy/helm > /tmp/helm-rendered.yaml
+      - run: docker compose config --quiet
+      - name: Boot core services and probe the API
+        run: |
+          docker compose up -d --build db redis api
+          docker compose up --wait --wait-timeout 300 api
+          curl -sf http://localhost:8000/api/v1/health/live
+      # Dev-grade schema init: the same Base.metadata.create_all pattern the
+      # backend test harness uses (tests/conftest.py). The alembic version
+      # chain in migrations/versions/ is not wired to an upgrade path yet,
+      # so without this step the API boots against an empty database.
+      - name: Initialize database schema
+        run: >
+          docker compose run --rm api python -c
+          "import civictrace.infrastructure.models_ai,
+          civictrace.infrastructure.models_claims,
+          civictrace.infrastructure.models_control,
+          civictrace.infrastructure.models_corpus,
+          civictrace.infrastructure.models_export,
+          civictrace.infrastructure.models_processing,
+          civictrace.infrastructure.models_reconcile,
+          civictrace.infrastructure.models_retrieval,
+          civictrace.infrastructure.models_review,
+          civictrace.infrastructure.models_semantic;
+          from civictrace.infrastructure.models_identity import Base;
+          from sqlalchemy import create_engine;
+          import os;
+          Base.metadata.create_all(create_engine(os.environ['DATABASE_URL']))"
+      # DB-aware readiness: proves the API can write and read through RLS,
+      # which the dependency-free /health/live probe cannot detect. This is
+      # dev-grade compose validation, not production parity.
+      - name: Probe the API (liveness + DB-aware readiness)
+        run: python scripts/deploy_probe.py --api-base http://localhost:8000/api/v1 --timeout 300
+      - name: Tear down services
+        if: always()
+        run: docker compose down -v
+
+  e2e-live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "24" }
+      - run: pip install -e ".[dev]"
+      - run: npm ci --prefix apps/web
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Create SQLite schema (same create_all pattern as tests/conftest.py)
+        run: >
+          DATABASE_URL=sqlite:////tmp/live-e2e.db python -c
+          "import civictrace.infrastructure.models_ai,
+          civictrace.infrastructure.models_claims,
+          civictrace.infrastructure.models_control,
+          civictrace.infrastructure.models_corpus,
+          civictrace.infrastructure.models_export,
+          civictrace.infrastructure.models_processing,
+          civictrace.infrastructure.models_reconcile,
+          civictrace.infrastructure.models_retrieval,
+          civictrace.infrastructure.models_review,
+          civictrace.infrastructure.models_semantic;
+          from civictrace.infrastructure.models_identity import Base;
+          from sqlalchemy import create_engine;
+          Base.metadata.create_all(create_engine('sqlite:////tmp/live-e2e.db'))"
+      - name: Start API
+        run: >
+          AUTH_MODE=fake DATABASE_URL=sqlite:////tmp/live-e2e.db
+          nohup python -m uvicorn apps.api.main:app --port 8000 > /tmp/live-api.log 2>&1 &
+          echo $! > /tmp/live-api.pid
+      # Pinned Playwright from apps/web (1.63.0 via npm ci above); the repo
+      # root has no package.json, so a root-level npx would resolve an
+      # unpinned registry CLI instead of the pinned installation.
+      - run: npx playwright test --config playwright.live.config.ts
+        working-directory: apps/web
+      - name: Stop API
+        if: always()
+        run: kill $(cat /tmp/live-api.pid) || true

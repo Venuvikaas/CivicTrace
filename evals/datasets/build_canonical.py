@@ -1193,7 +1193,30 @@ def dataset_content_hash(files: dict[str, list[dict[str, Any]]]) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
-def _dataset_yaml_content(dataset_hash: str) -> str:
+def _recorded_test_split_runs() -> int:
+    """Count locked-split runs recorded in the ledger beside the dataset files.
+
+    The committed dataset.yaml therefore witnesses how many release runs
+    consumed the locked split: deleting test_split_runs.json makes
+    --check fail, because the regenerated runs count (0) no longer matches
+    the committed one. Absent ledger means zero runs; a corrupt ledger
+    fails loudly instead of silently counting zero.
+    """
+    ledger = HERE / DATASET_NAME / DATASET_VERSION / "test_split_runs.json"
+    try:
+        text = ledger.read_text(encoding="utf-8")
+    except OSError:
+        return 0
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"{ledger.name}: invalid JSON: {e}") from e
+    if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+        raise RuntimeError(f"{ledger.name}: expected mapping with a 'runs' list")
+    return len(data["runs"])
+
+
+def _dataset_yaml_content(dataset_hash: str, test_split_runs: int) -> str:
     info = {
         "name": DATASET_NAME,
         "version": DATASET_VERSION,
@@ -1225,7 +1248,7 @@ def _dataset_yaml_content(dataset_hash: str) -> str:
         "annotators": ["gold-annotator-a (synthetic pseudonym)"],
         "guideline_version": GUIDELINE,
         "dataset_hash": dataset_hash,
-        "test_split": {"locked": True, "runs": 0},
+        "test_split": {"locked": True, "runs": test_split_runs},
     }
     return yaml.safe_dump(info, sort_keys=True)
 
@@ -1266,7 +1289,7 @@ def build_all() -> dict[str, str]:
     ):
         lines = "".join(json.dumps(row, sort_keys=True) + "\n" for row in files[name])
         out[f"{prefix}/{name}.jsonl"] = lines
-    out[f"{prefix}/dataset.yaml"] = _dataset_yaml_content(dataset_hash)
+    out[f"{prefix}/dataset.yaml"] = _dataset_yaml_content(dataset_hash, _recorded_test_split_runs())
     out[f"{prefix}/splits.json"] = _splits_content(dataset_hash)
     return out, dataset_hash
 

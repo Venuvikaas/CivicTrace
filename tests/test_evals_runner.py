@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import logging
+import os
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,29 @@ from types import SimpleNamespace
 from typing import Any
 
 import jsonschema
+import pytest
+
+from evals.dataset import (
+    DatasetError,
+)
+from evals.dataset import (
+    check_test_split_allowance as ledger_allowance,
+)
+from evals.dataset import (
+    claim_test_split_run as ledger_claim,
+)
+from evals.dataset import (
+    complete_test_split_run as ledger_complete,
+)
+from evals.dataset import (
+    read_test_split_ledger as ledger_read,
+)
+from evals.dataset import (
+    record_test_split_run as ledger_record,
+)
+from evals.dataset import (
+    test_split_ledger_path as ledger_path_for,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 DATASET_DIR = REPO / "evals" / "datasets" / "canonical" / "v1"
@@ -209,6 +233,7 @@ def test_release_workflow_preserved_without_running_test_split() -> None:
     release_block = makefile[makefile.index("eval-release") :]
     assert "--split test" in release_block.split("\n\n")[0]
     assert "--mode release" in release_block.split("\n\n")[0]
+    assert "--release-tag" in release_block.split("\n\n")[0]
 
 
 def _strip_volatile(report: dict[str, Any]) -> dict[str, Any]:
@@ -257,6 +282,134 @@ def test_runner_test_split_requires_release_mode(tmp_path: Path) -> None:
     # The lock trips before any query executes: no report artifacts consumed
     # or produced from the official test split.
     assert list(tmp_path.glob("*.json")) == []
+
+
+def test_test_split_ledger_missing_means_zero_runs(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    assert ledger_read(ledger) == []
+    assert ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger) is None
+
+
+def test_test_split_ledger_default_path_and_env_override(tmp_path: Path, monkeypatch: Any) -> None:
+    assert ledger_path_for(DATASET_DIR) == DATASET_DIR / "test_split_runs.json"
+    override = tmp_path / "custom-ledger.json"
+    monkeypatch.setenv("CIVICTRACE_TEST_SPLIT_LEDGER", str(override))
+    assert ledger_path_for(DATASET_DIR) == override
+
+
+def test_test_split_ledger_records_then_denies_same_tag(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    ledger_record(
+        DATASET_DIR,
+        "v9.9",
+        {"git_sha": "abc123", "mode": "release", "result": "pass"},
+        ledger_path=ledger,
+    )
+    runs = ledger_read(ledger)
+    assert len(runs) == 1
+    assert runs[0]["release_tag"] == "v9.9"
+    assert runs[0]["git_sha"] == "abc123"
+    assert runs[0]["finished_at"]
+    # Same tag is now denied; a different tag is still allowed.
+    denial = ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger)
+    assert denial is not None and "v9.9" in denial
+    assert ledger_allowance(DATASET_DIR, "v9.10", ledger_path=ledger) is None
+    # No stray temp files left behind by the atomic write.
+    assert list(tmp_path.glob("*.tmp")) == []
+
+
+def test_test_split_ledger_corrupt_fails_closed(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    ledger.write_text("not json{{{", encoding="utf-8")
+    denial = ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger)
+    assert denial is not None and "unreadable" in denial
+    ledger.write_text(json.dumps({"runs": "nope"}), encoding="utf-8")
+    denial = ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger)
+    assert denial is not None
+
+
+def test_test_split_claim_consumes_allowance_before_completion(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    ledger_claim(DATASET_DIR, "v9.9", {"git_sha": "abc123", "mode": "release"}, ledger_path=ledger)
+    runs = ledger_read(ledger)
+    assert len(runs) == 1
+    assert runs[0]["status"] == "started"
+    assert "result" not in runs[0]
+    # A crash between claim and completion must still deny a rerun.
+    denial = ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger)
+    assert denial is not None and "no" in denial and "override" in denial
+    assert ledger_allowance(DATASET_DIR, "v9.10", ledger_path=ledger) is None
+
+
+def test_test_split_double_claim_and_completion_without_claim_fail_closed(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    entry = {"git_sha": "abc123", "mode": "release"}
+    ledger_claim(DATASET_DIR, "v9.9", entry, ledger_path=ledger)
+    with pytest.raises(DatasetError, match="already has a ledger entry"):
+        ledger_claim(DATASET_DIR, "v9.9", entry, ledger_path=ledger)
+    with pytest.raises(DatasetError, match="no open claim"):
+        ledger_complete(DATASET_DIR, "v9.10", {"result": "pass"}, ledger_path=ledger)
+    # The failed claim/complete attempts left exactly the one opened entry.
+    assert len(ledger_read(ledger)) == 1
+
+
+def test_test_split_complete_closes_claim_with_outcome(tmp_path: Path) -> None:
+    ledger = tmp_path / "test_split_runs.json"
+    ledger_claim(DATASET_DIR, "v9.9", {"git_sha": "abc123", "mode": "release"}, ledger_path=ledger)
+    ledger_complete(
+        DATASET_DIR, "v9.9", {"result": "fail", "summary": "s.json"}, ledger_path=ledger
+    )
+    runs = ledger_read(ledger)
+    assert len(runs) == 1
+    assert runs[0]["status"] == "completed"
+    assert runs[0]["result"] == "fail"
+    assert runs[0]["finished_at"]
+    denial = ledger_allowance(DATASET_DIR, "v9.9", ledger_path=ledger)
+    assert denial is not None and "already executed" in denial
+
+
+def test_runner_test_split_second_run_same_tag_fails_closed(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    # A recorded run for the tag denies a repeat BEFORE any query executes:
+    # the locked test split itself is never touched by this test.
+    ledger = tmp_path / "test_split_runs.json"
+    ledger.write_text(
+        json.dumps({"runs": [{"release_tag": "v9.9", "git_sha": "abc", "result": "pass"}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CIVICTRACE_TEST_SPLIT_LEDGER", str(ledger))
+    report_dir = tmp_path / "reports"
+    report_dir.mkdir()
+    env = dict(os.environ)
+    result = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            str(REPO / "evals" / "runner.py"),
+            "--dataset",
+            "canonical@v1",
+            "--split",
+            "test",
+            "--mode",
+            "release",
+            "--release-tag",
+            "v9.9",
+            "--tasks",
+            "exact",
+            "--report-dir",
+            str(report_dir),
+        ],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+        timeout=180,
+        env=env,
+    )
+    assert result.returncode == 1
+    assert "already executed" in result.stderr
+    assert list(report_dir.glob("*.json")) == []
+    # The denial must not mutate the ledger.
+    assert len(ledger_read(ledger)) == 1
 
 
 def test_runner_missing_dataset_fails(tmp_path: Path) -> None:

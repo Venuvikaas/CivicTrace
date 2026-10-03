@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -273,3 +275,186 @@ def resolve_handle(bundle: DatasetBundle, handle: str) -> tuple[str, str]:
         if row.get("handle") == handle:
             return str(row.get("kind")), str(row.get("text", ""))
     raise KeyError(f"unknown corpus handle: {handle}")
+
+
+TEST_SPLIT_LEDGER_FILENAME = "test_split_runs.json"
+TEST_SPLIT_LEDGER_ENV = "CIVICTRACE_TEST_SPLIT_LEDGER"
+RELEASE_TAG_ENV = "CIVICTRACE_RELEASE_TAG"
+
+
+def test_split_ledger_path(dataset_dir: Path) -> Path:
+    """Ledger recording locked-split executions.
+
+    Lives beside (never inside) the generated dataset files, so
+    build_canonical.py --check byte-comparison is unaffected. The
+    CIVICTRACE_TEST_SPLIT_LEDGER env var overrides the path; it exists
+    solely so tests can prove the fail-closed behavior without touching
+    the committed dataset directory.
+    """
+    override = os.environ.get(TEST_SPLIT_LEDGER_ENV, "").strip()
+    if override:
+        return Path(override)
+    return dataset_dir / TEST_SPLIT_LEDGER_FILENAME
+
+
+def read_test_split_ledger(ledger_path: Path) -> list[dict[str, Any]]:
+    """Return recorded locked-split runs; missing ledger means zero runs."""
+    try:
+        text = ledger_path.read_text(encoding="utf-8")
+    except OSError:
+        return []
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as e:
+        raise DatasetError(f"{ledger_path.name}: invalid JSON: {e}") from e
+    if not isinstance(data, dict) or not isinstance(data.get("runs"), list):
+        raise DatasetError(f"{ledger_path.name}: expected mapping with a 'runs' list")
+    runs: list[dict[str, Any]] = []
+    for entry in data["runs"]:
+        if not isinstance(entry, dict):
+            raise DatasetError(f"{ledger_path.name}: each run entry must be a mapping")
+        runs.append(dict(entry))
+    return runs
+
+
+def check_test_split_allowance(
+    dataset_dir: Path, release_tag: str, *, ledger_path: Path | None = None
+) -> str | None:
+    """Fail-closed one-run-per-release-tag gate for the locked test split.
+
+    Returns an error string when a run is already recorded for this release
+    tag (or when the ledger is unreadable), else None. A tag whose ledger
+    entry exists but never completed (status "started", e.g. a crash between
+    claim and completion) is also consumed: the split may already have been
+    observed, and there is no override — investigate before any release
+    action that depends on a fresh locked run.
+    """
+    path = ledger_path if ledger_path is not None else test_split_ledger_path(dataset_dir)
+    try:
+        runs = read_test_split_ledger(path)
+    except DatasetError as e:
+        return f"test-split ledger unreadable, refusing locked run: {e}"
+    for entry in runs:
+        if str(entry.get("release_tag", "")) == release_tag:
+            if entry.get("status", "completed") == "started":
+                return (
+                    f"test split already opened for release tag {release_tag!r} "
+                    f"(started at {entry.get('started_at', '?')} but never completed — "
+                    "possible crash; the allowance is consumed and there is no "
+                    "override; investigate before any release action)"
+                )
+            return (
+                f"test split already executed for release tag {release_tag!r} "
+                f"(recorded run: {entry.get('git_sha', '?')} at {entry.get('finished_at', '?')}); "
+                "locked to one run per release per §9.1"
+            )
+    return None
+
+
+def _write_ledger_runs(path: Path, runs: list[dict[str, Any]]) -> None:
+    payload = json.dumps({"runs": runs}, indent=2, sort_keys=True) + "\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = path.with_name(path.name + ".tmp")
+        tmp_path.write_text(payload, encoding="utf-8")
+        os.replace(tmp_path, path)
+    except OSError as e:
+        raise DatasetError(f"cannot write {path.name}: {e}") from e
+
+
+def record_test_split_run(
+    dataset_dir: Path,
+    release_tag: str,
+    entry: Mapping[str, Any],
+    *,
+    ledger_path: Path | None = None,
+) -> Path:
+    """Append a locked-split execution record atomically; return ledger path.
+
+    Raises DatasetError when the ledger cannot be written, so callers fail
+    closed instead of running unrecorded.
+    """
+    path = ledger_path if ledger_path is not None else test_split_ledger_path(dataset_dir)
+    try:
+        runs = read_test_split_ledger(path)
+    except DatasetError as e:
+        raise DatasetError(f"cannot record test-split run: {e}") from e
+    record = dict(entry)
+    record["release_tag"] = release_tag
+    record.setdefault("finished_at", datetime.now(UTC).isoformat())
+    runs.append(record)
+    _write_ledger_runs(path, runs)
+    return path
+
+
+def claim_test_split_run(
+    dataset_dir: Path,
+    release_tag: str,
+    entry: Mapping[str, Any],
+    *,
+    ledger_path: Path | None = None,
+) -> Path:
+    """Open the single allowance for a release tag BEFORE any locked query runs.
+
+    Appends a `status: "started"` entry. The runner calls this after the
+    allowance check and immediately before task execution, so a crash at any
+    later point leaves a started entry that consumes the allowance (the split
+    may already have been observed). This never fabricates a result: the
+    entry honestly records an opened-but-unfinished run until
+    complete_test_split_run closes it.
+
+    Raises DatasetError when the tag already has any entry.
+    """
+    path = ledger_path if ledger_path is not None else test_split_ledger_path(dataset_dir)
+    try:
+        runs = read_test_split_ledger(path)
+    except DatasetError as e:
+        raise DatasetError(f"cannot claim test-split run: {e}") from e
+    for existing in runs:
+        if str(existing.get("release_tag", "")) == release_tag:
+            raise DatasetError(
+                f"cannot claim test-split run: release tag {release_tag!r} "
+                "already has a ledger entry"
+            )
+    record = dict(entry)
+    record["release_tag"] = release_tag
+    record["status"] = "started"
+    record.setdefault("started_at", datetime.now(UTC).isoformat())
+    runs.append(record)
+    _write_ledger_runs(path, runs)
+    return path
+
+
+def complete_test_split_run(
+    dataset_dir: Path,
+    release_tag: str,
+    result_fields: Mapping[str, Any],
+    *,
+    ledger_path: Path | None = None,
+) -> Path:
+    """Close an opened claim with its outcome (pass or fail).
+
+    Updates the latest `status: "started"` entry for the tag in place;
+    raises DatasetError when no open claim exists, so a completion record
+    can never be fabricated without a preceding claim.
+    """
+    path = ledger_path if ledger_path is not None else test_split_ledger_path(dataset_dir)
+    try:
+        runs = read_test_split_ledger(path)
+    except DatasetError as e:
+        raise DatasetError(f"cannot complete test-split run: {e}") from e
+    target: dict[str, Any] | None = None
+    for existing in runs:
+        if str(existing.get("release_tag", "")) != release_tag:
+            continue
+        if existing.get("status") == "started":
+            target = existing
+    if target is None:
+        raise DatasetError(
+            f"cannot complete test-split run: no open claim for release tag {release_tag!r}"
+        )
+    target.update(dict(result_fields))
+    target["status"] = "completed"
+    target.setdefault("finished_at", datetime.now(UTC).isoformat())
+    _write_ledger_runs(path, runs)
+    return path

@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api.logging import new_correlation_id
+from apps.api.metrics import record_request
 
 log = logging.getLogger("civictrace.api")
 
@@ -65,6 +66,12 @@ def install_problem_handlers(app: FastAPI) -> None:
         response = await call_next(request)
         response.headers["x-correlation-id"] = cid
         elapsed_ms = int((time.perf_counter() - start) * 1000)
+        route = request.scope.get("route")
+        # Unmatched (404) paths normalize to a constant label: recording the
+        # raw URL path would let arbitrary attacker-controlled URLs create
+        # unbounded metric keys. Method/status stay distinct per row.
+        route_path = getattr(route, "path", None) or "unmatched"
+        record_request(request.method, route_path, response.status_code, elapsed_ms)
         log.info(
             "%s %s -> %s (%sms)",
             request.method,

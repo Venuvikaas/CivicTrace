@@ -11213,6 +11213,30 @@
         ]
       }
     },
+    "/api/v1/metrics": {
+      "get": {
+        "description": "Minimal in-process request counters (Phase-12 task T8).\n\nNo authentication: same posture as the liveness probe. Counters reset\non restart and carry no payload data \u2014 method, route template, status.",
+        "operationId": "metrics_api_v1_metrics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Metrics Api V1 Metrics Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Metrics",
+        "tags": [
+          "system"
+        ]
+      }
+    },
     "/api/v1/models": {
       "get": {
         "operationId": "list_models_api_v1_models_get",

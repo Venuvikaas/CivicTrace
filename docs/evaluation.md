@@ -42,6 +42,30 @@ See `evals/datasets/README.md` for the full contract.
 - Test split is locked: `--split test` requires `--mode release`.
 - New labels require a new dataset `<version>`; never hand-edit generated `.jsonl`.
 
+## Locked test-split accounting (one run per release, §9.1)
+
+Enforced by `evals/dataset.py`, not by convention:
+
+- The ledger `evals/datasets/canonical/v1/test_split_runs.json` records one
+  entry per release tag. `make eval-release` (or `--release-tag vX.Y`)
+  checks the allowance before executing anything and refuses repeats.
+- The runner **claims** the allowance (`status: "started"`) immediately
+  before the first locked query executes and **completes** it with the
+  outcome afterwards. A crash between claim and completion leaves a
+  started-only entry that still consumes the allowance — the split may
+  already have been observed, and there is no override.
+- `dataset.yaml`'s `test_split.runs` is generated from the ledger entry
+  count (the single source of truth is the ledger; the YAML is its
+  committed witness). After a locked run, regenerate the dataset
+  (`make eval-data` without `--check` writes, `--check` verifies) and
+  commit both the ledger and `dataset.yaml`. Deleting the ledger is then
+  detectable: `make eval-data` (`--check`) fails because the regenerated
+  count no longer matches the committed witness.
+- Corrupt ledgers fail closed (refuse the run); a missing ledger means
+  zero runs, which is the correct bootstrap state.
+- Do not run the locked test split casually: every execution, pass or
+  fail, consumes the release tag permanently.
+
 ## Gate ratchet policy
 
 1. Run the harness on the dev split to measure baseline metrics.

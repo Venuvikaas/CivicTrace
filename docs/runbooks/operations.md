@@ -1,5 +1,17 @@
 # Runbook: operations (Phase 12)
 
+## Observability (`GET /api/v1/metrics`)
+
+Unauthenticated JSON endpoint (same posture as the health endpoints):
+per-(method, route, status) counters plus latency sums, held in process
+memory behind a lock. Counters reset on process restart and are never
+persisted; they exist for operator visibility, not for billing or SLO
+accounting. Unmatched (404) request paths are normalized to the constant
+label `unmatched` so arbitrary URLs cannot create unbounded metric keys.
+
+Explicitly out of scope: distributed tracing. `trace_id` fields stay
+unpopulated and no OTel SDK is wired.
+
 ## Canonical demo
 
 1. `make demo` — core profile (manual workflow, no AI services required).

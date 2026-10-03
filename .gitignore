@@ -18,3 +18,7 @@ var/
 coverage/
 htmlcov/
 .sbml/
+# Playwright live-E2E generated seed ids (never commit)
+apps/web/e2e/live/.ids.json
+# Playwright run artifacts
+apps/web/test-results/

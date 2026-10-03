@@ -32,7 +32,15 @@ os.environ.setdefault("AUTH_MODE", "fake")
 
 logging.disable(logging.CRITICAL)
 
-from evals.dataset import DatasetBundle, load_dataset  # noqa: E402
+from evals.dataset import (  # noqa: E402
+    RELEASE_TAG_ENV,
+    DatasetBundle,
+    check_test_split_allowance,
+    claim_test_split_run,
+    complete_test_split_run,
+    load_dataset,
+    test_split_ledger_path,
+)
 from evals.gates import evaluate_gates, load_gates, validate_gate_config  # noqa: E402
 from evals.metrics import (  # noqa: E402
     aggregate_by_slice,
@@ -960,6 +968,12 @@ def main() -> int:
     ap.add_argument("--dataset", default="canonical@v1")
     ap.add_argument("--split", default="dev", choices=["dev", "test"])
     ap.add_argument("--mode", default="ci", choices=["ci", "nightly", "release"])
+    ap.add_argument(
+        "--release-tag",
+        default=os.environ.get(RELEASE_TAG_ENV, "unrecorded"),
+        help="Release tag the locked test-split run is recorded under "
+        f"(or ${RELEASE_TAG_ENV}); one recorded run per tag, enforced fail-closed.",
+    )
     ap.add_argument("--tasks", default=",".join(ALL_TASKS))
     ap.add_argument("--report-dir", default=str(REPORTS_DIR))
     args = ap.parse_args()
@@ -996,6 +1010,14 @@ def main() -> int:
         )
         return 1
 
+    release_tag = str(args.release_tag or "unrecorded")
+    ledger_path = test_split_ledger_path(dataset_dir)
+    if args.split == "test":
+        denial = check_test_split_allowance(dataset_dir, release_tag, ledger_path=ledger_path)
+        if denial is not None:
+            print(denial, file=sys.stderr)
+            return 1
+
     gates = load_gates(GATES_PATH)
     gate_errors = validate_gate_config(gates)
     if gate_errors:
@@ -1029,6 +1051,27 @@ def main() -> int:
                     f"provider[{kind}] model={cap.get('model')} "
                     f"available={cap.get('available')} real={cap.get('is_real_model')}"
                 )
+
+    if args.split == "test":
+        # The locked split is about to be observed: open the single
+        # allowance now, before the first query executes, so a crash at any
+        # later point still consumes it (fail closed). The entry honestly
+        # records "started", never a result; completion closes it below.
+        try:
+            claim_test_split_run(
+                dataset_dir,
+                release_tag,
+                {
+                    "dataset": f"{name}@{version}",
+                    "dataset_hash": bundle.dataset_hash,
+                    "git_sha": git_sha,
+                    "mode": args.mode,
+                },
+                ledger_path=ledger_path,
+            )
+        except Exception as e:
+            print(f"could not claim test-split run, failing closed: {e}", file=sys.stderr)
+            return 1
 
     for task in tasks:
         if task == "computation":
@@ -1117,6 +1160,29 @@ def main() -> int:
     summary_path.write_text(
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+
+    if args.split == "test":
+        # The locked split has now been observed: close the opened claim
+        # with its outcome before reporting the verdict, so even a failing
+        # run is recorded. A write failure fails closed — no unrecorded,
+        # no un-completed test run.
+        try:
+            complete_test_split_run(
+                dataset_dir,
+                release_tag,
+                {
+                    "result": "pass" if verdict["passed"] else "fail",
+                    "summary": summary_path.name,
+                },
+                ledger_path=ledger_path,
+            )
+        except Exception as e:
+            print(f"could not complete test-split run, failing closed: {e}", file=sys.stderr)
+            return 1
+        summary["test_split"] = {"release_tag": release_tag, "run_recorded": True}
+        summary_path.write_text(
+            json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     print(f"\ngates: {'PASS' if verdict['passed'] else 'FAIL'}")
     if not verdict["passed"]:
