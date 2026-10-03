@@ -4,8 +4,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
       - run: ruff check . && ruff format --check .
@@ -17,16 +17,27 @@ jobs:
   security:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
+      # Scanner installs avoid curl|bash: each installer is downloaded to a
+      # file first, then executed with a pinned tool version (no unpinned
+      # latest, no pipe-to-shell). Gitleaks no longer publishes an install
+      # script, so its release tarball is fetched alongside the published
+      # checksums file and verified with sha256sum before extraction.
       - name: Install scanners
         run: |
-          pip install semgrep
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
-          curl -sfL https://raw.githubusercontent.com/gitleaks/gitleaks/master/install.sh | bash -s -- -b /usr/local/bin
-          curl -sfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | bash -s -- -b /usr/local/bin
+          pip install "semgrep==1.179.0"
+          curl -sfL -o /tmp/install-trivy.sh https://raw.githubusercontent.com/aquasecurity/trivy/v0.75.0/contrib/install.sh
+          sh /tmp/install-trivy.sh -b /usr/local/bin v0.75.0
+          curl -sfL -o /tmp/install-syft.sh https://raw.githubusercontent.com/anchore/syft/v1.54.0/install.sh
+          sh /tmp/install-syft.sh -b /usr/local/bin v1.54.0
+          curl -sfL -o /tmp/gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl -sfL -o /tmp/gitleaks_checksums.txt https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_checksums.txt
+          (cd /tmp && sha256sum -c --ignore-missing gitleaks_checksums.txt)
+          tar -xzf /tmp/gitleaks.tar.gz -C /tmp gitleaks
+          install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
       - run: python scripts/security.py
 
   rls:
@@ -45,8 +56,8 @@ jobs:
           --health-interval 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
       # Test-fixture schema: the same Base.metadata.create_all pattern the
@@ -79,8 +90,8 @@ jobs:
   web:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "24" }
       - run: npm ci --prefix apps/web
       - run: npm run typecheck --prefix apps/web
@@ -88,8 +99,8 @@ jobs:
   demo:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
       - run: python scripts/demo.py --offline --profile core
@@ -99,9 +110,15 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # No curl|bash: the installer is downloaded first, then executed with
+      # a pinned version. get-helm-3 verifies the release tarball against
+      # the published checksum by default (VERIFY_CHECKSUM=true) and fails
+      # closed without openssl.
       - name: Install helm
-        run: curl -sfL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+        run: |
+          curl -sfL -o /tmp/get-helm-3 https://raw.githubusercontent.com/helm/helm/v4.3.0/scripts/get-helm-3
+          bash /tmp/get-helm-3 --version v4.3.0
       - run: helm lint deploy/helm
       - run: helm template release deploy/helm > /tmp/helm-rendered.yaml
       - run: docker compose config --quiet
@@ -154,10 +171,10 @@ jobs:
   e2e-live:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with: { node-version: "24" }
       - run: pip install -e ".[dev]"
       - run: npm ci --prefix apps/web

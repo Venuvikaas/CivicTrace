@@ -17,7 +17,7 @@ IS_CI = os.environ.get("CI", "").lower() in ("1", "true", "yes")
 TOOLS = [
     (["trivy", "fs", "--severity", "CRITICAL,HIGH", "."], "trivy"),
     (["semgrep", "--config", "auto", "--error", "."], "semgrep"),
-    (["gitleaks", "detect", "--no-git", "-v"], "gitleaks"),
+    (["gitleaks", "detect", "-v", "--config", ".gitleaks.toml"], "gitleaks"),
 ]
 
 
@@ -36,11 +36,12 @@ def main() -> int:
     if IS_CI and missing:
         failures.extend(missing)
 
-    if shutil.which("syft") is not None:
+    syft = shutil.which("syft")
+    if syft is not None:
         sbom_path = "build/sbom.spdx.json"
         os.makedirs("build", exist_ok=True)
-        r = subprocess.run(
-            ["syft", ".", "-o", "spdx-json", "--file", sbom_path]  # noqa: S603
+        r = subprocess.run(  # noqa: S603 - fixed allowlisted scanner argv, no user input
+            [syft, ".", "-o", "spdx-json", "--file", sbom_path]
         )
         if r.returncode != 0:
             failures.append("syft")

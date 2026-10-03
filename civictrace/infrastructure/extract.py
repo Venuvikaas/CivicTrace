@@ -13,12 +13,15 @@ comparable.
 
 from __future__ import annotations
 
+import logging
 import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any
 
 from civictrace.domain.processing import PROFILE
+
+log = logging.getLogger("civictrace.extract")
 
 PAGE_W_PT = 612.0
 PAGE_H_PT = 792.0
@@ -107,9 +110,7 @@ def inspect_artifact(content: bytes, mime: str) -> dict[str, Any]:
                 facts["metadata"] = dict(doc.metadata) if doc.metadata else {}
                 for i, page in enumerate(doc):
                     if page.rotation != 0:
-                        diags.append(
-                            {"code": "rotation_suspicion", "page_index": i}
-                        )
+                        diags.append({"code": "rotation_suspicion", "page_index": i})
                 doc.close()
             except Exception:
                 diags.append({"code": "unreadable_page", "page_index": 0})
@@ -184,7 +185,7 @@ def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
                 # to the heuristic page count below so the same document
                 # behaves identically with and without PyMuPDF installed.
             except Exception:
-                pass
+                log.debug("pymupdf page render failed; using heuristic page count", exc_info=True)
         return [ExtractedPage(index=i) for i in range(count_pdf_pages(content))]
     if mime in ("image/png", "image/jpeg", "image/tiff"):
         w, h = png_dimensions(content) if mime == "image/png" else (800, 600)
@@ -236,7 +237,7 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
             # the deterministic heuristic fallback below so the same document
             # behaves identically with and without PyMuPDF installed.
         except Exception:
-            pass
+            log.debug("pymupdf span extraction failed; using heuristic spans", exc_info=True)
 
     if content.startswith(b"%PDF-"):
         try:
@@ -392,7 +393,7 @@ def extract_tables(
             doc = fitz.open(stream=content, filetype="pdf")
             for page_num, page in enumerate(doc):
                 tabs = page.find_tables()
-                for t_idx, tab in enumerate(tabs.tables):
+                for _t_idx, tab in enumerate(tabs.tables):
                     cells: list[dict[str, Any]] = []
                     for r, row in enumerate(tab.extract()):
                         for c, val in enumerate(row):
@@ -423,7 +424,7 @@ def extract_tables(
             # fall through to the deterministic TABLE: fallback below so the
             # same document behaves identically with and without PyMuPDF.
         except Exception:
-            pass
+            log.debug("pymupdf table extraction failed; using heuristic tables", exc_info=True)
 
     try:
         text = content.decode("latin-1")

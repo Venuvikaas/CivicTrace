@@ -164,9 +164,7 @@ def validate_source_report(path: Path, expected_hash: str) -> dict[str, Any]:
     return data
 
 
-def _adversarial_corroboration(
-    reports_dir: Path, sha: str, dataset_hash: str
-) -> dict[str, Any]:
+def _adversarial_corroboration(reports_dir: Path, sha: str, dataset_hash: str) -> dict[str, Any]:
     """Corroborate unsupported_claim_rate=0.0 from the same-commit adversarial report.
 
     Returns derivation evidence; falls back to the structural justification when
@@ -241,9 +239,7 @@ def _repo_root_for_reports_dir(reports_dir: Path) -> Path:
             raise PromotionBaselineError(
                 f"reports dir must be <repo>/evals/reports, got {reports_dir!r}"
             ) from exc
-    raise PromotionBaselineError(
-        f"reports dir must be <repo>/evals/reports, got {reports_dir!r}"
-    )
+    raise PromotionBaselineError(f"reports dir must be <repo>/evals/reports, got {reports_dir!r}")
 
 
 def build_promotion_baseline(
@@ -372,8 +368,7 @@ def load_promotion_baseline(path: Path) -> dict[str, Any]:
         raise PromotionBaselineError(f"{name} lacks a dataset hash")
     if dataset.get("name") != EXPECTED_DATASET or dataset.get("version") != EXPECTED_VERSION:
         raise PromotionBaselineError(
-            f"{name} dataset must be {EXPECTED_DATASET}@{EXPECTED_VERSION}, "
-            f"got {dataset!r}"
+            f"{name} dataset must be {EXPECTED_DATASET}@{EXPECTED_VERSION}, got {dataset!r}"
         )
     if not isinstance(data.get("source_report"), str) or not data["source_report"]:
         raise PromotionBaselineError(f"{name} lacks a source_report path")
@@ -397,8 +392,10 @@ def promotion_arm(artifact: dict[str, Any]) -> dict[str, Any]:
     return {
         "recall_at_5": {
             "value": float(artifact["recall_at_5"]["value"]),
-            "ci95": [float(artifact["recall_at_5"]["ci95"][0]),
-                     float(artifact["recall_at_5"]["ci95"][1])],
+            "ci95": [
+                float(artifact["recall_at_5"]["ci95"][0]),
+                float(artifact["recall_at_5"]["ci95"][1]),
+            ],
             "n": int(artifact["recall_at_5"]["n"]),
         },
         "unsupported_claim_rate": 0.0,
@@ -438,8 +435,7 @@ def resolve_promotion_baseline(repo_root: Path = REPO) -> dict[str, Any]:
     source_path = repo_root / source_rel
     if not source_path.is_file():
         raise PromotionBaselineError(
-            f"artifact source_report {source_rel!r} not found under {repo_root}; "
-            "artifact is stale"
+            f"artifact source_report {source_rel!r} not found under {repo_root}; artifact is stale"
         )
     source = validate_source_report(source_path, current_hash)
 
@@ -448,18 +444,16 @@ def resolve_promotion_baseline(repo_root: Path = REPO) -> dict[str, Any]:
             f"source report git_sha {source.get('git_sha')!r} != artifact "
             f"git_sha {artifact.get('git_sha')!r}; artifact is stale"
         )
-    source_hash = source.get("dataset", {}).get("hash") if isinstance(
-        source.get("dataset"), dict
-    ) else None
+    source_hash = (
+        source.get("dataset", {}).get("hash") if isinstance(source.get("dataset"), dict) else None
+    )
     if source_hash != artifact_hash:
         raise PromotionBaselineError(
             f"source report dataset hash {source_hash!r} != artifact dataset hash "
             f"{artifact_hash!r}; artifact is stale"
         )
     source_metrics = source.get("metrics")
-    source_recall = (
-        source_metrics.get("recall_at_5") if isinstance(source_metrics, dict) else None
-    )
+    source_recall = source_metrics.get("recall_at_5") if isinstance(source_metrics, dict) else None
     artifact_recall = artifact.get("recall_at_5")
     if not _recalls_match(source_recall, artifact_recall):
         raise PromotionBaselineError(
@@ -505,8 +499,11 @@ def _artifacts_equal(generated: dict[str, Any], on_disk: dict[str, Any]) -> bool
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true",
-                        help="verify the on-disk artifact matches the committed source")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="verify the on-disk artifact matches the committed source",
+    )
     parser.add_argument("--reports-dir", type=Path, default=REPORTS_DIR)
     parser.add_argument("--dataset-yaml", type=Path, default=DATASET_YAML)
     args = parser.parse_args(argv)
@@ -537,14 +534,15 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 stem = pointer
             if stem != out_path.stem:
-                print(f"FAIL: gates.yaml baselines.semantic={pointer!r} "
-                      f"does not point at {out_path.name}")
+                print(
+                    f"FAIL: gates.yaml baselines.semantic={pointer!r} "
+                    f"does not point at {out_path.name}"
+                )
                 return 1
             print(f"OK: {out_path.name} matches {fresh['source_report']}; pointer resolves")
             return 0
         artifact = build_promotion_baseline(reports_dir, args.dataset_yaml)
-        out_path.write_text(json.dumps(artifact, indent=2, sort_keys=True) + "\n",
-                            encoding="utf-8")
+        out_path.write_text(json.dumps(artifact, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(f"wrote {out_path} from {artifact['source_report']}")
         return 0
     except PromotionBaselineError as exc:

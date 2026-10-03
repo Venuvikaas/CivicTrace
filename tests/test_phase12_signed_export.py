@@ -14,7 +14,7 @@ sys.path.insert(0, str(REPO))
 
 os.environ["AUTH_MODE"] = "fake"
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+from cryptography.hazmat.primitives.asymmetric.ed25519 import (  # noqa: E402 - env bootstrap must run first
     Ed25519PrivateKey,
     Ed25519PublicKey,
 )

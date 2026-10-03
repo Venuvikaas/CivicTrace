@@ -27,8 +27,14 @@ def _checked_url(url: str) -> str:
 @lru_cache(maxsize=4)
 def _jwks(issuer: str) -> dict[str, object]:
     base = _checked_url(issuer.rstrip("/"))
+    # URL passed _checked_url (https-only except loopback/keycloak dev
+    # hosts); the audit rule cannot see that control, hence the scoped
+    # suppression on the immediately following line.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(base + "/.well-known/openid-configuration", timeout=10) as r:  # noqa: S310
         conf = cast(dict[str, Any], _json.loads(r.read().decode()))
+    # jwks_uri passed _checked_url above; same scoped suppression rationale.
+    # nosemgrep: python.lang.security.audit.dynamic-urllib-use-detected.dynamic-urllib-use-detected
     with urllib.request.urlopen(_checked_url(str(conf["jwks_uri"])), timeout=10) as r:  # noqa: S310
         return cast(dict[str, object], _json.loads(r.read().decode()))
 

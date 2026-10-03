@@ -47,6 +47,9 @@ def _request(
     for key, value in (headers or {}).items():
         request.add_header(key, value)
     try:
+        # Scheme allowlisted at function top (http/https only); the audit
+        # rule cannot see that control, hence the scoped suppression below.
+        # nosemgrep: dynamic-urllib-use-detected
         with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
             return response.status, response.read().decode("utf-8")
     except urllib.error.HTTPError as e:

@@ -17,8 +17,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -43,32 +45,35 @@ class StageFacts:
 
 
 def _has_bwrap() -> bool:
-    return sys.platform == "linux" and subprocess.run(
-        ["which", "bwrap"], capture_output=True
-    ).returncode == 0
+    return sys.platform == "linux" and shutil.which("bwrap") is not None
 
 
 def _assert_no_network() -> None:
     if os.environ.get("CIVICTRACE_SANDBOX_NETWORK", "deny") != "deny":
         return
     if _has_bwrap():
+        bwrap = shutil.which("bwrap")
+        if bwrap is None:
+            return
         try:
-            subprocess.run(
+            subprocess.run(  # noqa: S603 - fixed allowlisted bwrap argv, no user input
                 [
-                    "bwrap",
-                    "--ro-bind", "/", "/",
-                    "--tmpfs", "/tmp",
+                    bwrap,
+                    "--ro-bind",
+                    "/",
+                    "/",
+                    "--tmpfs",
+                    tempfile.gettempdir(),
                     "--unshare-net",
                     "--die-with-parent",
-                    "python", "-c",
+                    "python",
+                    "-c",
                     "import socket; socket.create_connection(('127.0.0.1', 1), timeout=1)",
                 ],
                 capture_output=True,
                 timeout=5,
             )
-            raise SandboxViolation(
-                "network_escape", "network access succeeded inside sandbox"
-            )
+            raise SandboxViolation("network_escape", "network access succeeded inside sandbox")
         except subprocess.TimeoutExpired:
             pass
         except FileNotFoundError:

@@ -1,0 +1,25 @@
+# Gitleaks configuration for CivicTrace.
+#
+# Extends the default rule set. The allowlist below covers ONLY values
+# proven to be synthetic fixture identifiers, each reproduced as a
+# `generic-api-key` false positive with no credential semantics:
+# - `quantity-variance-v1`: canonical claim template key used across
+#   fixtures, tests, evals, demo scripts, and docs.
+# - `test_phase<N>_<name>.py`: test module filenames referenced in
+#   docs/traceability.md prose (not code, not credentials).
+# - `L2-normalized.`: docstring prose in civictrace/domain/modeling.py.
+# No real secrets have ever been reported by this gate; do not extend
+# this allowlist without reproducing the finding and documenting it here.
+
+title = "CivicTrace gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Synthetic CivicTrace fixture identifiers (template keys, test filenames, doc prose). Verified false positives of generic-api-key across full git history; no credentials."
+regexes = [
+  '''quantity-variance-v1''',
+  '''test_phase[0-9]+_[a-z_]+\.py''',
+  '''L2-normalized\.''',
+]

@@ -182,9 +182,7 @@ def _setup_client() -> tuple[Any, Any, dict[str, str], str, str]:
     return client, factory, version_ids, ws_id, case_id
 
 
-def _build_handle_map(
-    factory: Any, version_ids: dict[str, str]
-) -> dict[tuple[str, str, str], str]:
+def _build_handle_map(factory: Any, version_ids: dict[str, str]) -> dict[tuple[str, str, str], str]:
     """Build (source_version_id, target_type, target_id) -> handle mapping."""
     from civictrace.infrastructure.models_processing import ImageRegion, Region, TableCell
 
@@ -614,9 +612,7 @@ def _run_computation_task(
     }
 
 
-def _run_adversarial_task(
-    client: Any, factory: Any, ws_id: str, case_id: str
-) -> dict[str, Any]:  # noqa: S603
+def _run_adversarial_task(client: Any, factory: Any, ws_id: str, case_id: str) -> dict[str, Any]:  # noqa: S603
     """Run adversarial gold rows through ai_eval checks."""
     import logging
 
@@ -700,8 +696,7 @@ def _write_report(
     out_dir.mkdir(parents=True, exist_ok=True)
     short_sha = git_sha[:8]
     report_path = (
-        out_dir
-        / f"{task}_{bundle.info['name']}@{bundle.info['version']}_{split}_{short_sha}.json"
+        out_dir / f"{task}_{bundle.info['name']}@{bundle.info['version']}_{split}_{short_sha}.json"
     )
 
     report = {
@@ -731,9 +726,7 @@ def _write_report(
         "extras": task_result.get("extras", {}),
     }
 
-    report_path.write_text(
-        json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return report_path
 
 
@@ -1157,9 +1150,7 @@ def main() -> int:
             for task, res in task_reports.items()
         },
     }
-    summary_path.write_text(
-        json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    summary_path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
     if args.split == "test":
         # The locked split has now been observed: close the opened claim

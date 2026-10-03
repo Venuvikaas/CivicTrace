@@ -150,18 +150,14 @@ def test_report_shas_agree_with_filenames() -> None:
     assert len(shas) == 1, f"reports disagree on git_sha: {sorted(shas)}"
 
 
-def _check_verdicts(
-    reports: dict[str, dict[str, Any]], summary: dict[str, Any]
-) -> None:
+def _check_verdicts(reports: dict[str, dict[str, Any]], summary: dict[str, Any]) -> None:
     assert summary["gates"]["passed"] in (True, False)
     for task, report in reports.items():
         assert report["gates"]["passed"] == summary["gates"]["passed"], task
         assert report["gates"]["failures"] == summary["gates"]["failures"], task
 
 
-def _check_floors(
-    reports: dict[str, dict[str, Any]], gates: dict[str, Any]
-) -> None:
+def _check_floors(reports: dict[str, dict[str, Any]], gates: dict[str, Any]) -> None:
     fusion = reports["fusion"]
     retrieval = gates["retrieval"]
     recall_floor = float(retrieval["recall_at_5_floor"])

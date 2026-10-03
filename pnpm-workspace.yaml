@@ -1,3 +1,11 @@
 packages:
   - apps/web
   - packages/api-client
+
+# Supply-chain hardening for pnpm users (requires pnpm >= 10.26; ignored
+# by npm, which CI uses today): wait seven days before installing newly
+# published packages, never let an update downgrade these settings, and
+# block transitive dependencies from untrusted sources.
+minimumReleaseAge: 10080
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
