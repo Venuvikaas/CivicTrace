@@ -51,7 +51,7 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: TEST_POSTGRES=1 pytest -q tests/test_rls_postgres.py
         env:
-          TEST_POSTGRES_DSN: postgresql+psycopg://civictrace:civictrace@localhost:5432/civictrace
+          DATABASE_URL: postgresql+psycopg://civictrace:civictrace@localhost:5432/civictrace
 
   web:
     runs-on: ubuntu-latest

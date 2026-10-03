@@ -9,6 +9,16 @@ x-common-security: &common-security
     - ALL
   read_only: true
 
+# Data services (postgres/redis) run official images whose entrypoints must
+# chown data directories and drop to service users at first start. cap_drop
+# ALL (no CAP_CHOWN/CAP_SETUID) and a read-only rootfs break that
+# initialization, so they get a scoped profile: no-new-privileges is kept,
+# the init-breaking restrictions are not. Application services keep the
+# full common-security profile above.
+x-data-security: &data-security
+  security_opt:
+    - no-new-privileges:true
+
 x-common-deploy: &common-deploy
   deploy:
     resources:
@@ -32,7 +42,7 @@ services:
       test: ["CMD-SHELL", "pg_isready -U civictrace"]
       interval: 5s
       retries: 20
-    <<: [*common-security, *common-deploy]
+    <<: [*data-security, *common-deploy]
 
   redis:
     image: redis:7.4
@@ -43,7 +53,7 @@ services:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       retries: 20
-    <<: [*common-security, *common-deploy]
+    <<: [*data-security, *common-deploy]
 
   minio:
     image: minio/minio:RELEASE.2025-04-22T22-12-26Z

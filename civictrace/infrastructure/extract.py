@@ -168,7 +168,11 @@ def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
                         )
                     )
                 doc.close()
-                return pages
+                if pages:
+                    return pages
+                # PyMuPDF parsed zero pages (degenerate xref): fall through
+                # to the heuristic page count below so the same document
+                # behaves identically with and without PyMuPDF installed.
             except Exception:
                 pass
         return [ExtractedPage(index=i) for i in range(count_pdf_pages(content))]
@@ -215,7 +219,12 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
                             )
                             order += 1
             doc.close()
-            return spans
+            if spans:
+                return spans
+            # PyMuPDF opened the document but found no text spans
+            # (degenerate/hand-built PDFs, text-less scans): fall through to
+            # the deterministic heuristic fallback below so the same document
+            # behaves identically with and without PyMuPDF installed.
         except Exception:
             pass
 
@@ -395,7 +404,11 @@ def extract_tables(
                         }
                     )
             doc.close()
-            return tables, diags
+            if tables:
+                return tables, diags
+            # PyMuPDF found no ruling-based tables (degenerate PDFs):
+            # fall through to the deterministic TABLE: fallback below so the
+            # same document behaves identically with and without PyMuPDF.
         except Exception:
             pass
 
