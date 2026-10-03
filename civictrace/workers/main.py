@@ -29,9 +29,11 @@ def main() -> None:
         return
 
     redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    broker = RedisBroker(url=redis_url)
+    # Dramatiq ships no type hints for its broker/result factories; these
+    # two calls are the entire untyped third-party boundary in this module.
+    broker = RedisBroker(url=redis_url)  # type: ignore[no-untyped-call]
     result_backend = RedisBackend(url=redis_url)
-    broker.add_middleware(Results(backend=result_backend))
+    broker.add_middleware(Results(backend=result_backend))  # type: ignore[no-untyped-call]
     dramatiq.set_broker(broker)
 
     from civictrace.workers.actors import register_actors

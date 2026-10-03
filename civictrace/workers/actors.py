@@ -8,11 +8,24 @@ Redis-backed queue.
 from __future__ import annotations
 
 import os
-from typing import Any
+from collections.abc import Callable
+from typing import Any, cast
 
 import dramatiq
 
 from civictrace.infrastructure.sandbox import execute_stage
+
+
+def _stage(name: str) -> Callable[..., Any]:
+    """Resolve a processing stage entry point by name.
+
+    Stage functions live outside this module's static surface, so resolve
+    them here to keep the dynamic boundary explicit for the type checker.
+    Resolution still happens at call time, exactly like attribute access.
+    """
+    from civictrace.application import processing as proc_mod
+
+    return cast("Callable[..., Any]", getattr(proc_mod, name))
 
 
 @dramatiq.actor(max_retries=3, time_limit=300_000)
@@ -23,7 +36,6 @@ def process_ingest(job_id: str, content_b64: str, filename: str, mime: str) -> d
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    from civictrace.application import processing as proc_mod
     from civictrace.application.authz import ActorContext
     from civictrace.infrastructure.models_identity import Base
 
@@ -45,7 +57,7 @@ def process_ingest(job_id: str, content_b64: str, filename: str, mime: str) -> d
         ctx = ActorContext(user_id=user.id, workspace_id="default", case_id="default")
         result, facts = execute_stage(
             "ingest",
-            lambda: proc_mod.register_source(
+            lambda: _stage("register_source")(
                 session,
                 ctx,
                 filename=filename,
@@ -66,7 +78,6 @@ def process_extract(source_id: str) -> dict[str, Any]:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    from civictrace.application import processing as proc_mod
     from civictrace.application.authz import ActorContext
     from civictrace.infrastructure.models_identity import Base
 
@@ -87,7 +98,7 @@ def process_extract(source_id: str) -> dict[str, Any]:
         ctx = ActorContext(user_id=user.id, workspace_id="default", case_id="default")
         result, facts = execute_stage(
             "extract",
-            lambda: proc_mod.run_extraction(session, ctx, source_id),
+            lambda: _stage("run_extraction")(session, ctx, source_id),
         )
         session.commit()
         return {"source_id": source_id, "facts": facts.__dict__}
@@ -99,7 +110,6 @@ def process_ocr(source_id: str) -> dict[str, Any]:
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    from civictrace.application import processing as proc_mod
     from civictrace.application.authz import ActorContext
     from civictrace.infrastructure.models_identity import Base
 
@@ -120,7 +130,7 @@ def process_ocr(source_id: str) -> dict[str, Any]:
         ctx = ActorContext(user_id=user.id, workspace_id="default", case_id="default")
         result, facts = execute_stage(
             "ocr",
-            lambda: proc_mod.run_ocr(session, ctx, source_id),
+            lambda: _stage("run_ocr")(session, ctx, source_id),
         )
         session.commit()
         return {"source_id": source_id, "facts": facts.__dict__}

@@ -29,11 +29,11 @@ PAGE_H_PT = 792.0
 _PAREN_TEXT = re.compile(rb"\(([^()]{1,400})\)")
 
 try:
-    import fitz  # PyMuPDF
+    import fitz  # type: ignore[import-untyped]  # PyMuPDF: no stubs; optional dependency
 
     _HAS_PYMUPDF = True
 except ImportError:
-    fitz = None  # type: ignore[assignment]
+    fitz = None
     _HAS_PYMUPDF = False
 
 # NOTE: paddleocr is intentionally NOT imported at module level. Importing
@@ -49,7 +49,7 @@ def _paddleocr_class() -> Any:
     Behavior is otherwise unchanged: ocr_spans() falls back to heuristics.
     """
     try:
-        from paddleocr import PaddleOCR  # type: ignore[import-not-found]
+        from paddleocr import PaddleOCR  # type: ignore[import-untyped]
     except ImportError:
         return None
     return PaddleOCR
@@ -437,13 +437,13 @@ def extract_tables(
     if not rows or not pages:
         return tables, diags
     page = pages[0]
-    cells: list[dict[str, Any]] = []
+    fallback_cells: list[dict[str, Any]] = []
     for r, ln in enumerate(rows):
         cols = [c.strip() for c in ln[len("TABLE:") :].split("|")]
         for c, val in enumerate(cols):
             x0 = 72.0 + c * 120.0
             tables_cells_y = 200.0 + r * 20.0
-            cells.append(
+            fallback_cells.append(
                 {
                     "row": r,
                     "col": c,
@@ -460,7 +460,7 @@ def extract_tables(
             "n_cols": max(len(ln[len("TABLE:") :].split("|")) for ln in rows),
             "confidence": 0.8,
             "caption": "",
-            "cells": cells,
+            "cells": fallback_cells,
         }
     )
     return tables, diags
