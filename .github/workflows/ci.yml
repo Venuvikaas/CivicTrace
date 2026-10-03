@@ -49,6 +49,29 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
+      # Test-fixture schema: the same Base.metadata.create_all pattern the
+      # backend harness uses (tests/conftest.py; e2e-live and deploy jobs).
+      # The GH-service Postgres starts empty; without this the test fails
+      # with UndefinedTable before it can exercise anything.
+      - name: Create test schema (same create_all pattern as tests/conftest.py)
+        run: >
+          python -c
+          "import civictrace.infrastructure.models_ai,
+          civictrace.infrastructure.models_claims,
+          civictrace.infrastructure.models_control,
+          civictrace.infrastructure.models_corpus,
+          civictrace.infrastructure.models_export,
+          civictrace.infrastructure.models_processing,
+          civictrace.infrastructure.models_reconcile,
+          civictrace.infrastructure.models_retrieval,
+          civictrace.infrastructure.models_review,
+          civictrace.infrastructure.models_semantic;
+          from civictrace.infrastructure.models_identity import Base;
+          from sqlalchemy import create_engine;
+          import os;
+          Base.metadata.create_all(create_engine(os.environ['DATABASE_URL']))"
+        env:
+          DATABASE_URL: postgresql+psycopg://civictrace:civictrace@localhost:5432/civictrace
       - run: TEST_POSTGRES=1 pytest -q tests/test_rls_postgres.py
         env:
           DATABASE_URL: postgresql+psycopg://civictrace:civictrace@localhost:5432/civictrace
@@ -113,6 +136,17 @@ jobs:
       # dev-grade compose validation, not production parity.
       - name: Probe the API (liveness + DB-aware readiness)
         run: python scripts/deploy_probe.py --api-base http://localhost:8000/api/v1 --timeout 300
+      # Failure diagnostics: when boot or probing fails, capture service
+      # state and container logs BEFORE teardown destroys them, so the next
+      # failure is diagnosable from actual output instead of compose events
+      # alone. Runs only on failure; never masks the original result.
+      - name: Collect boot diagnostics
+        if: failure()
+        run: |
+          docker compose ps
+          docker compose logs api
+          docker compose logs db --tail 50
+          docker compose logs redis --tail 50
       - name: Tear down services
         if: always()
         run: docker compose down -v
