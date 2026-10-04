@@ -402,3 +402,60 @@ def test_committed_baseline_report_validates():  # type: ignore[no-untyped-def]
     assert len(report["metrics"]) == 4
     assert all(m["recall_at_k"] == 1.0 and m["route_present"] for m in report["metrics"])
     assert set(report["slices"]) >= {"identifiers", "numeric/table"}
+
+
+def test_ranking_ties_resolve_deterministically_under_random_ids(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Same-score ranking must not depend on random identifier order.
+
+    Regression: new_id() falls back to uuid4 on Python <3.14, and the old
+    (-score, target_id) tiebreak made top-k membership nondeterministic per
+    run (flaky fusion.identifiers floor in CI). Five same-score hits must
+    keep corpus order across runs with fresh random ids.
+    """
+    import uuid as uuid_mod
+
+    from civictrace.application.retrieval import _dedup
+    from civictrace.domain.retrieval import rrf_fuse
+
+    monkeypatch.delattr(uuid_mod, "uuid7", raising=False)
+
+    def make_hits() -> list[dict[str, object]]:
+        texts = [
+            "LI-042 schedule",
+            "LI-042 invoice",
+            "Amendment A2",
+            "M-04 milestone",
+            "CT-DEMO-001",
+            "plain filler",
+        ]
+        hits = []
+        for i, text in enumerate(texts):
+            hits.append(
+                {
+                    "source_version_id": str(uuid_mod.uuid4()),
+                    "target_type": "region" if i % 2 == 0 else "table_cell",
+                    "target_id": str(uuid_mod.uuid4()),
+                    "processing_run_id": str(uuid_mod.uuid4()),
+                    "score": 1.0 if i < 5 else 0.5,
+                    "reason": {"match": "exact_identifier", "term": "LI-042"},
+                    "matched_text": text,
+                }
+            )
+        return hits
+
+    orders = set()
+    for _ in range(5):
+        ordered = _dedup(make_hits())
+        orders.add(tuple((h["target_type"], h["matched_text"]) for h in ordered))
+    assert len(orders) == 1
+
+    fused_orders = set()
+    for _ in range(5):
+        ids = {f"item{i}": f"region:{uuid_mod.uuid4()}" for i in range(4)}
+        ranked = {
+            "exact": [ids["item0"], ids["item1"]],
+            "lexical": [ids["item2"], ids["item3"], ids["item0"]],
+        }
+        fused = rrf_fuse(ranked)
+        fused_orders.add(tuple(next(k for k, v in ids.items() if v == cid) for cid, _, _ in fused))
+    assert len(fused_orders) == 1

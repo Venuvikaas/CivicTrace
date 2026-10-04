@@ -128,5 +128,9 @@ def rrf_fuse(ranked: dict[str, list[str]]) -> list[tuple[str, float, dict[str, i
         for rank, cid in enumerate(ids):
             scores[cid] = scores.get(cid, 0.0) + weight / (RRF_K + rank + 1)
             ranks.setdefault(cid, {})[route] = rank + 1
-    ordered = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
+    # Sort by score only: sorted() is stable, so ties keep deterministic
+    # first-seen order (route, then arm rank) instead of random UUID order
+    # (candidate ids are uuid4 on Python <3.14, which made fused ranking
+    # nondeterministic per run).
+    ordered = sorted(scores.items(), key=lambda kv: -kv[1])
     return [(cid, score, ranks[cid]) for cid, score in ordered]

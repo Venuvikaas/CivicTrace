@@ -457,7 +457,10 @@ def _dedup(hits: list[dict[str, Any]]) -> list[dict[str, Any]]:
         key = f"{h['target_type']}:{h['target_id']}"
         if key not in best or h["score"] > best[key]["score"]:
             best[key] = h
-    ordered = sorted(best.values(), key=lambda h: (-h["score"], h["target_id"]))
+    # Sort by score only: sorted() is stable, so ties keep deterministic
+    # corpus order instead of random UUID order (target_id is uuid4 on
+    # Python <3.14, which made top-k membership nondeterministic per run).
+    ordered = sorted(best.values(), key=lambda h: -h["score"])
     return ordered[:DIAGNOSTIC_CAP]
 
 
