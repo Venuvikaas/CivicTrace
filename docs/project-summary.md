@@ -1,0 +1,28 @@
+# CivicTrace — Project Summary
+
+## Resume version
+
+- Designed and built **CivicTrace**, a claim-centric evidence workbench (FastAPI + Next.js + Postgres): immutable document ingestion, citable region/cell extraction, evidence-linked claims, human-gated review/challenge workflows, and signed offline-verifiable export packages.
+- Architected an **advisory-only AI boundary**: models may propose, deterministic domain code computes/enforces, authorized humans approve — with capability-based authz, Postgres RLS, hash-chained audit, and OIDC, all covered by adversarial security tests including real cross-case fixtures.
+- Drove the system to a **fully green hosted release**: 344 tests passing, ruff/mypy clean, Semgrep 0 findings, secret scanning clean, SBOM generated, containerized deploy with DB-aware probing, live-backend browser E2E, and nightly load/chaos/backup drills — with a deterministic retrieval + evaluation design (stable tie-breaking, locked test-split ledger, extraction-profile provenance).
+- Practiced evidence-grade engineering process: every release claim traces to an observed artifact; limitations (RLS semantics, migration wiring, model inference) stay explicitly documented instead of hand-waved.
+
+## Interview version (60 seconds)
+
+"CivicTrace is an evidence workbench for small teams investigating public contracts — think schedules, amendments, invoices, measurements. The core idea is that every claim links to the exact document region supporting it, and nothing consequential happens without human approval. Technically it's a modular monolith — Next.js frontend, FastAPI backend, Postgres with row-level security, background workers on Redis. The part I'm proudest of is the trust architecture: AI is strictly advisory, all the real decisions run through deterministic, tested domain code with capability checks, and exports are signed packages you can verify offline without trusting the server. I also built the evaluation harness with locked datasets and quality gates, and got the whole thing to green CI — 344 tests, clean lint and typecheck, clean security scans, live end-to-end tests, and nightly drills. The interesting war story is a retrieval flake I traced to UUIDv4 tie-breaking on Python 3.12 versus time-ordered UUIDv7 on 3.14 — same code, different ranking order per run — fixed with deterministic stable ordering."
+
+## Technical deep-dive
+
+**Deterministic retrieval under nondeterministic identifiers.** The most instructive bug in the project: an evaluation gate (`fusion.identifiers.recall_at_5 = 1.0`) passed consistently on a Python 3.14 dev machine but failed intermittently in CI on Python 3.12. Both ran identical code, data, and dependencies that mattered. The mechanism: entity IDs come from `new_id()`, which uses time-ordered UUIDv7 where available and random UUIDv4 otherwise — and two ranking sorts broke score ties on those IDs. On 3.14, time-ordered IDs made ties resolve in creation order (stable, passing); on 3.12, random IDs made top-5 membership a coin flip. I proved it by removing `uuid7` locally (fail/pass/fail/pass), then fixed both sort keys to score-only so Python's stable sort preserves deterministic corpus order, and added a regression test that fails on the old keys and passes on the new. Lesson: never sort ties on random identifiers when reproducibility is a requirement — and "works on my machine" with a newer interpreter is exactly how this class of bug hides.
+
+**Layered extraction with honest degradation.** The canonical fixtures are hand-built PDFs that a real PDF parser reads as zero pages. Rather than weakening the demo or faking extraction, the pipeline layers parsers: real PyMuPDF results when present, deterministic heuristic fallback otherwise — with byte-identical output across environments, proven by test. A related production lesson: importing PaddleOCR executes cache initialization at import time, which crashed container boot under a read-only root filesystem; the fix was a lazy import on the OCR path only, proven by a subprocess test asserting the modules stay unimported after app startup.
+
+**Evaluation as a trust instrument, not a vanity metric.** The harness runs the real API over HTTP against throwaway stores, pins datasets by hash, enforces a one-run-per-release ledger for the locked split, and records the effective extraction profile in every report — while the docs explicitly state results measure deterministic reproducibility, not production OCR quality. The release manifest binds hashes rather than claims, refuses dirty trees, and documents its own non-reproducible timestamp honestly.
+
+## What I personally learned
+
+- Environment parity is a correctness property, not a convenience: dependency presence (PyMuPDF), interpreter version (uuid7 vs uuid4), and platform all changed observable behavior of "deterministic" code. I now verify with the CI-faithful environment, not just my laptop.
+- Sort stability is a design decision: any `sorted()` call whose key can tie on random data is a latent flake. Secondary keys must be content-derived or the input order must be meaningful.
+- Third-party import side effects are a boot hazard in hardened containers: audit what runs at import time, especially ML libraries, and keep heavy imports lazy and covered by a startup test.
+- Honest ips: a security gate that scans nothing (broken installer URL failing silently) is worse than a red gate — I learned to verify scanners execute and report, not just that the step exists.
+- Adversarial self-review works: writing the recheck that found the OCR hypothesis wrong (via marker-file experiments) is what led to the real UUID root cause instead of shipping a fix for the wrong bug.
