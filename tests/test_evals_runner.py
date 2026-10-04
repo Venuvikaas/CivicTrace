@@ -275,6 +275,61 @@ def test_runner_reports_reproducible(tmp_path: Path) -> None:
         assert a == b, name
 
 
+def test_runner_sets_deterministic_ocr_profile_by_default() -> None:
+    # The evals runner must default to heuristic OCR so the canonical corpus
+    # extracts identically with or without PaddleOCR installed (gate floors
+    # were calibrated on this path). An explicit CIVICTRACE_OCR=auto opts
+    # back into the real substrate.
+    result = subprocess.run(  # noqa: S603
+        [
+            sys.executable,
+            "-c",
+            "import evals.runner, os; print(os.environ.get('CIVICTRACE_OCR'))",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+        timeout=180,
+    )
+    assert result.returncode == 0, f"stderr: {result.stderr}"
+    # Last line: importing the runner may print unrelated banners (e.g. a
+    # PyMuPDF deprecation notice) to stdout on some installations.
+    assert result.stdout.strip().splitlines()[-1] == "heuristic"
+
+
+def _read_summary(report_dir: Path) -> dict[str, Any]:
+    summaries = sorted(report_dir.glob("summary_*.json"))
+    assert len(summaries) == 1
+    return json.loads(summaries[0].read_text(encoding="utf-8"))
+
+
+def test_runner_summary_records_heuristic_profile(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.delenv("CIVICTRACE_OCR", raising=False)
+    before = os.environ.get("CIVICTRACE_OCR")
+    # Partial task list: the gates verdict fails by design (other tasks
+    # absent), but the summary artifact is still written - that is what
+    # this test inspects.
+    result = _run_runner(DATASET_DIR, split="dev", tasks="exact", report_dir=tmp_path)
+    assert result.returncode == 1
+    summary = _read_summary(tmp_path)
+    assert summary["extraction_profile"] == "heuristic"
+    # Existing report contract unchanged.
+    assert summary["dataset"] == "canonical@v1"
+    assert summary["split"] == "dev"
+    assert summary["mode"] == "ci"
+    assert set(summary["tasks"]) == {"exact"}
+    # Report generation must not leak the profile into the parent process.
+    assert os.environ.get("CIVICTRACE_OCR") == before
+
+
+def test_runner_summary_records_auto_profile(tmp_path: Path, monkeypatch: Any) -> None:
+    monkeypatch.setenv("CIVICTRACE_OCR", "auto")
+    result = _run_runner(DATASET_DIR, split="dev", tasks="exact", report_dir=tmp_path)
+    assert result.returncode == 1
+    summary = _read_summary(tmp_path)
+    assert summary["extraction_profile"] == "auto"
+
+
 def test_runner_test_split_requires_release_mode(tmp_path: Path) -> None:
     result = _run_runner(DATASET_DIR, split="test", report_dir=tmp_path)
     assert result.returncode == 1
@@ -479,8 +534,9 @@ _runner_module: Any | None = None
 def _runner_module_loaded() -> Any:
     """Import evals/runner.py in-process for pure-function unit tests.
 
-    The module disables logging at import time; restore the default level
-    immediately so the test session is unaffected.
+    The module disables logging and defaults evaluation environment
+    (AUTH_MODE, CIVICTRACE_OCR) at import time; restore both immediately so
+    the test session is unaffected.
     """
     global _runner_module
     if _runner_module is None:
@@ -489,8 +545,14 @@ def _runner_module_loaded() -> Any:
         )
         assert spec is not None and spec.loader is not None
         module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        logging.disable(logging.NOTSET)
+        saved_environ = dict(os.environ)
+        saved_level = logging.root.manager.disable
+        try:
+            spec.loader.exec_module(module)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved_environ)
+            logging.disable(saved_level)
         _runner_module = module
     return _runner_module
 

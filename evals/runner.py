@@ -29,9 +29,16 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 os.environ.setdefault("AUTH_MODE", "fake")
+# Deterministic evaluation profile: force heuristic OCR so the canonical
+# corpus extracts identically regardless of whether PaddleOCR is installed
+# (gate floors were calibrated on this path; see CIVICTRACE_OCR in
+# civictrace.infrastructure.extract). Explicitly set CIVICTRACE_OCR=auto to
+# evaluate against the real OCR substrate instead.
+os.environ.setdefault("CIVICTRACE_OCR", "heuristic")
 
 logging.disable(logging.CRITICAL)
 
+from civictrace.infrastructure.extract import extraction_profile  # noqa: E402
 from evals.dataset import (  # noqa: E402
     RELEASE_TAG_ENV,
     DatasetBundle,
@@ -1140,6 +1147,10 @@ def main() -> int:
         "split": args.split,
         "mode": args.mode,
         "git_sha": git_sha,
+        # Effective extraction profile (heuristic vs auto), derived from
+        # runtime config — never hardcoded — so the artifact independently
+        # proves which OCR substrate produced it.
+        "extraction_profile": extraction_profile(),
         "gates": verdict,
         "tasks": {
             task: {

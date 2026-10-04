@@ -42,6 +42,19 @@ See `evals/datasets/README.md` for the full contract.
 - Test split is locked: `--split test` requires `--mode release`.
 - New labels require a new dataset `<version>`; never hand-edit generated `.jsonl`.
 
+## Deterministic evaluation profile
+
+`evals/runner.py` defaults to `CIVICTRACE_OCR=heuristic` (like `AUTH_MODE=fake`):
+the canonical corpus extracts identically whether or not PaddleOCR is
+installed, so gate floors measure retrieval behavior rather than the local
+OCR substrate. Production and demo runs leave the default (`auto`) and use
+real PaddleOCR when available. Set `CIVICTRACE_OCR=auto` explicitly to
+evaluate against the real OCR substrate instead. Every report summary
+records the effective profile as `extraction_profile` (`heuristic` or
+`auto`), derived from runtime configuration — never hardcoded — so an
+artifact independently proves which substrate produced it. These results
+measure deterministic corpus reproducibility, not production OCR quality.
+
 ## Locked test-split accounting (one run per release, §9.1)
 
 Enforced by `evals/dataset.py`, not by convention:

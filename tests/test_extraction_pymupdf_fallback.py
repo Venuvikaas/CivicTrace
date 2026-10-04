@@ -122,6 +122,9 @@ def test_ocr_path_still_uses_paddleocr_when_invoked(monkeypatch) -> None:  # typ
     fake_module = types.ModuleType("paddleocr")
     fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    # Declare the auto (production-default) profile explicitly: this test
+    # proves real OCR is still used when the heuristic profile is off.
+    monkeypatch.delenv("CIVICTRACE_OCR", raising=False)
     pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
     spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
     assert calls["kwargs"] == {"use_angle_cls": True, "lang": "en", "show_log": False}
@@ -130,3 +133,55 @@ def test_ocr_path_still_uses_paddleocr_when_invoked(monkeypatch) -> None:  # typ
     assert spans[0]["bbox"] == [10.0, 20.0, 110.0, 36.0]
     assert spans[0]["confidence"] == 0.88
     assert spans[0]["ocr_engine"] == PROFILE["parsers"]["ocr_primary"]
+
+
+def test_heuristic_ocr_profile_skips_real_ocr(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """CIVICTRACE_OCR=heuristic forces deterministic heuristic OCR.
+
+    Even with an importable PaddleOCR (faked here with divergent output),
+    the heuristic profile must never instantiate it, so evaluations measure
+    retrieval behavior rather than the local OCR substrate.
+    """
+    invoked: list[dict[str, object]] = []
+
+    class FakePaddleOCR:
+        def __init__(self, **kwargs: object) -> None:
+            invoked.append(dict(kwargs))
+
+        def ocr(self, path: str, cls: bool = True) -> object:  # noqa: ARG002
+            raise AssertionError("real OCR must not run under the heuristic profile")
+
+    fake_module = types.ModuleType("paddleocr")
+    fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    monkeypatch.setenv("CIVICTRACE_OCR", "heuristic")
+    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
+    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
+    assert invoked == []
+    assert spans and all(s["normalized"] == "" for s in spans)
+
+
+def test_auto_ocr_profile_still_uses_real_ocr(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Without the heuristic profile, an installed PaddleOCR is still used.
+
+    Guards the production default: the deterministic evaluation profile
+    must not silently disable real OCR everywhere.
+    """
+    invoked: list[dict[str, object]] = []
+
+    class FakePaddleOCR:
+        def __init__(self, **kwargs: object) -> None:
+            invoked.append(dict(kwargs))
+
+        def ocr(self, path: str, cls: bool = True) -> object:  # noqa: ARG002
+            bbox = [[10.0, 20.0], [110.0, 20.0], [110.0, 36.0], [10.0, 36.0]]
+            return [[[bbox, ("Scanned", 0.9)]]]
+
+    fake_module = types.ModuleType("paddleocr")
+    fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
+    monkeypatch.delenv("CIVICTRACE_OCR", raising=False)
+    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
+    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
+    assert len(invoked) == 1
+    assert spans[0]["normalized"] == "Scanned"

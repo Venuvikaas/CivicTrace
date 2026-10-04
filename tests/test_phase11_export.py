@@ -7,8 +7,11 @@ import json
 import subprocess
 import sys
 import zipfile
+from pathlib import Path
 
 from tests.conftest import TestingSession, headers_for
+
+REPO = Path(__file__).resolve().parents[1]
 
 A = headers_for("alice-p11")  # author/requester, case_lead
 B = headers_for("bob-p11")  # challenger, reviewer
@@ -669,7 +672,7 @@ def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[n
         [sys.executable, "scripts/verify_package.py", "--package", str(good)],
         capture_output=True,
         text=True,
-        cwd="D:\\Projects\\CivicTrace",
+        cwd=REPO,
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "VERIFIED" in result.stdout
@@ -682,7 +685,7 @@ def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[n
         [sys.executable, "scripts/verify_package.py", "--package", str(bad)],
         capture_output=True,
         text=True,
-        cwd="D:\\Projects\\CivicTrace",
+        cwd=REPO,
     )
     assert failed.returncode == 1
     assert "FAILED" in failed.stdout
@@ -690,7 +693,7 @@ def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[n
         [sys.executable, "scripts/verify_package.py", "--package", str(tmp_path / "no.zip")],
         capture_output=True,
         text=True,
-        cwd="D:\\Projects\\CivicTrace",
+        cwd=REPO,
     )
     assert missing.returncode == 2
 

@@ -14,6 +14,7 @@ comparable.
 from __future__ import annotations
 
 import logging
+import os
 import re
 import struct
 from dataclasses import dataclass, field
@@ -22,6 +23,28 @@ from typing import Any
 from civictrace.domain.processing import PROFILE
 
 log = logging.getLogger("civictrace.extract")
+
+# Deterministic evaluation profile: CIVICTRACE_OCR=heuristic forces the
+# deterministic heuristic OCR path even when PaddleOCR is installed, so
+# evaluations measure retrieval behavior rather than the local OCR
+# substrate. Any other value (including unset) keeps the production
+# behavior: real PaddleOCR when available, heuristics otherwise.
+OCR_MODE_ENV = "CIVICTRACE_OCR"
+
+
+def _ocr_mode() -> str:
+    return os.environ.get(OCR_MODE_ENV, "auto").strip().lower()
+
+
+def extraction_profile() -> str:
+    """Effective extraction profile for provenance.
+
+    Returns "heuristic" only when explicitly requested; every other value
+    (including unset or invalid) behaves as production "auto". Single source
+    of truth for both the OCR gate below and evaluation report provenance.
+    """
+    return "heuristic" if _ocr_mode() == "heuristic" else "auto"
+
 
 PAGE_W_PT = 612.0
 PAGE_H_PT = 792.0
@@ -312,7 +335,14 @@ def ocr_spans(
 
     # PaddleOCR is imported lazily here (never at module import time) so
     # application startup never triggers PaddleX cache initialization.
-    paddle_ocr = _paddleocr_class() if content.startswith(b"\x89PNG") else None
+    # CIVICTRACE_OCR=heuristic (deterministic evaluation profile) skips
+    # real OCR so the same bytes extract identically with or without
+    # PaddleOCR installed.
+    paddle_ocr = (
+        _paddleocr_class()
+        if content.startswith(b"\x89PNG") and extraction_profile() != "heuristic"
+        else None
+    )
     if paddle_ocr is not None:
         try:
             ocr = paddle_ocr(use_angle_cls=True, lang="en", show_log=False)
