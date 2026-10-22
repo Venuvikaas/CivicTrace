@@ -58,7 +58,11 @@ export function AiAvailabilityBanner(): React.JSX.Element | null {
 
   if (!workspaceId || !unavailable) return null;
   return (
-    <p data-testid="ai-unavailable-banner" role="status">
+    <p
+      data-testid="ai-unavailable-banner"
+      role="status"
+      className="border-t border-stamp/25 bg-stamp/10 px-4 py-2 text-center font-mono text-[0.62rem] leading-5 tracking-[0.04em] text-stamp"
+    >
       AI unavailable — manual workflow remains available
       {reason ? ` (${reason})` : ""}
     </p>

@@ -7,18 +7,62 @@
 import { AiAvailabilityBanner } from "./ai-availability";
 import { CaseNav, WorkspaceBadge } from "./workspace-context";
 
+const NAV_LINKS = [
+  { href: "/", label: "Status" },
+  { href: "/cases", label: "Cases" },
+  { href: "/cases/new", label: "New case" },
+] as const;
+
 export function AppShell({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
     <>
-      <header data-testid="app-header">
+      <header
+        data-testid="app-header"
+        className="sticky top-0 z-30 border-b border-rule/80 bg-paper/95 backdrop-blur"
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3 sm:px-6">
+          <a href="/" className="group flex items-baseline gap-2.5">
+            <span className="font-display text-[1.35rem] font-semibold leading-none tracking-[-0.02em] text-ink">
+              CivicTrace
+            </span>
+            <span className="hidden font-mono text-[0.58rem] font-semibold uppercase tracking-[0.24em] text-stamp sm:inline">
+              Case ledger
+            </span>
+          </a>
+          <nav
+            data-testid="app-nav"
+            aria-label="Primary"
+            className="order-3 flex w-full items-center gap-1 overflow-x-auto border-t border-rule/70 pt-2 sm:order-none sm:w-auto sm:border-0 sm:pt-0"
+          >
+            {NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className="whitespace-nowrap rounded-sm px-2.5 py-1.5 font-mono text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink-soft transition-colors hover:bg-paper-deep/70 hover:text-ink"
+              >
+                {link.label}
+              </a>
+            ))}
+          </nav>
+          <div className="ml-auto">
+            <WorkspaceBadge />
+          </div>
+        </div>
         <AiAvailabilityBanner />
-        <nav data-testid="app-nav" aria-label="Primary">
-          <a href="/">Status</a> <a href="/cases">Cases</a> <a href="/cases/new">New case</a>
-        </nav>
-        <WorkspaceBadge />
       </header>
       <CaseNav />
-      <main data-testid="app-main">{children}</main>
+      <main
+        data-testid="app-main"
+        className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:py-14"
+      >
+        {children}
+      </main>
+      <footer className="mx-auto w-full max-w-6xl px-4 pb-8 pt-2 sm:px-6">
+        <div className="flex flex-col gap-1 border-t border-rule/70 pt-4 font-mono text-[0.6rem] uppercase tracking-[0.16em] text-ink-soft/80 sm:flex-row sm:justify-between">
+          <span>CivicTrace case ledger</span>
+          <span>AI proposes. Deterministic software computes. Humans decide.</span>
+        </div>
+      </footer>
     </>
   );
 }

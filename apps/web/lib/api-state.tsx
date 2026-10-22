@@ -7,24 +7,46 @@
  * and never converted into empty data.
  */
 
+import { Button } from "../components/ui/ledger";
 import { ApiError, isForbidden, isUnauthorized } from "./api";
 
 export function LoadingState({ message = "Loading…" }: { message?: string }): React.JSX.Element {
-  return <p data-testid="loading-state">{message}</p>;
+  return (
+    <div
+      data-testid="loading-state"
+      role="status"
+      aria-live="polite"
+      className="rounded-sm border border-rule bg-paper/60 p-6 shadow-ledger"
+    >
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" />
+        <p className="font-mono text-[0.68rem] uppercase tracking-[0.16em] text-ink-soft">{message}</p>
+      </div>
+      <div aria-hidden="true" className="mt-5 space-y-2">
+        <div className="h-2 w-2/3 animate-pulse rounded bg-rule/70" />
+        <div className="h-2 w-1/2 animate-pulse rounded bg-rule/50" />
+      </div>
+    </div>
+  );
 }
 
 export function AccessDenied({ error }: { error?: ApiError | null }): React.JSX.Element {
   return (
-    <section data-testid="access-denied" aria-label="Access denied">
-      <h2>Access denied</h2>
-      <p>
+    <section
+      data-testid="access-denied"
+      aria-label="Access denied"
+      className="rounded-sm border border-danger/30 bg-danger/5 p-6 shadow-ledger sm:p-8"
+    >
+      <p className="ledger-kicker text-danger">403 / Access denied</p>
+      <h2 className="mt-2 font-display text-3xl text-ink">Access denied</h2>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
         {error?.detail && error.detail !== "Access denied: the current principal lacks access."
           ? error.detail
           : "The current principal lacks access to this workspace or case."}
       </p>
       {error?.correlationId ? (
-        <p>
-          Reference: <code>{error.correlationId}</code>
+        <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-ink-soft">
+          Reference: <code className="text-ink">{error.correlationId}</code>
         </p>
       ) : null}
     </section>
@@ -33,9 +55,16 @@ export function AccessDenied({ error }: { error?: ApiError | null }): React.JSX.
 
 export function UnauthorizedPrompt({ error }: { error?: ApiError | null }): React.JSX.Element {
   return (
-    <section data-testid="unauthorized" aria-label="Sign in required">
-      <h2>Sign in required</h2>
-      <p>{error?.detail ?? "Authentication is required."}</p>
+    <section
+      data-testid="unauthorized"
+      aria-label="Sign in required"
+      className="rounded-sm border border-accent/30 bg-accent/5 p-6 shadow-ledger sm:p-8"
+    >
+      <p className="ledger-kicker text-accent">401 / Sign in required</p>
+      <h2 className="mt-2 font-display text-3xl text-ink">Sign in required</h2>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
+        {error?.detail ?? "Authentication is required."}
+      </p>
     </section>
   );
 }
@@ -51,26 +80,44 @@ export function ApiErrorView({
   if (isUnauthorized(error)) return <UnauthorizedPrompt error={error} />;
   if (error.isNetworkError) {
     return (
-      <section data-testid="network-error" aria-label="Network error">
-        <h2>Network error</h2>
-        <p>{error.detail}</p>
-        {onRetry ? <button onClick={onRetry}>Retry</button> : null}
+      <section
+        data-testid="network-error"
+        aria-label="Network error"
+        className="rounded-sm border border-stamp/30 bg-stamp/5 p-6 shadow-ledger sm:p-8"
+      >
+        <p className="ledger-kicker text-stamp">Connection / Network error</p>
+        <h2 className="mt-2 font-display text-3xl text-ink">Network error</h2>
+        <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">{error.detail}</p>
+        {onRetry ? (
+          <Button variant="secondary" onClick={onRetry} className="mt-5">
+            Retry
+          </Button>
+        ) : null}
       </section>
     );
   }
   return (
-    <section data-testid="api-error" aria-label="Request failed">
-      <h2>Request failed</h2>
-      <p>
+    <section
+      data-testid="api-error"
+      aria-label="Request failed"
+      className="rounded-sm border border-danger/30 bg-danger/5 p-6 shadow-ledger sm:p-8"
+    >
+      <p className="ledger-kicker text-danger">Request / Failed</p>
+      <h2 className="mt-2 font-display text-3xl text-ink">Request failed</h2>
+      <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
         {error.code ? `${error.code}: ` : ""}
         {error.detail}
       </p>
       {error.correlationId ? (
-        <p>
-          Reference: <code>{error.correlationId}</code>
+        <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-ink-soft">
+          Reference: <code className="text-ink">{error.correlationId}</code>
         </p>
       ) : null}
-      {onRetry ? <button onClick={onRetry}>Retry</button> : null}
+      {onRetry ? (
+        <Button variant="secondary" onClick={onRetry} className="mt-5">
+          Retry
+        </Button>
+      ) : null}
     </section>
   );
 }
