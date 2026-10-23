@@ -37,6 +37,36 @@ export function ButtonLink({
   return <a className={cx(BUTTON_BASE, BUTTON_VARIANTS[variant], className)} {...props} />;
 }
 
+export const FIELD_CONTROL_CLASS =
+  "mt-2 w-full rounded-sm border border-rule bg-paper/80 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-soft/60";
+
+const BADGE_TONES = {
+  neutral: "border-rule bg-paper-deep/60 text-ink-soft",
+  accent: "border-accent/30 bg-accent/10 text-accent",
+  success: "border-success/30 bg-success/10 text-success",
+  warning: "border-stamp/35 bg-stamp/10 text-stamp",
+  danger: "border-danger/30 bg-danger/10 text-danger",
+} as const;
+
+export type BadgeTone = keyof typeof BADGE_TONES;
+
+export function Badge({
+  tone = "neutral",
+  className,
+  ...props
+}: HTMLAttributes<HTMLSpanElement> & { tone?: BadgeTone }): React.JSX.Element {
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[0.6rem] font-semibold uppercase tracking-[0.14em]",
+        BADGE_TONES[tone],
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 const STATUS_TONES: Record<string, string> = {
   draft: "border-stamp/35 bg-stamp/10 text-stamp",
   active: "border-success/35 bg-success/10 text-success",
@@ -82,6 +112,76 @@ export function PageHeader({
         ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-3">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function PanelHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  titleId,
+  className,
+}: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  titleId?: string;
+  className?: string;
+}): React.JSX.Element {
+  return (
+    <div
+      className={cx(
+        "flex flex-wrap items-start justify-between gap-4 border-b border-rule px-5 py-4 sm:px-6",
+        className,
+      )}
+    >
+      <div className="min-w-0">
+        {eyebrow ? <p className="ledger-kicker">{eyebrow}</p> : null}
+        <h2
+          id={titleId}
+          className="mt-1 font-display text-2xl leading-tight tracking-[-0.01em] text-ink"
+        >
+          {title}
+        </h2>
+        {description ? (
+          <p className="mt-1.5 max-w-xl text-sm leading-6 text-ink-soft">{description}</p>
+        ) : null}
+      </div>
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
+}
+
+export function Field({
+  label,
+  htmlFor,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  htmlFor: string;
+  hint?: string;
+  children: ReactNode;
+  className?: string;
+}): React.JSX.Element {
+  return (
+    <div className={className}>
+      <label
+        htmlFor={htmlFor}
+        className="font-mono text-[0.65rem] font-semibold uppercase tracking-[0.16em] text-ink"
+      >
+        {label}
+      </label>
+      {children}
+      {hint ? (
+        <p id={`${htmlFor}-hint`} className="mt-2 text-xs leading-5 text-ink-soft">
+          {hint}
+        </p>
+      ) : null}
     </div>
   );
 }
