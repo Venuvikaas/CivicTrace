@@ -28,10 +28,10 @@ function deferred<T>(): Deferred<T> {
   return { promise, resolve, reject };
 }
 
-function jsonResponse<T>(body: T): Promise<Response> {
+function jsonResponse<T>(body: T, status = 200): Promise<Response> {
   return Promise.resolve({
-    ok: true,
-    status: 200,
+    ok: status < 400,
+    status,
     text: () => Promise.resolve(JSON.stringify(body)),
   } as Response);
 }
@@ -97,6 +97,95 @@ describe("SourceViewerPage async ordering", () => {
     const versionSelect = screen.getByTestId("version-select") as HTMLSelectElement;
     expect(optionsOf(versionSelect)).not.toContain("ver-a");
     expect(screen.queryByText(/diagnostics failed/)).toBeNull();
+  });
+
+  test("shows access basis, duplicate state, and returned effective dates", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (rawUrl: string) => {
+        const url = String(rawUrl);
+        if (url.includes("/api/v1/cases/case-1/sources")) {
+          return jsonResponse({
+            items: [
+              {
+                id: "src-d",
+                source_type: "uploaded",
+                access_basis: "lawfully obtained upload",
+                original_filename: "d.pdf",
+                duplicate_of_artifact: true,
+              },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/sources/src-d?")) {
+          return jsonResponse({
+            versions: [
+              {
+                id: "ver-d",
+                version_no: 1,
+                status: "ready",
+                processing_status: "complete",
+                asserted_effective_date: "2024-06-01",
+              },
+            ],
+          });
+        }
+        return jsonResponse({ code: "not_found", detail: url });
+      }),
+    );
+
+    render(<SourceViewerPage />);
+    fireEvent.change(await screen.findByTestId("source-select"), {
+      target: { value: "src-d" },
+    });
+    await screen.findByTestId("version-select");
+
+    expect(screen.getByText("lawfully obtained upload")).toBeDefined();
+    expect(screen.getByText("Duplicate artifact")).toBeDefined();
+    expect(screen.getByText("effective 2024-06-01")).toBeDefined();
+  });
+
+  test("diagnostics failure keeps the selected source and viewer available", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (rawUrl: string) => {
+        const url = String(rawUrl);
+        if (url.includes("/api/v1/cases/case-1/sources")) {
+          return jsonResponse({
+            items: [{ id: "src-e", source_type: "uploaded", original_filename: "e.pdf" }],
+          });
+        }
+        if (url.includes("/api/v1/sources/src-e?")) {
+          return jsonResponse({
+            versions: [
+              { id: "ver-e", version_no: 1, status: "ready", processing_status: "complete" },
+            ],
+          });
+        }
+        if (url.includes("/api/v1/sources/versions/ver-e/diagnostics")) {
+          return jsonResponse(
+            { code: "processing_unavailable", detail: "Diagnostics unavailable." },
+            503,
+          );
+        }
+        return jsonResponse({ code: "not_found", detail: url });
+      }),
+    );
+
+    render(<SourceViewerPage />);
+    fireEvent.change(await screen.findByTestId("source-select"), {
+      target: { value: "src-e" },
+    });
+    fireEvent.change(await screen.findByTestId("version-select"), {
+      target: { value: "ver-e" },
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("viewer-message").textContent).toBe("diagnostics failed: 503"),
+    );
+    expect(screen.getByTestId("api-error")).toBeDefined();
+    expect(screen.getByTestId("viewer-stub").getAttribute("data-version-id")).toBe("ver-e");
+    expect((screen.getByTestId("source-select") as HTMLSelectElement).value).toBe("src-e");
   });
 
   test("late diagnostics cannot overwrite a newer version's diagnostics", async () => {

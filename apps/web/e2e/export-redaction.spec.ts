@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 /* T6 export journeys with fully stubbed API data (no backend):
@@ -43,6 +45,10 @@ async function stubT6Api(page: Page, opts: { claimState?: string } = {}): Promis
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/ai/operations",
+    async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
+  );
   const claimState = opts.claimState ?? "approved_for_export";
   const redactions: StubRedaction[] = [
     { id: "red-1", target_type: "region", target_id: "reg-1", pattern: "email", status: "proposed", approved_by: null },
@@ -163,10 +169,19 @@ async function stubT6Api(page: Page, opts: { claimState?: string } = {}): Promis
   );
 }
 
+async function capture(page: Page, name: string): Promise<void> {
+  const dir = resolve(process.cwd(), "test-results", "final-shots");
+  mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: resolve(dir, `${name}.png`), fullPage: true });
+}
+
 test("T6 blocked export: exact backend reason, nothing created", async ({ page }) => {
   await stubT6Api(page, { claimState: "evidence_gathering" });
 
   await page.goto("/cases/case-e2e/export");
+  await expect(page.getByTestId("redaction-red-1")).toBeVisible();
   await page.getByTestId("export-claim-id").fill("claim-1");
   await page.getByTestId("export-load-claim").click();
   await expect(page.getByTestId("export-claim")).toBeVisible();
@@ -184,13 +199,13 @@ test("T6 redaction/export happy path: approve, request, build, verify", async ({
   await stubT6Api(page);
 
   await page.goto("/cases/case-e2e/export");
+  await expect(page.getByTestId("redaction-red-1")).toBeVisible();
   await page.getByTestId("export-claim-id").fill("claim-1");
   await page.getByTestId("export-load-claim").click();
   await expect(page.getByTestId("export-claim")).toBeVisible();
   await expect(page.getByTestId("export-ready-state")).toContainText("ready for challenge review");
 
   // Inspect and approve the proposed redaction.
-  await expect(page.getByTestId("redaction-red-1")).toBeVisible();
   await expect(page.getByTestId("redaction-status-red-1")).toContainText("proposed");
   await page.getByTestId("redaction-approve-red-1").click();
   await expect(page.getByTestId("redaction-status-red-1")).toContainText("approved");
@@ -212,4 +227,9 @@ test("T6 redaction/export happy path: approve, request, build, verify", async ({
   await expect(page.getByTestId("package-verdict-pkg-1")).toContainText("Integrity holds");
   await expect(page.getByTestId("package-disclaimer-pkg-1")).toContainText("never claim truth");
   await expect(page.getByTestId("package-verdict-pkg-1")).not.toContainText(/finding/i);
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await capture(page, "desktop-export");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, "mobile-export");
 });

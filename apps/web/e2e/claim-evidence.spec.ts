@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 /* T3 claim → evidence linking journey with fully stubbed API data:
@@ -59,7 +61,10 @@ interface StubLink {
   reviewer?: string | null;
 }
 
-async function stubT3Api(page: Page, opts: { failConfirm?: boolean } = {}): Promise<void> {
+async function stubT3Api(
+  page: Page,
+  opts: { failConfirm?: boolean; seedConfirmedLink?: boolean } = {},
+): Promise<void> {
   await page.addInitScript(() => {
     window.localStorage.setItem("civictrace.workspaceId", "ws-e2e");
   });
@@ -68,8 +73,54 @@ async function stubT3Api(page: Page, opts: { failConfirm?: boolean } = {}): Prom
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/ai/operations",
+    async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
+  );
   const links: StubLink[] = [];
   let n = 0;
+  if (opts.seedConfirmedLink) {
+    links.push({
+      id: "lnk-seeded",
+      source_version_id: "sv-1",
+      target_type: "region",
+      target_id: "reg-1",
+      role: "supports",
+      status: "confirmed",
+      visual_verified: true,
+      reviewer: "reviewer-a",
+    });
+  }
+
+  await page.route(
+    (url) =>
+      url.pathname === "/api/v1/cases/case-e2e/claims" &&
+      url.searchParams.get("workspace_id") !== null,
+    async (route) => {
+      if (route.request().method() !== "GET") {
+        return route.fulfill(json({ code: "unsupported", detail: "not part of this journey" }, 404));
+      }
+      return route.fulfill(
+        json({
+          items: [
+            {
+              id: "claim-1",
+              title: "Invoiced quantity exceeds permitted",
+              state: "evidence_gathering",
+              version_no: 1,
+              versions: [
+                {
+                  version_no: 1,
+                  wording: "The invoiced quantity exceeds permitted.",
+                  reason: "initial",
+                },
+              ],
+            },
+          ],
+        }),
+      );
+    },
+  );
 
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1",
@@ -289,4 +340,50 @@ test("T3 failed confirmation never looks successful", async ({ page }) => {
   await expect(page.getByText(/invalid_confirmation/)).toBeVisible();
   await expect(page.getByTestId("link-status-lnk-1")).toContainText("proposed");
   await expect(page.getByTestId("link-message-lnk-1")).toHaveCount(0);
+});
+
+async function captureClaims(page: Page, name: string): Promise<void> {
+  const dir = resolve(process.cwd(), "test-results", "claims-shots");
+  mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: resolve(dir, `${name}.png`), fullPage: true });
+}
+
+test("claims register and dossier render at desktop and mobile widths", async ({ page }) => {
+  test.setTimeout(180000);
+  await stubT3Api(page, { seedConfirmedLink: true });
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto("/cases/case-e2e/claims");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByTestId("claim-link-claim-1")).toBeVisible();
+  const nav = page.getByTestId("case-nav");
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole("link", { name: "claims", exact: true })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await captureClaims(page, "desktop-claims-register");
+
+  await page.goto("/cases/case-e2e/claims/claim-1");
+  await expect(page.getByTestId("claim-title")).toContainText(
+    "Invoiced quantity exceeds permitted",
+  );
+  await expect(page.getByTestId("link-lnk-seeded")).toBeVisible();
+  await expect(page.getByTestId("document-viewer")).toBeVisible();
+  await captureClaims(page, "desktop-claim-dossier");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/cases/case-e2e/claims");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(page.getByTestId("claim-link-claim-1")).toBeVisible();
+  await captureClaims(page, "mobile-claims-register");
+
+  await page.goto("/cases/case-e2e/claims/claim-1");
+  await expect(page.getByTestId("claim-title")).toContainText(
+    "Invoiced quantity exceeds permitted",
+  );
+  await expect(page.getByTestId("document-viewer")).toBeVisible();
+  await captureClaims(page, "mobile-claim-dossier");
 });

@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 /* T5 AI proposal journeys with fully stubbed API data (no backend):
@@ -97,6 +99,14 @@ async function stubAiApi(page: Page, opts: { opsStatus?: number } = {}): Promise
   );
 }
 
+async function capture(page: Page, name: string): Promise<void> {
+  const dir = resolve(process.cwd(), "test-results", "final-shots");
+  mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: resolve(dir, `${name}.png`), fullPage: true });
+}
+
 test("T5 proposal happy path: request, provenance, accept", async ({ page }) => {
   await stubAiApi(page);
 
@@ -111,6 +121,12 @@ test("T5 proposal happy path: request, provenance, accept", async ({ page }) => 
   const provenance = await page.getByTestId("ai-proposal-provenance-prop-1").textContent();
   expect(provenance).toContain("fake-assistant-v1");
   expect(provenance).toContain("fake-asst-rev-001");
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await capture(page, "desktop-ai");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, "mobile-ai");
+  await page.setViewportSize({ width: 1440, height: 1000 });
 
   await page.getByTestId("ai-reason-prop-1").fill("reviewed the candidates");
   await page.getByTestId("ai-accept-prop-1").click();
