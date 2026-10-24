@@ -94,17 +94,22 @@ export function PageHeader({
   title,
   description,
   actions,
+  titleTestId,
 }: {
   eyebrow?: string;
   title: string;
   description?: string;
   actions?: ReactNode;
+  titleTestId?: string;
 }): React.JSX.Element {
   return (
     <div className="flex flex-col gap-6 border-b border-rule/80 pb-7 sm:flex-row sm:items-end sm:justify-between">
       <div className="max-w-2xl">
         {eyebrow ? <p className="ledger-kicker">{eyebrow}</p> : null}
-        <h1 className="mt-2 font-display text-4xl leading-[1.05] tracking-[-0.02em] text-ink sm:text-5xl">
+        <h1
+          data-testid={titleTestId}
+          className="mt-2 font-display text-4xl leading-[1.05] tracking-[-0.02em] text-ink sm:text-5xl"
+        >
           {title}
         </h1>
         {description ? (

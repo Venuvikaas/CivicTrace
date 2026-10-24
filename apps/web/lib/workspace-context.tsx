@@ -184,8 +184,15 @@ const CASE_SECTIONS = [
   "export",
 ] as const;
 
-export function CaseNav(): React.JSX.Element {
-  const caseId = useCaseId();
+export function CaseNav({
+  routeCaseId = null,
+  activeSection = null,
+}: {
+  routeCaseId?: string | null;
+  activeSection?: string | null;
+} = {}): React.JSX.Element {
+  const scopedCaseId = useCaseId();
+  const caseId = scopedCaseId ?? routeCaseId;
   const { workspaceId } = useWorkspace();
   if (!caseId || !workspaceId) {
     return (
@@ -206,15 +213,23 @@ export function CaseNav(): React.JSX.Element {
         aria-label="Case sections"
         className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-2 sm:px-6"
       >
-        {CASE_SECTIONS.map((section) => (
-          <a
-            key={section}
-            href={`/cases/${caseId}/${section}`}
-            className="whitespace-nowrap rounded-sm px-2 py-1 font-mono text-[0.6rem] uppercase tracking-[0.14em] text-ink-soft transition-colors hover:bg-paper/80 hover:text-accent"
-          >
-            {section}
-          </a>
-        ))}
+        {CASE_SECTIONS.map((section) => {
+          const active = section === activeSection;
+          return (
+            <a
+              key={section}
+              href={`/cases/${caseId}/${section}`}
+              aria-current={active ? "page" : undefined}
+              className={`whitespace-nowrap rounded-sm px-2 py-1 font-mono text-[0.6rem] uppercase tracking-[0.14em] transition-colors ${
+                active
+                  ? "bg-paper text-accent"
+                  : "text-ink-soft hover:bg-paper/80 hover:text-accent"
+              }`}
+            >
+              {section}
+            </a>
+          );
+        })}
       </nav>
     </div>
   );

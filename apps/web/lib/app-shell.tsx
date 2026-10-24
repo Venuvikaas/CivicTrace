@@ -4,6 +4,7 @@
  * area, and the reusable case-navigation placeholder for later slices.
  */
 
+import { usePathname } from "next/navigation";
 import { AiAvailabilityBanner } from "./ai-availability";
 import { CaseNav, WorkspaceBadge } from "./workspace-context";
 
@@ -13,7 +14,29 @@ const NAV_LINKS = [
   { href: "/cases/new", label: "New case" },
 ] as const;
 
+const CASE_ROUTE = /^\/cases\/([^/?#]+)(?:\/([^/?#]+))?/;
+
+export function caseIdFromPathname(pathname: string | null | undefined): string | null {
+  if (!pathname) return null;
+  const match = CASE_ROUTE.exec(pathname);
+  if (!match) return null;
+  try {
+    const id = decodeURIComponent(match[1]);
+    return id && id !== "new" ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+export function caseSectionFromPathname(pathname: string | null | undefined): string | null {
+  if (!pathname) return null;
+  return CASE_ROUTE.exec(pathname)?.[2] ?? null;
+}
+
 export function AppShell({ children }: { children: React.ReactNode }): React.JSX.Element {
+  const pathname = usePathname();
+  const routeCaseId = caseIdFromPathname(pathname);
+  const activeSection = caseSectionFromPathname(pathname);
   return (
     <>
       <header
@@ -50,7 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }): React.JSX
         </div>
         <AiAvailabilityBanner />
       </header>
-      <CaseNav />
+      <CaseNav routeCaseId={routeCaseId} activeSection={activeSection} />
       <main
         data-testid="app-main"
         className="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 lg:py-14"
