@@ -1,3 +1,5 @@
+import { mkdirSync } from "node:fs";
+import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
 /* T4 challenge/review journeys with fully stubbed API data (no backend):
@@ -25,6 +27,10 @@ async function stubT4Api(page: Page): Promise<void> {
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/ai/operations",
+    async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
+  );
   const state: State = {
     claimState: "ready_for_challenge",
     decisions: [],
@@ -189,6 +195,14 @@ async function stubT4Api(page: Page): Promise<void> {
   );
 }
 
+async function capture(page: Page, name: string): Promise<void> {
+  const dir = resolve(process.cwd(), "test-results", "final-shots");
+  mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(100);
+  await page.screenshot({ path: resolve(dir, `${name}.png`), fullPage: true });
+}
+
 test("T4 challenge/readiness flow: queue, gates, freeze, decide", async ({ page }) => {
   await stubT4Api(page);
 
@@ -216,6 +230,11 @@ test("T4 challenge/readiness flow: queue, gates, freeze, decide", async ({ page 
   await expect(page.getByTestId("snapshot-identity")).toBeVisible();
   await expect(page.getByTestId("snapshot-id")).toContainText("snap-1");
   await expect(page.getByTestId("snapshot-status")).toContainText("decided");
+
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await capture(page, "desktop-challenge");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capture(page, "mobile-challenge");
 });
 
 test("T4 dispute/alternative flow: propose, decide, open, resolve", async ({ page }) => {

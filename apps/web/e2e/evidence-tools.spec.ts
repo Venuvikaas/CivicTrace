@@ -56,6 +56,10 @@ async function stubEvidenceApi(page: Page): Promise<void> {
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/ai/operations",
+    async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
+  );
 
   await page.route(
     (url) => url.pathname === "/api/v1/cases/case-e2e/sources",

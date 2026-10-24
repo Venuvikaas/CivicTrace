@@ -73,6 +73,10 @@ async function stubT3Api(
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  await page.route(
+    (url) => url.pathname === "/api/v1/ai/operations",
+    async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
+  );
   const links: StubLink[] = [];
   let n = 0;
   if (opts.seedConfirmedLink) {

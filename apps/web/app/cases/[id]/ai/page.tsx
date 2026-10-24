@@ -21,9 +21,27 @@
  * API returns and never invents availability, provider, or model state.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";import { ApiError, apiFetch } from "../../../../lib/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  FIELD_CONTROL_CLASS,
+  Field,
+  LedgerPanel,
+  PageHeader,
+  PanelHeader,
+  type BadgeTone,
+} from "../../../../components/ui/ledger";
+import { ApiError, apiFetch } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
+
+const PROPOSAL_STATUS_TONES: Record<string, BadgeTone> = {
+  proposed: "accent",
+  accepted: "success",
+  rejected: "neutral",
+  failed: "danger",
+};
 
 interface OperationItem {
   operation: string;
@@ -202,107 +220,261 @@ export default function AIPage() {
   }
 
   return (
-    <main>
-      <h1>AI proposals</h1>
-      <p data-testid="ai-invariant">AI proposes; deterministic software enforces; authorized humans decide.</p>
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Case workspace / AI"
+        title="AI proposals"
+        description="Request a scoped proposal, inspect the backend-supplied provenance, and decide whether it enters the review record."
+        actions={<Badge tone="accent">Proposal only</Badge>}
+      />
 
-      <section aria-label="Operation availability">
-        <h2>Operations</h2>
-        {opsLoading ? <LoadingState message="Loading AI operations…" /> : null}
-        {opsError ? <ApiErrorView error={opsError} /> : null}
-        {!opsLoading && !opsError && operations.length === 0 ? (
-          <p data-testid="ai-ops-empty">
-            The backend reported no AI operations — AI unavailable, manual workflow remains available.
-          </p>
-        ) : null}
-        <ul>
-          {operations.map((op) => (
-            <li key={op.operation} data-testid={`ai-operation-${op.operation}`}>
-              <strong>{op.operation}</strong>
-              {op.modalities ? ` · modalities: ${op.modalities.join(", ")}` : ""}
-              {op.egress_class ? ` · egress: ${op.egress_class}` : ""}
-              {typeof op.max_evidence === "number" ? ` · evidence budget: ${op.max_evidence}` : ""}
-              {op.fallback ? ` · fallback: ${op.fallback}` : ""}
-              {op.acceptance ? ` · acceptance: ${op.acceptance}` : ""}
-              {op.model_allowlist ? ` · models: ${op.model_allowlist.join(", ")}` : ""}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <p
+        data-testid="ai-invariant"
+        className="border-y border-rule/70 py-3 text-sm leading-6 text-ink-soft"
+      >
+        AI proposes; deterministic software enforces; authorized humans decide. A proposal is never
+        authoritative until the backend accept command succeeds.
+      </p>
 
-      <section aria-label="Request proposal">
-        <h2>Request proposal</h2>
-        <label>
-          Operation{" "}
-          <select
-            aria-label="ai operation"
-            value={operation}
-            onChange={(e) => {
-              setOperation(e.target.value);
-              setModel("");
-            }}
-            data-testid="ai-operation-select"
-          >
-            {operations.map((op) => (
-              <option key={op.operation} value={op.operation}>
-                {op.operation}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Model{" "}
-          <select
-            aria-label="ai model"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            data-testid="ai-model-select"
-          >
-            <option value="">backend default</option>
-            {(selectedOperation?.model_allowlist ?? []).map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </label>
-        <br />
-        <label>
-          Payload (JSON object){" "}
-          <textarea
-            aria-label="ai payload"
-            value={payloadText}
-            onChange={(e) => setPayloadText(e.target.value)}
-            data-testid="ai-payload"
-            rows={3}
-          />
-        </label>
-        <br />
-        <button onClick={() => void propose()} disabled={proposing || !operation} data-testid="ai-propose">
-          Request proposal
-        </button>
-        {proposing ? <p data-testid="ai-proposing">Requesting proposal…</p> : null}
-        {proposeMessage ? <p data-testid="ai-propose-message">{proposeMessage}</p> : null}
-        {proposeError ? <ApiErrorView error={proposeError} /> : null}
-      </section>
+      <LedgerPanel aria-label="Operation availability">
+        <PanelHeader
+          eyebrow="01 / Registry"
+          title="Operation registry"
+          description="Availability and metadata come directly from the backend operation registry. No provider or model state is inferred."
+          actions={
+            <Badge tone="neutral">
+              {opsLoading ? "loading" : `${operations.length} operation(s)`}
+            </Badge>
+          }
+        />
+        <div className="p-5 sm:p-6">
+          {opsLoading ? <LoadingState message="Loading AI operations…" /> : null}
+          {opsError ? <ApiErrorView error={opsError} /> : null}
+          {!opsLoading && !opsError && operations.length === 0 ? (
+            <p
+              data-testid="ai-ops-empty"
+              className="border border-dashed border-rule px-5 py-8 text-center text-sm leading-6 text-ink-soft"
+            >
+              The backend reported no AI operations — AI unavailable, manual workflow remains
+              available.
+            </p>
+          ) : null}
+          {operations.length > 0 ? (
+            <ul className="grid gap-3 md:grid-cols-2">
+              {operations.map((op) => (
+                <li
+                  key={op.operation}
+                  data-testid={`ai-operation-${op.operation}`}
+                  className="border border-rule bg-paper/55 p-4 shadow-ledger"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <p className="break-all font-mono text-[0.68rem] font-semibold tracking-[0.04em] text-ink">
+                      {op.operation}
+                    </p>
+                    {op.egress_class ? <Badge tone="neutral">{op.egress_class} egress</Badge> : null}
+                  </div>
+                  <p className="mt-3 font-mono text-[0.58rem] leading-5 text-ink-soft">
+                    {op.modalities ? `modalities: ${op.modalities.join(", ")}` : ""}
+                    {op.egress_class ? ` · egress: ${op.egress_class}` : ""}
+                    {typeof op.max_evidence === "number"
+                      ? ` · evidence budget: ${op.max_evidence}`
+                      : ""}
+                    {op.fallback ? ` · fallback: ${op.fallback}` : ""}
+                    {op.acceptance ? ` · acceptance: ${op.acceptance}` : ""}
+                    {op.model_allowlist ? ` · models: ${op.model_allowlist.join(", ")}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </LedgerPanel>
 
-      <section aria-label="Proposals">
-        <h2>Proposals</h2>
-        <button onClick={() => void refreshProposals()} data-testid="ai-refresh">
-          Refresh
-        </button>
-        {proposalsLoading ? <LoadingState message="Loading proposals…" /> : null}
-        {proposalsError ? <ApiErrorView error={proposalsError} /> : null}
-        {!proposalsLoading && !proposalsError && proposals.length === 0 ? (
-          <p data-testid="ai-proposals-empty">No AI proposals in this case yet.</p>
-        ) : null}
-        <ul>
-          {proposals.map((p) => (
-            <ProposalRow key={p.id} proposal={p} ws={ws} caseId={caseId} onMutated={refreshProposals} />
-          ))}
-        </ul>
-      </section>
-    </main>
+      <LedgerPanel aria-label="Request proposal">
+        <PanelHeader
+          eyebrow="02 / Request"
+          title="Request proposal"
+          description="Only registered operations can be requested. The backend validates the payload and returns its own status."
+        />
+        <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(17rem,0.9fr)]">
+          <div className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Operation" htmlFor="ai-operation-select-input">
+                <select
+                  id="ai-operation-select-input"
+                  aria-label="ai operation"
+                  value={operation}
+                  onChange={(e) => {
+                    setOperation(e.target.value);
+                    setModel("");
+                  }}
+                  data-testid="ai-operation-select"
+                  className={FIELD_CONTROL_CLASS}
+                >
+                  {operations.map((op) => (
+                    <option key={op.operation} value={op.operation}>
+                      {op.operation}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="Model" htmlFor="ai-model-select-input">
+                <select
+                  id="ai-model-select-input"
+                  aria-label="ai model"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  data-testid="ai-model-select"
+                  className={FIELD_CONTROL_CLASS}
+                >
+                  <option value="">backend default</option>
+                  {(selectedOperation?.model_allowlist ?? []).map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <Field
+              label="Payload (JSON object)"
+              htmlFor="ai-payload-input"
+              hint="The payload is sent unchanged after JSON validation."
+            >
+              <textarea
+                id="ai-payload-input"
+                aria-label="ai payload"
+                value={payloadText}
+                onChange={(e) => setPayloadText(e.target.value)}
+                data-testid="ai-payload"
+                rows={5}
+                className={FIELD_CONTROL_CLASS}
+              />
+            </Field>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                onClick={() => void propose()}
+                disabled={proposing || !operation}
+                data-testid="ai-propose"
+              >
+                Request proposal
+              </Button>
+              {proposing ? (
+                <p
+                  data-testid="ai-proposing"
+                  className="font-mono text-[0.6rem] uppercase tracking-[0.12em] text-ink-soft"
+                >
+                  Requesting proposal…
+                </p>
+              ) : null}
+            </div>
+            {proposeMessage ? (
+              <p
+                data-testid="ai-propose-message"
+                className="border-l-2 border-success/50 pl-3 text-sm leading-6 text-ink-soft"
+              >
+                {proposeMessage}
+              </p>
+            ) : null}
+            {proposeError ? <ApiErrorView error={proposeError} /> : null}
+          </div>
+
+          <aside className="border-t border-rule/70 pt-5 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+            <p className="ledger-kicker">Selected operation</p>
+            {selectedOperation ? (
+              <div className="mt-3">
+                <p className="break-all font-display text-xl leading-7 text-ink">
+                  {selectedOperation.operation}
+                </p>
+                <dl className="mt-3 space-y-2 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft">
+                  {selectedOperation.egress_class ? (
+                    <div className="flex justify-between gap-3">
+                      <dt>Egress</dt>
+                      <dd className="text-right normal-case tracking-normal text-ink">
+                        {selectedOperation.egress_class}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {selectedOperation.fallback ? (
+                    <div className="flex justify-between gap-3">
+                      <dt>Fallback</dt>
+                      <dd className="text-right normal-case tracking-normal text-ink">
+                        {selectedOperation.fallback}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {selectedOperation.eval_task ? (
+                    <div className="flex justify-between gap-3">
+                      <dt>Evaluation</dt>
+                      <dd className="text-right normal-case tracking-normal text-ink">
+                        {selectedOperation.eval_task}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {selectedOperation.model_allowlist ? (
+                    <div className="flex justify-between gap-3">
+                      <dt>Models</dt>
+                      <dd className="text-right normal-case tracking-normal text-ink">
+                        {selectedOperation.model_allowlist.join(", ")}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm leading-6 text-ink-soft">
+                Select an operation to inspect its registered metadata.
+              </p>
+            )}
+            <p className="mt-5 border-l-2 border-stamp/50 pl-3 text-xs leading-5 text-ink-soft">
+              If AI is unavailable, the manual evidence and review workflows remain available.
+            </p>
+          </aside>
+        </div>
+      </LedgerPanel>
+
+      <LedgerPanel aria-label="Proposals">
+        <PanelHeader
+          eyebrow="03 / Proposals"
+          title="Case proposals"
+          description="Proposal provenance, uncertainty, and failure reasons are displayed exactly as returned."
+          actions={
+            <Button
+              variant="secondary"
+              onClick={() => void refreshProposals()}
+              data-testid="ai-refresh"
+            >
+              Refresh
+            </Button>
+          }
+        />
+        <div className="p-5 sm:p-6">
+          {proposalsLoading ? <LoadingState message="Loading proposals…" /> : null}
+          {proposalsError ? <ApiErrorView error={proposalsError} /> : null}
+          {!proposalsLoading && !proposalsError && proposals.length === 0 ? (
+            <p
+              data-testid="ai-proposals-empty"
+              className="border border-dashed border-rule px-5 py-10 text-center text-sm leading-6 text-ink-soft"
+            >
+              No AI proposals in this case yet.
+            </p>
+          ) : null}
+          {proposals.length > 0 ? (
+            <ul className="grid gap-4">
+              {proposals.map((p) => (
+                <ProposalRow
+                  key={p.id}
+                  proposal={p}
+                  ws={ws}
+                  caseId={caseId}
+                  onMutated={refreshProposals}
+                />
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      </LedgerPanel>
+    </div>
   );
 }
 
@@ -379,77 +551,199 @@ function ProposalRow({
   }
 
   return (
-    <li data-testid={`ai-proposal-${proposal.id}`} aria-label={`AI proposal ${proposal.id}`}>
-      <p>
-        <strong data-testid={`ai-proposal-status-${proposal.id}`}>{proposal.status}</strong> · operation:{" "}
-        <span data-testid={`ai-proposal-operation-${proposal.id}`}>{proposal.operation}</span>
-      </p>
-      <dl data-testid={`ai-proposal-provenance-${proposal.id}`}>
-        <dt>Model</dt>
-        <dd>{renderScalar(proposal.model)}</dd>
-        <dt>Model revision</dt>
-        <dd>{renderScalar(proposal.model_revision)}</dd>
-        <dt>Runtime</dt>
-        <dd>{renderScalar(proposal.runtime)}</dd>
-        <dt>Schema version</dt>
-        <dd>{renderScalar(proposal.schema_version)}</dd>
-        <dt>Prompt version</dt>
-        <dd>{renderScalar(proposal.prompt_version)}</dd>
-        <dt>Uncertainty</dt>
-        <dd data-testid={`ai-proposal-uncertainty-${proposal.id}`}>
-          {renderScalar(proposal.uncertainty)}
-          {proposal.abstention_reason ? `, abstained: ${proposal.abstention_reason}` : ""}
-        </dd>
-        <dt>Reviewer</dt>
-        <dd>{renderScalar(proposal.reviewer)}</dd>
-        <dt>Tokens</dt>
-        <dd>{proposal.tokens ?? "not supplied"}</dd>
-        <dt>Latency</dt>
-        <dd>{proposal.latency_ms ?? "not supplied"}</dd>
-      </dl>
-      {proposal.failure_reasons && proposal.failure_reasons.length > 0 ? (
-        <p data-testid={`ai-proposal-failures-${proposal.id}`}>
-          failed: {proposal.failure_reasons.join(", ")} — this proposal produced no usable output
-        </p>
-      ) : null}
-      {proposal.output !== undefined && proposal.output !== null ? (
-        <details>
-          <summary>Output</summary>
-          <pre data-testid={`ai-proposal-output-${proposal.id}`}>
-            {JSON.stringify(proposal.output, null, 2)}
-          </pre>
-        </details>
-      ) : null}
-      {actionable ? (
-        <div>
-          <label>
-            Review reason{" "}
-            <input
-              aria-label={`review reason for ${proposal.id}`}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              data-testid={`ai-reason-${proposal.id}`}
-            />
-          </label>{" "}
-          <label>
-            Extra (JSON object, accept only){" "}
-            <input
-              aria-label={`extra for ${proposal.id}`}
-              value={extraText}
-              onChange={(e) => setExtraText(e.target.value)}
-              data-testid={`ai-extra-${proposal.id}`}
-            />
-          </label>{" "}
-          <button onClick={() => void act("accept")} disabled={busy} data-testid={`ai-accept-${proposal.id}`}>
-            Accept
-          </button>{" "}
-          <button onClick={() => void act("dismiss")} disabled={busy} data-testid={`ai-dismiss-${proposal.id}`}>
-            Dismiss
-          </button>
+    <li
+      data-testid={`ai-proposal-${proposal.id}`}
+      aria-label={`AI proposal ${proposal.id}`}
+      className="border border-rule bg-paper/55 shadow-ledger"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-rule/70 px-4 py-4 sm:px-5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              data-testid={`ai-proposal-status-${proposal.id}`}
+              tone={PROPOSAL_STATUS_TONES[proposal.status] ?? "neutral"}
+            >
+              {proposal.status}
+            </Badge>
+            {proposal.uncertainty ? (
+              <Badge tone={proposal.uncertainty === "low" ? "success" : "warning"}>
+                uncertainty: {proposal.uncertainty}
+              </Badge>
+            ) : null}
+          </div>
+          <p className="mt-2 break-all font-display text-xl leading-7 text-ink">
+            <span data-testid={`ai-proposal-operation-${proposal.id}`}>
+              {proposal.operation}
+            </span>
+          </p>
+          <p className="mt-1 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft">
+            proposal {shortId(proposal.id)}
+          </p>
         </div>
-      ) : null}
-      {message ? <p data-testid={`ai-message-${proposal.id}`}>{message}</p> : null}
-      {error ? <ApiErrorView error={error} /> : null}
+        <Badge tone="neutral">AI proposal</Badge>
+      </div>
+
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(16rem,0.9fr)]">
+        <div className="min-w-0">
+          <p className="ledger-kicker">Provenance</p>
+          <dl
+            data-testid={`ai-proposal-provenance-${proposal.id}`}
+            className="mt-3 grid gap-x-4 gap-y-3 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft sm:grid-cols-2"
+          >
+            <div>
+              <dt>Model</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(proposal.model)}
+              </dd>
+            </div>
+            <div>
+              <dt>Model revision</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(proposal.model_revision)}
+              </dd>
+            </div>
+            <div>
+              <dt>Runtime</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(proposal.runtime)}
+              </dd>
+            </div>
+            <div>
+              <dt>Schema version</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(proposal.schema_version)}
+              </dd>
+            </div>
+            <div>
+              <dt>Prompt version</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(proposal.prompt_version)}
+              </dd>
+            </div>
+            <div>
+              <dt>Reviewer</dt>
+              <dd className="mt-1 normal-case tracking-normal text-ink">
+                {renderScalar(proposal.reviewer)}
+              </dd>
+            </div>
+            <div>
+              <dt>Tokens</dt>
+              <dd className="mt-1 normal-case tracking-normal text-ink">
+                {proposal.tokens ?? "not supplied"}
+              </dd>
+            </div>
+            <div>
+              <dt>Latency</dt>
+              <dd className="mt-1 normal-case tracking-normal text-ink">
+                {proposal.latency_ms ?? "not supplied"}
+              </dd>
+            </div>
+          </dl>
+
+          <p className="mt-4 ledger-kicker">Uncertainty</p>
+          <p
+            data-testid={`ai-proposal-uncertainty-${proposal.id}`}
+            className="mt-2 text-sm leading-6 text-ink"
+          >
+            {renderScalar(proposal.uncertainty)}
+            {proposal.abstention_reason ? `, abstained: ${proposal.abstention_reason}` : ""}
+          </p>
+
+          {proposal.failure_reasons && proposal.failure_reasons.length > 0 ? (
+            <p
+              data-testid={`ai-proposal-failures-${proposal.id}`}
+              className="mt-4 border-l-2 border-danger/60 pl-3 text-sm leading-6 text-danger"
+            >
+              failed: {proposal.failure_reasons.join(", ")} — this proposal produced no usable
+              output
+            </p>
+          ) : null}
+        </div>
+
+        <aside className="min-w-0 border-t border-rule/70 pt-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          <p className="ledger-kicker">Raw output</p>
+          {proposal.output !== undefined && proposal.output !== null ? (
+            <details className="mt-3 border border-rule bg-paper/50">
+              <summary className="cursor-pointer px-4 py-3 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-ink-soft">
+                Inspect output
+              </summary>
+              <pre
+                data-testid={`ai-proposal-output-${proposal.id}`}
+                className="max-h-72 overflow-auto border-t border-rule/70 p-4 text-xs leading-5 text-ink"
+              >
+                {JSON.stringify(proposal.output, null, 2)}
+              </pre>
+            </details>
+          ) : (
+            <p className="mt-3 text-sm leading-6 text-ink-soft">No output was supplied.</p>
+          )}
+
+          {actionable ? (
+            <div className="mt-5 border-t border-rule/70 pt-4">
+              <p className="text-sm leading-6 text-ink-soft">
+                Accepting submits the existing backend command. Any domain records it creates are
+                authorized server-side.
+              </p>
+              <div className="mt-4 grid gap-4">
+                <Field label="Review reason" htmlFor={`ai-reason-input-${proposal.id}`}>
+                  <input
+                    id={`ai-reason-input-${proposal.id}`}
+                    aria-label={`review reason for ${proposal.id}`}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                    data-testid={`ai-reason-${proposal.id}`}
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+                <Field
+                  label="Extra (JSON object, accept only)"
+                  htmlFor={`ai-extra-input-${proposal.id}`}
+                >
+                  <input
+                    id={`ai-extra-input-${proposal.id}`}
+                    aria-label={`extra for ${proposal.id}`}
+                    value={extraText}
+                    onChange={(e) => setExtraText(e.target.value)}
+                    data-testid={`ai-extra-${proposal.id}`}
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  onClick={() => void act("accept")}
+                  disabled={busy}
+                  data-testid={`ai-accept-${proposal.id}`}
+                >
+                  Accept
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void act("dismiss")}
+                  disabled={busy}
+                  data-testid={`ai-dismiss-${proposal.id}`}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {message ? (
+            <p
+              data-testid={`ai-message-${proposal.id}`}
+              className="mt-4 border-l-2 border-success/50 pl-3 text-sm leading-6 text-ink-soft"
+            >
+              {message}
+            </p>
+          ) : null}
+          {error ? (
+            <div className="mt-4">
+              <ApiErrorView error={error} />
+            </div>
+          ) : null}
+        </aside>
+      </div>
     </li>
   );
 }

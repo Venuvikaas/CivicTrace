@@ -211,7 +211,7 @@ export function CaseNav({
       <nav
         data-testid="case-nav"
         aria-label="Case sections"
-        className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-2 sm:px-6"
+        className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-4 py-2 sm:px-6"
       >
         {CASE_SECTIONS.map((section) => {
           const active = section === activeSection;

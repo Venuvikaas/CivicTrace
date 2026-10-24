@@ -32,12 +32,36 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Badge,
+  Button,
+  FIELD_CONTROL_CLASS,
+  Field,
+  LedgerPanel,
+  PageHeader,
+  PanelHeader,
+  type BadgeTone,
+} from "../../../../components/ui/ledger";
 import { ApiError, apiFetch } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
 
 /** Backend package states (domain/export_pkg.py EXPORT_STATES). */
 const PACKAGE_STATUSES = ["requested", "building", "failed", "ready", "superseded", "retracted"] as const;
+
+const PACKAGE_STATUS_TONES: Record<string, BadgeTone> = {
+  requested: "accent",
+  building: "accent",
+  failed: "danger",
+  ready: "success",
+  superseded: "neutral",
+  retracted: "danger",
+};
+
+const REDACTION_STATUS_TONES: Record<string, BadgeTone> = {
+  proposed: "warning",
+  approved: "success",
+};
 
 interface ClaimDto {
   id: string;
@@ -321,167 +345,352 @@ export default function ExportPage() {
   const proposedRedactions = redactions.filter((r) => r.status === "proposed");
 
   return (
-    <main>
-      <h1>Export package</h1>
-      <p data-testid="export-invariant">
+    <div className="space-y-8">
+      <PageHeader
+        eyebrow="Case workspace / Export"
+        title="Export package"
+        description="Review redactions, request and approve disclosure, build the package, and verify integrity through the backend workflow."
+        actions={<Badge tone="accent">Integrity only</Badge>}
+      />
+
+      <p
+        data-testid="export-invariant"
+        className="border-y border-rule/70 py-3 text-sm leading-6 text-ink-soft"
+      >
         Export is consequential: approval, disclosure, and integrity are decided by the backend.
-        Verification below attests package integrity only — never the truth of any claim.
+        Verification attests package integrity only — never the truth of any claim.
       </p>
 
-      <section aria-label="Claim context">
-        <h2>Claim context</h2>
-        <input
-          aria-label="claim id"
-          placeholder="claim id"
-          value={claimInput}
-          onChange={(e) => setClaimInput(e.target.value)}
-          data-testid="export-claim-id"
-        />{" "}
-        <button onClick={() => openClaim(claimInput)} data-testid="export-load-claim">
-          Load claim
-        </button>
-        {contextLoading ? <LoadingState message="Loading claim context…" /> : null}
-        {contextError ? <ApiErrorView error={contextError} /> : null}
-        {claim ? (
-          <div data-testid="export-claim">
-            <p data-testid="export-claim-title">{claim.title}</p>
-            <p data-testid="export-claim-meta">
-              state: {claim.state} · version {claim.version_no}
-            </p>
+      <LedgerPanel aria-label="Claim context">
+        <PanelHeader
+          eyebrow="01 / Claim context"
+          title="Load the claim"
+          description="Readiness and supporting signals are read-only. Only the backend request and build responses decide whether export proceeds."
+        />
+        <div className="p-5 sm:p-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+            <Field label="Claim ID" htmlFor="export-claim-id-input" className="w-full sm:max-w-md">
+              <input
+                id="export-claim-id-input"
+                aria-label="claim id"
+                placeholder="claim id"
+                value={claimInput}
+                onChange={(e) => setClaimInput(e.target.value)}
+                data-testid="export-claim-id"
+                className={FIELD_CONTROL_CLASS}
+              />
+            </Field>
+            <Button onClick={() => openClaim(claimInput)} data-testid="export-load-claim">
+              Load claim
+            </Button>
           </div>
-        ) : null}
-      </section>
+          {contextLoading ? (
+            <div className="mt-5">
+              <LoadingState message="Loading claim context…" />
+            </div>
+          ) : null}
+          {contextError ? (
+            <div className="mt-5">
+              <ApiErrorView error={contextError} />
+            </div>
+          ) : null}
+          {claim ? (
+            <div data-testid="export-claim" className="mt-6 border-t border-rule/70 pt-6">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <p
+                    data-testid="export-claim-title"
+                    className="break-words font-display text-2xl leading-8 text-ink"
+                  >
+                    {claim.title}
+                  </p>
+                  <p
+                    data-testid="export-claim-meta"
+                    className="mt-2 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-ink-soft"
+                  >
+                    state: {claim.state} · version {claim.version_no}
+                  </p>
+                </div>
+                <Badge tone={ready ? "success" : "warning"}>
+                  {ready ? "signals clear" : "signals present"}
+                </Badge>
+              </div>
+            </div>
+          ) : null}
+        </div>
+      </LedgerPanel>
 
       {claim ? (
-        <section aria-label="Export readiness">
-          <h2>Export readiness</h2>
-          <p data-testid="export-ready-state">
-            {ready ? "ready for challenge review" : "blocked — see supporting signals below"}
-          </p>
-          <p>
-            These signals come from existing backend endpoints. They are <em>not</em> the export
-            verdict: only the request/build responses decide whether export proceeds.
-          </p>
-          {gates.length > 0 ? (
-            <div>
-              <h3>Readiness gates (backend-reported)</h3>
-              <ul>
-                {gates.map((g) => (
-                  <li key={g} data-testid="export-gate">
-                    {g}
-                  </li>
-                ))}
-              </ul>
+        <LedgerPanel aria-label="Export readiness">
+          <PanelHeader
+            eyebrow="02 / Readiness"
+            title="Export readiness"
+            description="These are supporting signals from existing endpoints, not the export verdict. The request and build responses remain authoritative."
+            actions={
+              <Badge
+                data-testid="export-ready-state"
+                tone={ready ? "success" : "warning"}
+              >
+                {ready ? "ready for challenge review" : "blocked — see supporting signals below"}
+              </Badge>
+            }
+          />
+          <div className="grid gap-4 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-4">
+            <div className="border border-rule bg-paper/50 p-4">
+              <p className="ledger-kicker">Readiness gates</p>
+              {gates.length > 0 ? (
+                <ul className="mt-3 space-y-2">
+                  {gates.map((g) => (
+                    <li
+                      key={g}
+                      data-testid="export-gate"
+                      className="text-sm leading-6 text-ink"
+                    >
+                      {g}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p
+                  data-testid="export-gates-clear"
+                  className="mt-3 text-sm leading-6 text-ink-soft"
+                >
+                  No unmet readiness gates reported.
+                </p>
+              )}
             </div>
-          ) : (
-            <p data-testid="export-gates-clear">No unmet readiness gates reported.</p>
-          )}
-          <p data-testid="export-open-disputes">
-            Open disputes: {openDisputes.length}
-            {openDisputes.map((d) => ` — ${d.statement}`).join("")}
-          </p>
-          <p data-testid="export-undecided-alternatives">
-            Undecided alternatives: {undecidedAlternatives.length}
-          </p>
-          <p data-testid="export-proposed-redactions">
-            Proposed (unapproved) redactions in this case: {proposedRedactions.length}
-          </p>
-        </section>
+            <div className="border border-rule bg-paper/50 p-4">
+              <p className="ledger-kicker">Disputes</p>
+              <p data-testid="export-open-disputes" className="mt-3 text-sm leading-6 text-ink">
+                Open disputes: {openDisputes.length}
+              </p>
+              {openDisputes.length > 0 ? (
+                <ul className="mt-2 space-y-1 text-sm leading-6 text-ink-soft">
+                  {openDisputes.map((d) => (
+                    <li key={d.id}>— {d.statement}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+            <div className="border border-rule bg-paper/50 p-4">
+              <p className="ledger-kicker">Alternatives</p>
+              <p
+                data-testid="export-undecided-alternatives"
+                className="mt-3 text-sm leading-6 text-ink"
+              >
+                Undecided alternatives: {undecidedAlternatives.length}
+              </p>
+            </div>
+            <div className="border border-rule bg-paper/50 p-4">
+              <p className="ledger-kicker">Redactions</p>
+              <p
+                data-testid="export-proposed-redactions"
+                className="mt-3 text-sm leading-6 text-ink"
+              >
+                Proposed (unapproved) redactions in this case: {proposedRedactions.length}
+              </p>
+            </div>
+          </div>
+        </LedgerPanel>
       ) : null}
 
-      <section aria-label="Redactions">
-        <h2>Redactions</h2>
-        {redactionsLoading ? <LoadingState message="Loading redactions…" /> : null}
-        {redactionsError ? <ApiErrorView error={redactionsError} /> : null}
-        <button onClick={() => void detectRedactions()} disabled={detecting} data-testid="redaction-detect">
-          Run detector
-        </button>
-        {detectMessage ? <p data-testid="redaction-detect-message">{detectMessage}</p> : null}
-        {detectError ? <ApiErrorView error={detectError} /> : null}
-        {!redactionsLoading && !redactionsError && redactions.length === 0 ? (
-          <p data-testid="redactions-empty">No redaction proposals in this case.</p>
-        ) : null}
-        <ul>
-          {redactions.map((r) => (
-            <RedactionRow
-              key={r.id}
-              redaction={r}
-              ws={ws}
-              caseId={caseId}
-              onMutated={refreshRedactions}
-            />
-          ))}
-        </ul>
-        <h3>Propose custom redaction</h3>
-        <label>
-          Target type{" "}
-          <input
-            aria-label="custom redaction target type"
-            value={customTargetType}
-            onChange={(e) => setCustomTargetType(e.target.value)}
-            data-testid="redaction-target-type"
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(19rem,0.82fr)_minmax(0,1.18fr)]">
+        <LedgerPanel aria-label="Redactions">
+          <PanelHeader
+            eyebrow="03 / Redactions"
+            title="Redaction review"
+            description="Proposals can be approved or left proposed. No reject endpoint is available in this workflow."
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={proposedRedactions.length > 0 ? "warning" : "neutral"}>
+                  {proposedRedactions.length} proposed
+                </Badge>
+                <Button
+                  variant="secondary"
+                  onClick={() => void detectRedactions()}
+                  disabled={detecting}
+                  data-testid="redaction-detect"
+                >
+                  Run detector
+                </Button>
+              </div>
+            }
           />
-        </label>{" "}
-        <label>
-          Target id{" "}
-          <input
-            aria-label="custom redaction target id"
-            value={customTargetId}
-            onChange={(e) => setCustomTargetId(e.target.value)}
-            data-testid="redaction-target-id"
-          />
-        </label>{" "}
-        <label>
-          Literal{" "}
-          <input
-            aria-label="custom redaction literal"
-            value={customLiteral}
-            onChange={(e) => setCustomLiteral(e.target.value)}
-            data-testid="redaction-literal"
-          />
-        </label>{" "}
-        <button onClick={() => void proposeCustom()} disabled={customBusy} data-testid="redaction-custom-add">
-          Propose redaction
-        </button>
-        {customMessage ? <p data-testid="redaction-custom-message">{customMessage}</p> : null}
-        {customError ? <ApiErrorView error={customError} /> : null}
-      </section>
+          <div className="p-5 sm:p-6">
+            {redactionsLoading ? <LoadingState message="Loading redactions…" /> : null}
+            {redactionsError ? <ApiErrorView error={redactionsError} /> : null}
+            {detectMessage ? (
+              <p
+                data-testid="redaction-detect-message"
+                className="mb-4 border-l-2 border-success/50 pl-3 text-sm leading-6 text-ink-soft"
+              >
+                {detectMessage}
+              </p>
+            ) : null}
+            {detectError ? (
+              <div className="mb-4">
+                <ApiErrorView error={detectError} />
+              </div>
+            ) : null}
+            {!redactionsLoading && !redactionsError && redactions.length === 0 ? (
+              <p
+                data-testid="redactions-empty"
+                className="border border-dashed border-rule px-5 py-8 text-center text-sm leading-6 text-ink-soft"
+              >
+                No redaction proposals in this case.
+              </p>
+            ) : null}
+            {redactions.length > 0 ? (
+              <ul className="grid gap-3">
+                {redactions.map((r) => (
+                  <RedactionRow
+                    key={r.id}
+                    redaction={r}
+                    ws={ws}
+                    caseId={caseId}
+                    onMutated={refreshRedactions}
+                  />
+                ))}
+              </ul>
+            ) : null}
 
-      <section aria-label="Export packages">
-        <h2>Export packages</h2>
-        <label>
-          Supersedes package (optional){" "}
-          <input
-            aria-label="supersedes package id"
-            placeholder="package id"
-            value={supersedes}
-            onChange={(e) => setSupersedes(e.target.value)}
-            data-testid="export-supersedes"
+            <div className="mt-6 border-t border-rule/70 pt-5">
+              <p className="ledger-kicker">Propose custom redaction</p>
+              <div className="mt-3 grid gap-4">
+                <Field label="Target type" htmlFor="redaction-target-type-input">
+                  <input
+                    id="redaction-target-type-input"
+                    aria-label="custom redaction target type"
+                    value={customTargetType}
+                    onChange={(e) => setCustomTargetType(e.target.value)}
+                    data-testid="redaction-target-type"
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+                <Field label="Target ID" htmlFor="redaction-target-id-input">
+                  <input
+                    id="redaction-target-id-input"
+                    aria-label="custom redaction target id"
+                    value={customTargetId}
+                    onChange={(e) => setCustomTargetId(e.target.value)}
+                    data-testid="redaction-target-id"
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+                <Field label="Literal" htmlFor="redaction-literal-input">
+                  <input
+                    id="redaction-literal-input"
+                    aria-label="custom redaction literal"
+                    value={customLiteral}
+                    onChange={(e) => setCustomLiteral(e.target.value)}
+                    data-testid="redaction-literal"
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+                <div>
+                  <Button
+                    variant="secondary"
+                    onClick={() => void proposeCustom()}
+                    disabled={customBusy}
+                    data-testid="redaction-custom-add"
+                  >
+                    Propose redaction
+                  </Button>
+                </div>
+              </div>
+              {customMessage ? (
+                <p
+                  data-testid="redaction-custom-message"
+                  className="mt-3 text-sm leading-6 text-ink-soft"
+                >
+                  {customMessage}
+                </p>
+              ) : null}
+              {customError ? (
+                <div className="mt-4">
+                  <ApiErrorView error={customError} />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </LedgerPanel>
+
+        <LedgerPanel aria-label="Export packages">
+          <PanelHeader
+            eyebrow="04 / Packages"
+            title="Export packages"
+            description="Disclosure approval and building are separate, server-owned steps. Package fields are shown as returned."
+            actions={<Badge tone="neutral">{packages.length} package(s)</Badge>}
           />
-        </label>{" "}
-        <button onClick={() => void requestExport()} disabled={requesting || !claimId} data-testid="export-request">
-          Request export
-        </button>
-        {requestMessage ? <p data-testid="export-message">{requestMessage}</p> : null}
-        {requestError ? <ApiErrorView error={requestError} /> : null}
-        {packagesLoading ? <LoadingState message="Loading export packages…" /> : null}
-        {packagesError ? <ApiErrorView error={packagesError} /> : null}
-        {!packagesLoading && !packagesError && packages.length === 0 ? (
-          <p data-testid="packages-empty">No export packages in this case yet.</p>
-        ) : null}
-        <ul>
-          {packages.map((pkg) => (
-            <PackageRow
-              key={pkg.id}
-              pkg={pkg}
-              ws={ws}
-              caseId={caseId}
-              onMutated={refreshPackages}
-            />
-          ))}
-        </ul>
-      </section>
-    </main>
+          <div className="border-b border-rule/70 p-5 sm:p-6">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <Field
+                label="Supersedes package (optional)"
+                htmlFor="export-supersedes-input"
+                className="w-full"
+                hint="Leave blank unless this request explicitly supersedes an existing package."
+              >
+                <input
+                  id="export-supersedes-input"
+                  aria-label="supersedes package id"
+                  placeholder="package id"
+                  value={supersedes}
+                  onChange={(e) => setSupersedes(e.target.value)}
+                  data-testid="export-supersedes"
+                  className={FIELD_CONTROL_CLASS}
+                />
+              </Field>
+              <Button
+                onClick={() => void requestExport()}
+                disabled={requesting || !claimId}
+                data-testid="export-request"
+              >
+                Request export
+              </Button>
+            </div>
+            {requestMessage ? (
+              <p
+                data-testid="export-message"
+                className="mt-4 border-l-2 border-success/50 pl-3 text-sm leading-6 text-ink-soft"
+              >
+                {requestMessage}
+              </p>
+            ) : null}
+            {requestError ? (
+              <div className="mt-4">
+                <ApiErrorView error={requestError} />
+              </div>
+            ) : null}
+          </div>
+
+          <div className="p-5 sm:p-6">
+            {packagesLoading ? <LoadingState message="Loading export packages…" /> : null}
+            {packagesError ? <ApiErrorView error={packagesError} /> : null}
+            {!packagesLoading && !packagesError && packages.length === 0 ? (
+              <p
+                data-testid="packages-empty"
+                className="border border-dashed border-rule px-5 py-10 text-center text-sm leading-6 text-ink-soft"
+              >
+                No export packages in this case yet.
+              </p>
+            ) : null}
+            {packages.length > 0 ? (
+              <ul className="grid gap-4">
+                {packages.map((pkg) => (
+                  <PackageRow
+                    key={pkg.id}
+                    pkg={pkg}
+                    ws={ws}
+                    caseId={caseId}
+                    onMutated={refreshPackages}
+                  />
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </LedgerPanel>
+      </div>
+    </div>
   );
 }
 
@@ -524,18 +733,48 @@ function RedactionRow({
   }
 
   return (
-    <li data-testid={`redaction-${redaction.id}`}>
-      <p data-testid={`redaction-status-${redaction.id}`}>
-        {redaction.status}: {redaction.target_type}:{shortId(redaction.target_id)} · pattern: {redaction.pattern}
-        {redaction.approved_by ? ` · approved by ${redaction.approved_by}` : ""}
-      </p>
-      {redaction.status === "proposed" ? (
-        <button onClick={() => void approve()} disabled={busy} data-testid={`redaction-approve-${redaction.id}`}>
-          Approve redaction
-        </button>
+    <li
+      data-testid={`redaction-${redaction.id}`}
+      className="border border-rule bg-paper/55 p-4 shadow-ledger"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div data-testid={`redaction-status-${redaction.id}`} className="min-w-0">
+          <Badge tone={REDACTION_STATUS_TONES[redaction.status] ?? "neutral"}>
+            {redaction.status}
+          </Badge>
+          <p className="mt-2 break-words text-sm leading-6 text-ink">
+            {redaction.target_type}:{shortId(redaction.target_id)} · pattern: {redaction.pattern}
+          </p>
+          {redaction.approved_by ? (
+            <p className="mt-1 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft">
+              approved by {redaction.approved_by}
+            </p>
+          ) : null}
+        </div>
+        {redaction.status === "proposed" ? (
+          <Button
+            variant="secondary"
+            onClick={() => void approve()}
+            disabled={busy}
+            data-testid={`redaction-approve-${redaction.id}`}
+          >
+            Approve redaction
+          </Button>
+        ) : null}
+      </div>
+      {message ? (
+        <p
+          data-testid={`redaction-message-${redaction.id}`}
+          className="mt-3 text-sm leading-6 text-ink-soft"
+        >
+          {message}
+        </p>
       ) : null}
-      {message ? <p data-testid={`redaction-message-${redaction.id}`}>{message}</p> : null}
-      {error ? <ApiErrorView error={error} /> : null}
+      {error ? (
+        <div className="mt-3">
+          <ApiErrorView error={error} />
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -649,83 +888,213 @@ function PackageRow({
   const signature = pkg.signature && typeof pkg.signature === "object" ? pkg.signature : null;
 
   return (
-    <li data-testid={`package-${pkg.id}`} aria-label={`Export package ${pkg.id}`}>
-      <p>
-        <strong data-testid={`package-status-${pkg.id}`}>{pkg.status}</strong> · profile: {pkg.profile} ·
-        claim: {shortId(pkg.claim_id)}
-        {pkg.error_code ? (
-          <span data-testid={`package-error-${pkg.id}`}> · build error: {pkg.error_code}</span>
-        ) : null}
-      </p>
-      <dl data-testid={`package-provenance-${pkg.id}`}>
-        <dt>Requested by</dt>
-        <dd>{renderScalar(pkg.requested_by)}</dd>
-        <dt>Approved by</dt>
-        <dd>{renderScalar(pkg.approved_by)}</dd>
-        <dt>Snapshot digest</dt>
-        <dd>{renderScalar(pkg.snapshot_digest)}</dd>
-        <dt>Manifest digest</dt>
-        <dd>{renderScalar(pkg.manifest_digest)}</dd>
-        <dt>Package hash</dt>
-        <dd>{renderScalar(pkg.package_hash)}</dd>
-        <dt>Signature</dt>
-        <dd>
-          {signature
-            ? Object.entries(signature)
-                .map(([k, v]) => `${k}: ${renderScalar(v)}`)
-                .join(" · ")
-            : "not supplied"}
-        </dd>
-        <dt>Supersedes</dt>
-        <dd>{pkg.supersedes_package_id ? shortId(pkg.supersedes_package_id) : "—"}</dd>
-      </dl>
-      {pkg.status === "requested" ? (
-        <div>
-          <label>
-            Approval reason{" "}
-            <input
-              aria-label={`approval reason for ${pkg.id}`}
-              value={approveReason}
-              onChange={(e) => setApproveReason(e.target.value)}
-              data-testid={`package-approve-reason-${pkg.id}`}
-            />
-          </label>{" "}
-          <button onClick={() => void approve()} disabled={busy} data-testid={`package-approve-${pkg.id}`}>
-            Approve disclosure
-          </button>{" "}
-          <button onClick={() => void build()} disabled={busy} data-testid={`package-build-${pkg.id}`}>
-            Build
-          </button>
+    <li
+      data-testid={`package-${pkg.id}`}
+      aria-label={`Export package ${pkg.id}`}
+      className="border border-rule bg-paper/55 shadow-ledger"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-rule/70 px-4 py-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              data-testid={`package-status-${pkg.id}`}
+              tone={PACKAGE_STATUS_TONES[pkg.status] ?? "neutral"}
+            >
+              {pkg.status}
+            </Badge>
+            <Badge tone="neutral">{pkg.profile}</Badge>
+          </div>
+          <p className="mt-2 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft">
+            claim: {shortId(pkg.claim_id)}
+            {pkg.error_code ? (
+              <span data-testid={`package-error-${pkg.id}`} className="text-danger">
+                {" "}
+                · build error: {pkg.error_code}
+              </span>
+            ) : null}
+          </p>
         </div>
-      ) : null}
-      {pkg.status === "ready" ? (
-        <div>
-          <button onClick={() => void downloadAndVerify()} disabled={busy} data-testid={`package-download-${pkg.id}`}>
-            Download + verify
-          </button>{" "}
-          {verifying ? <p data-testid={`package-verifying-${pkg.id}`}>Verifying package…</p> : null}
+        <Badge tone="neutral">package {shortId(pkg.id)}</Badge>
+      </div>
+
+      <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(15rem,0.95fr)]">
+        <div className="min-w-0">
+          <p className="ledger-kicker">Package provenance</p>
+          <dl
+            data-testid={`package-provenance-${pkg.id}`}
+            className="mt-3 grid gap-x-4 gap-y-3 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft sm:grid-cols-2"
+          >
+            <div>
+              <dt>Requested by</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(pkg.requested_by)}
+              </dd>
+            </div>
+            <div>
+              <dt>Approved by</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(pkg.approved_by)}
+              </dd>
+            </div>
+            <div>
+              <dt>Snapshot digest</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(pkg.snapshot_digest)}
+              </dd>
+            </div>
+            <div>
+              <dt>Manifest digest</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(pkg.manifest_digest)}
+              </dd>
+            </div>
+            <div>
+              <dt>Package hash</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {renderScalar(pkg.package_hash)}
+              </dd>
+            </div>
+            <div>
+              <dt>Signature</dt>
+              <dd className="mt-1 break-words normal-case tracking-normal text-ink">
+                {signature
+                  ? Object.entries(signature)
+                      .map(([k, v]) => `${k}: ${renderScalar(v)}`)
+                      .join(" · ")
+                  : "not supplied"}
+              </dd>
+            </div>
+            <div>
+              <dt>Supersedes</dt>
+              <dd className="mt-1 break-all normal-case tracking-normal text-ink">
+                {pkg.supersedes_package_id ? shortId(pkg.supersedes_package_id) : "—"}
+              </dd>
+            </div>
+          </dl>
         </div>
-      ) : null}
-      {message ? <p data-testid={`package-message-${pkg.id}`}>{message}</p> : null}
-      {error ? <ApiErrorView error={error} /> : null}
+
+        <aside className="min-w-0 border-t border-rule/70 pt-5 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          {pkg.status === "requested" ? (
+            <div>
+              <p className="ledger-kicker">Disclosure and build</p>
+              <div className="mt-3">
+                <Field label="Approval reason" htmlFor={`package-approve-reason-input-${pkg.id}`}>
+                  <input
+                    id={`package-approve-reason-input-${pkg.id}`}
+                    aria-label={`approval reason for ${pkg.id}`}
+                    value={approveReason}
+                    onChange={(e) => setApproveReason(e.target.value)}
+                    data-testid={`package-approve-reason-${pkg.id}`}
+                    className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+              </div>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <Button
+                  onClick={() => void approve()}
+                  disabled={busy}
+                  data-testid={`package-approve-${pkg.id}`}
+                >
+                  Approve disclosure
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => void build()}
+                  disabled={busy}
+                  data-testid={`package-build-${pkg.id}`}
+                >
+                  Build
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          {pkg.status === "ready" ? (
+            <div>
+              <p className="ledger-kicker">Authorized download</p>
+              <p className="mt-2 text-sm leading-6 text-ink-soft">
+                Download through the backend, then verify the returned package bytes.
+              </p>
+              <Button
+                className="mt-4"
+                onClick={() => void downloadAndVerify()}
+                disabled={busy}
+                data-testid={`package-download-${pkg.id}`}
+              >
+                Download + verify
+              </Button>
+              {verifying ? (
+                <p
+                  data-testid={`package-verifying-${pkg.id}`}
+                  className="mt-3 font-mono text-[0.6rem] uppercase tracking-[0.12em] text-ink-soft"
+                >
+                  Verifying package…
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {pkg.status !== "requested" && pkg.status !== "ready" ? (
+            <p className="text-sm leading-6 text-ink-soft">
+              This package has no available review action in the current workspace.
+            </p>
+          ) : null}
+
+          {message ? (
+            <p
+              data-testid={`package-message-${pkg.id}`}
+              className="mt-4 border-l-2 border-success/50 pl-3 text-sm leading-6 text-ink-soft"
+            >
+              {message}
+            </p>
+          ) : null}
+          {error ? (
+            <div className="mt-4">
+              <ApiErrorView error={error} />
+            </div>
+          ) : null}
+        </aside>
+      </div>
+
       {verification ? (
-        <div data-testid={`package-verification-${pkg.id}`} aria-label="Package verification result">
-          <p data-testid={`package-verdict-${pkg.id}`}>
+        <div
+          data-testid={`package-verification-${pkg.id}`}
+          aria-label="Package verification result"
+          className="border-t border-rule/70 bg-paper-deep/20 p-4 sm:p-5"
+        >
+          <p
+            data-testid={`package-verdict-${pkg.id}`}
+            className={`border-l-2 pl-3 text-sm font-semibold leading-6 ${
+              verification.ok ? "border-success/60 text-success" : "border-danger/60 text-danger"
+            }`}
+          >
             {verification.ok
               ? "Integrity holds for this package."
               : `Integrity check failed: ${verification.errors.join("; ")}`}
           </p>
-          <ul>
+          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
             {verification.checks.map((c) => (
-              <li key={c.name} data-testid={`package-check-${pkg.id}-${c.name}`}>
+              <li
+                key={c.name}
+                data-testid={`package-check-${pkg.id}-${c.name}`}
+                className="border border-rule bg-paper/50 px-3 py-2 font-mono text-[0.6rem] leading-5 text-ink-soft"
+              >
                 {c.name}: {c.pass ? "pass" : "FAIL"}
                 {c.detail ? ` — ${c.detail}` : ""}
               </li>
             ))}
           </ul>
-          {verification.warnings.length > 0 ? <p>warnings: {verification.warnings.join("; ")}</p> : null}
-          <p data-testid={`package-disclaimer-${pkg.id}`}>
-            {verification.disclaimer} — integrity verification says nothing about whether any claim is true.
+          {verification.warnings.length > 0 ? (
+            <p className="mt-3 text-sm leading-6 text-stamp">
+              warnings: {verification.warnings.join("; ")}
+            </p>
+          ) : null}
+          <p
+            data-testid={`package-disclaimer-${pkg.id}`}
+            className="mt-4 border-t border-rule/70 pt-3 text-xs leading-5 text-ink-soft"
+          >
+            {verification.disclaimer} — integrity verification says nothing about whether any claim
+            is true.
           </p>
         </div>
       ) : null}
