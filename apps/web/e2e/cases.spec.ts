@@ -15,6 +15,14 @@ const CASES = [
   },
 ];
 
+// Presentation-only fixtures must select a workspace explicitly. Real API
+// verification lives in e2e/p0, not these existing stubbed journeys.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("civictrace.workspaceId", "ws-1");
+  });
+});
+
 test("case register lists visible cases with links into the case workspace", async ({ page }) => {
   await page.route("**/api/v1/ai/operations**", (route) =>
     route.fulfill({

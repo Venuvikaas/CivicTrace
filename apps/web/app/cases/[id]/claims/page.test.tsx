@@ -42,16 +42,14 @@ afterEach(() => {
 });
 
 describe("ClaimsBoardPage", () => {
-  test("loads the register on demand and links each claim to its dossier", async () => {
+  test("loads the register on mount and links each claim to its dossier", async () => {
     const fetchMock = vi.fn(() => jsonResponse(CLAIMS));
     vi.stubGlobal("fetch", fetchMock);
 
     render(<ClaimsBoardPage />);
 
     expect(screen.getByText("The claim register is not loaded")).toBeDefined();
-    expect(fetchMock).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(fetchMock).toHaveBeenCalled();
 
     const link = await screen.findByTestId("claim-link-claim-1");
     expect(link.getAttribute("href")).toBe("/cases/case-1/claims/claim-1");
@@ -104,7 +102,7 @@ describe("ClaimsBoardPage", () => {
       scope: "M-04 / LI-042",
     });
     expect(screen.getByText("No claims in this case yet")).toBeDefined();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   test("shows a load failure without pretending the register is empty", async () => {

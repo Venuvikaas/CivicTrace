@@ -361,6 +361,13 @@ export default function ExportPage() {
         Verification attests package integrity only — never the truth of any claim.
       </p>
 
+      <section data-testid="export-audit-limitations" className="border border-stamp/40 bg-stamp/10 p-4 text-sm leading-6">
+        <strong>Development export limitations.</strong> The backend audit identified unresolved
+        redaction-coverage and package-signature trust defects. A successful current verifier
+        result must not be presented as secure disclosure or independent authentication.
+        Existing review and disclosure gates still apply.
+      </section>
+
       <LedgerPanel aria-label="Claim context">
         <PanelHeader
           eyebrow="01 / Claim context"

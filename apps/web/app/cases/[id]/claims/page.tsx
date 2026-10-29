@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Badge,
   Button,
+  ButtonLink,
   FIELD_CONTROL_CLASS,
   Field,
   LedgerPanel,
@@ -43,19 +44,32 @@ export default function ClaimsBoardPage() {
   const [hasLoaded, setHasLoaded] = useState(false);
   const { workspaceId: ws, caseId } = useCase();
 
-  async function refresh() {
+  const requestSequence = useRef(0);
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const sequence = ++requestSequence.current;
     setError(null);
     try {
       const body = await apiFetch<{ items: Claim[] }>(
         `/cases/${caseId}/claims?workspace_id=${ws}`,
+        { signal },
       );
+      if (signal?.aborted || sequence !== requestSequence.current) return;
       setClaims(body.items);
       setHasLoaded(true);
     } catch (e) {
+      if (signal?.aborted || sequence !== requestSequence.current) return;
       setError(e as ApiError);
       setMessage(`load failed: ${(e as ApiError).status}`);
     }
-  }
+  }, [ws, caseId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setClaims([]);
+    setHasLoaded(false);
+    void refresh(controller.signal);
+    return () => { requestSequence.current += 1; controller.abort(); };
+  }, [refresh]);
 
   async function create() {
     setMessage("creating…");
@@ -95,9 +109,12 @@ export default function ClaimsBoardPage() {
         title="Claim board"
         description="Assertions under review in this case, with their authoritative workflow state and version trail."
         actions={
+          <div className="flex flex-wrap gap-3">
+          <ButtonLink href={`/cases/${caseId}`} variant="quiet">Case overview</ButtonLink>
           <Button variant="secondary" onClick={() => void refresh()}>
             Refresh
           </Button>
+          </div>
         }
       />
 

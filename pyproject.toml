@@ -19,12 +19,12 @@ dependencies = [
   "pyjwt[crypto]>=2.8",
   "python-json-logger>=2.0",
   "pymupdf>=1.24",
-  "paddleocr>=2.7",
-  "paddlepaddle>=2.6",
   "dramatiq>=1.17",
 ]
 
 [project.optional-dependencies]
+# The existing lazy OCR adapter is optional for local manual/native-PDF use.
+ocr = ["paddleocr>=2.7", "paddlepaddle>=2.6"]
 dev = [
   "pytest>=8",
   "pytest-asyncio>=0.23",

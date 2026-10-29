@@ -10207,7 +10207,7 @@
     },
     "/api/v1/health/ready": {
       "get": {
-        "description": "Readiness: dependencies reachable. Phase 0 reports static skeleton status.",
+        "description": "Manual-workbench prerequisites; never initializes schema or storage.",
         "operationId": "ready_api_v1_health_ready_get",
         "responses": {
           "200": {
@@ -10221,6 +10221,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "503": {
+            "description": "Manual-workbench prerequisite unavailable"
           }
         },
         "summary": "Ready",

@@ -1,5 +1,25 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Live investigation milestone
+
+CASE-01/02, EVT-03/05, RET-01/03/08 and the REC-02/07 partial local journey have
+live evidence in [Riverside demonstration](demo-investigation.md), backed by
+`tests/test_investigation_demo.py` and the opt-in investigation Playwright suite.
+Actual uploaded native PDFs, versions, proposed citations and provisional
+computations persist. Human confirmation, independent review and trustworthy
+disclosure remain blocked/unverified; no broader security or production gate is
+closed by this milestone. ADR 022 records these boundaries.
+
+## P0 localhost recovery
+
+FND-01/FND-02 and the CASE-01 local slice have focused coverage in
+`tests/test_p0_local_dev.py`, `tests/test_api_health.py`, workspace-context tests
+and opt-in `apps/web/playwright.p0.config.ts` real-backend journeys. ADR 021 and
+the local-dev runbook define setup, configuration precedence, initialization
+safety, workspace gating and verification. This supplements historical rows;
+it does not close the broader security, RLS, domain, worker or export findings.
+Current commands and executed results: [P0 verification record](p0-localhost-verification.md).
+
 Source: `CivicTrace_Revised_Product_Idea.md`. Status: done = verified by test/artifact;
 partial = implemented with known gap; pending = not yet started.
 

@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy.orm import Session
 
 from apps.api.config import settings
+from apps.api.deps import get_session
 from apps.api.metrics import snapshot as metrics_snapshot
+from apps.api.readiness import core_readiness
 
 router = APIRouter(tags=["system"])
 
@@ -18,16 +23,19 @@ def live() -> dict[str, str]:
     return {"status": "alive"}
 
 
-@router.get("/health/ready")
-def ready() -> dict[str, object]:
-    """Readiness: dependencies reachable. Phase 0 reports static skeleton status."""
+@router.get(
+    "/health/ready", responses={503: {"description": "Manual-workbench prerequisite unavailable"}}
+)
+def ready(
+    response: Response, session: Annotated[Session, Depends(get_session)]
+) -> dict[str, object]:
+    """Manual-workbench prerequisites; never initializes schema or storage."""
+    ok, checks, detail = core_readiness(session)
+    response.status_code = 200 if ok else 503
     return {
-        "status": "ready",
-        "checks": {
-            "database": "not_checked_phase0",
-            "redis": "not_checked_phase0",
-            "object_storage": "not_checked_phase0",
-        },
+        "status": "ready" if ok else "not_ready",
+        "checks": checks,
+        "detail": detail,
     }
 
 

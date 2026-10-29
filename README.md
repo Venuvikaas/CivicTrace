@@ -106,6 +106,18 @@ Implemented and tested controls (see `docs/threat-model/threat-model.md`):
 
 ## Quickstart
 
+For a populated localhost investigation, see the
+[Riverside live demonstration](docs/demo-investigation.md): five explicitly
+synthetic PDFs, stored evidence links, actual search, a provisional quantity
+comparison, and visible review/export blockers. It uses the persistent local
+API rather than the ephemeral canonical test harness.
+
+For Windows, follow the [local development runbook](docs/runbooks/local-dev.md):
+`python scripts/local_dev.py setup`, then explicitly initialize a new local DB
+with `.venv-local\Scripts\python.exe scripts/local_dev.py init-db`. Run its
+`api` and `web` commands in separate terminals. This manual SQLite/filesystem
+profile needs no Docker or workspace placeholder and preserves existing config/data.
+
 ```bash
 make bootstrap   # install deps, generate API client, validate config
 make dev         # API :8000, web :3000

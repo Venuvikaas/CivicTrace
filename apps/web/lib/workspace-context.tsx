@@ -6,23 +6,26 @@
  * (available: POST /workspaces, GET /workspaces/{id}/cases), so no
  * selector can be populated from real data. The provider therefore holds
  * an explicit workspace id sourced from (in priority order):
- *   1. the ``initialWorkspaceId`` prop (server layout env seeding),
- *   2. ``localStorage`` (previously confirmed workspace),
+ *   1. ``localStorage`` (the user's previously selected workspace),
+ *   2. the optional ``initialWorkspaceId`` prop (an initial default),
  * and otherwise renders a setup prompt asking for a real workspace id.
  * Nothing here fabricates workspace data; a null workspace renders an
  * explicit setup state instead of silently using a fake id.
  */
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 
 export const WORKSPACE_STORAGE_KEY = "civictrace.workspaceId";
 
-interface WorkspaceState {
-  workspaceId: string | null;
+type WorkspaceSelection =
+  | { status: "initializing" | "setup"; workspaceId: null }
+  | { status: "ready"; workspaceId: string };
+
+type WorkspaceState = WorkspaceSelection & {
   setWorkspaceId: (id: string) => void;
   clearWorkspace: () => void;
-}
+};
 
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 const CaseContext = createContext<string | null>(null);
@@ -30,7 +33,7 @@ const CaseContext = createContext<string | null>(null);
 function readStoredWorkspace(): string | null {
   try {
     const stored = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
-    return stored && stored.trim() ? stored : null;
+    return stored?.trim() || null;
   } catch {
     return null;
   }
@@ -43,11 +46,16 @@ export function WorkspaceProvider({
   initialWorkspaceId?: string | null;
   children: ReactNode;
 }): React.JSX.Element {
-  const [workspaceId, setWorkspaceIdState] = useState<string | null>(initialWorkspaceId);
+  // Server and first browser render agree; storage is read only after hydration.
+  const [selection, setSelection] = useState<WorkspaceSelection>({
+    status: "initializing",
+    workspaceId: null,
+  });
   useEffect(() => {
-    if (initialWorkspaceId) return;
-    const stored = readStoredWorkspace();
-    if (stored) setWorkspaceIdState(stored);
+    const selected = readStoredWorkspace() ?? (initialWorkspaceId?.trim() || null);
+    setSelection(selected
+      ? { status: "ready", workspaceId: selected }
+      : { status: "setup", workspaceId: null });
   }, [initialWorkspaceId]);
 
   const setWorkspaceId = useCallback((id: string) => {
@@ -58,7 +66,7 @@ export function WorkspaceProvider({
     } catch {
       /* storage unavailable: keep in-memory state only */
     }
-    setWorkspaceIdState(value);
+    setSelection({ status: "ready", workspaceId: value });
   }, []);
 
   const clearWorkspace = useCallback(() => {
@@ -67,11 +75,11 @@ export function WorkspaceProvider({
     } catch {
       /* ignore */
     }
-    setWorkspaceIdState(null);
+    setSelection({ status: "setup", workspaceId: null });
   }, []);
 
   return (
-    <WorkspaceContext.Provider value={{ workspaceId, setWorkspaceId, clearWorkspace }}>
+    <WorkspaceContext.Provider value={{ ...selection, setWorkspaceId, clearWorkspace }}>
       {children}
     </WorkspaceContext.Provider>
   );
@@ -81,6 +89,28 @@ export function useWorkspace(): WorkspaceState {
   const ctx = useContext(WorkspaceContext);
   if (!ctx) throw new Error("useWorkspace must be used within WorkspaceProvider");
   return ctx;
+}
+
+/** Gate the /cases tree before any child can call a workspace-dependent hook. */
+export function WorkspaceGate({ children }: { children: ReactNode }): React.JSX.Element {
+  const workspace = useWorkspace();
+  if (workspace.status === "initializing") {
+    return <p role="status" data-testid="workspace-loading">Loading workspace selection…</p>;
+  }
+  if (workspace.status === "setup") {
+    return (
+      <section data-testid="workspace-required" aria-label="Workspace required">
+        <h1 className="font-display text-3xl">Select a workspace</h1>
+        <p className="mt-3 text-sm text-ink-soft">
+          Enter a real workspace id in the workspace setup above. Create one through the
+          API at <a href="/api/v1/docs" className="underline">API docs</a> if needed,
+          using the same identity as this browser. Selecting an id does not grant access.
+        </p>
+      </section>
+    );
+  }
+  // Discard old workspace page state when switching.
+  return <Fragment key={workspace.workspaceId}>{children}</Fragment>;
 }
 
 /** Workspace id or throw: pages must not silently fall back to a fake id. */
@@ -145,7 +175,10 @@ function WorkspaceSetup(): React.JSX.Element {
 }
 
 export function WorkspaceBadge(): React.JSX.Element {
-  const { workspaceId, clearWorkspace } = useWorkspace();
+  const { status, workspaceId, clearWorkspace } = useWorkspace();
+  if (status === "initializing") {
+    return <span role="status" data-testid="workspace-initializing">Loading workspace…</span>;
+  }
   if (!workspaceId) return <WorkspaceSetup />;
   return (
     <div
@@ -173,6 +206,7 @@ export function WorkspaceBadge(): React.JSX.Element {
 }
 
 const CASE_SECTIONS = [
+  "overview",
   "claims",
   "sources",
   "search",
@@ -214,11 +248,11 @@ export function CaseNav({
         className="mx-auto flex max-w-6xl flex-wrap items-center gap-1 px-4 py-2 sm:px-6"
       >
         {CASE_SECTIONS.map((section) => {
-          const active = section === activeSection;
+          const active = section === "overview" ? !activeSection : section === activeSection;
           return (
             <a
               key={section}
-              href={`/cases/${caseId}/${section}`}
+              href={section === "overview" ? `/cases/${caseId}` : `/cases/${caseId}/${section}`}
               aria-current={active ? "page" : undefined}
               className={`whitespace-nowrap rounded-sm px-2 py-1 font-mono text-[0.6rem] uppercase tracking-[0.14em] transition-colors ${
                 active

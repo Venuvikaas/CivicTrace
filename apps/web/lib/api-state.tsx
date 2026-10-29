@@ -88,6 +88,10 @@ export function ApiErrorView({
         <p className="ledger-kicker text-stamp">Connection / Network error</p>
         <h2 className="mt-2 font-display text-3xl text-ink">Network error</h2>
         <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">{error.detail}</p>
+        <p className="mt-3 text-sm text-ink-soft">
+          Check that FastAPI is running and the API proxy URL is correct. From the repository
+          root run <code>.venv-local\Scripts\python.exe scripts/local_dev.py doctor</code>.
+        </p>
         {onRetry ? (
           <Button variant="secondary" onClick={onRetry} className="mt-5">
             Retry
@@ -108,6 +112,13 @@ export function ApiErrorView({
         {error.code ? `${error.code}: ` : ""}
         {error.detail}
       </p>
+      {error.status >= 500 ? (
+        <p data-testid="api-startup-help" className="mt-3 text-sm text-ink-soft">
+          The API or its proxy is unavailable or unhealthy. Check the API terminal and run
+          <code> .venv-local\Scripts\python.exe scripts/local_dev.py doctor</code> from the repository root.
+          Health details: <a href="/api/v1/health/ready" className="underline">API readiness</a>.
+        </p>
+      ) : null}
       {error.correlationId ? (
         <p className="mt-4 font-mono text-[0.65rem] uppercase tracking-[0.12em] text-ink-soft">
           Reference: <code className="text-ink">{error.correlationId}</code>

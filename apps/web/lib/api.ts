@@ -61,7 +61,7 @@ export interface ApiConfig {
 }
 
 const DEFAULT_SAME_ORIGIN_BASE = "/api/v1";
-const FALLBACK_SERVER_BASE = "http://localhost:8000/api/v1";
+const FALLBACK_SERVER_BASE = "http://127.0.0.1:8000/api/v1";
 
 let activeConfig: ApiConfig = {};
 

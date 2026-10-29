@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { DocumentViewer } from "./DocumentViewer";
 import type { SelectedRegion } from "./types";
@@ -53,6 +53,27 @@ afterEach(() => {
 });
 
 describe("DocumentViewer", () => {
+  test("observes available width after loading and preserves bbox scaling when zoom changes", async () => {
+    stubFetch();
+    let resized: ResizeObserverCallback = () => {};
+    const observe = vi.fn();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { resized = callback; }
+      observe = observe;
+      disconnect = vi.fn();
+    });
+    render(<DocumentViewer versionId="ver-1" workspaceId="ws-1" />);
+    const viewer = await screen.findByTestId("document-viewer");
+    expect(observe).toHaveBeenCalledWith(viewer);
+    await screen.findByTestId("region-box-reg-a");
+    act(() => resized([{ contentRect: { width: 480 } } as ResizeObserverEntry], {} as ResizeObserver));
+    expect(parseFloat(screen.getByTestId("region-box-reg-a").style.left)).toBeCloseTo(72 * 480 / 612);
+    fireEvent.click(screen.getByTestId("zoom-in"));
+    expect(parseFloat(screen.getByTestId("region-box-reg-a").style.left)).toBeCloseTo(72 * 600 / 612);
+    fireEvent.click(screen.getByTestId("zoom-reset"));
+    expect(parseFloat(screen.getByTestId("region-box-reg-a").style.left)).toBeCloseTo(72 * 480 / 612);
+  });
+
   test("loads pages, shows indicator, and overlays current-page regions", async () => {
     stubFetch();
     render(<DocumentViewer versionId="ver-1" workspaceId="ws-1" />);

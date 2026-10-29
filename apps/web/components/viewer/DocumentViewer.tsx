@@ -9,7 +9,7 @@
  * linking UI is built here.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, apiFetch } from "../../lib/api";
 import { ApiErrorView, LoadingState } from "../../lib/api-state";
 import { PdfPageCanvas } from "./PdfPageCanvas";
@@ -43,19 +43,18 @@ export function DocumentViewer({
   const [selected, setSelected] = useState<SelectedRegion | null>(null);
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(FALLBACK_WIDTH_PX);
-  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
 
   // Fit-width measuring; jsdom/tests keep the fallback width.
   useEffect(() => {
-    const el = containerRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!container || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver((entries) => {
       const width = entries[0]?.contentRect.width;
       if (width && width > 0) setContainerWidth(width);
     });
-    observer.observe(el);
+    observer.observe(container);
     return () => observer.disconnect();
-  }, []);
+  }, [container]);
 
   // Source-version change clears page/region/selection state and refetches.
   useEffect(() => {
@@ -166,7 +165,7 @@ export function DocumentViewer({
     : null;
 
   return (
-    <section data-testid="document-viewer" aria-label="Document viewer">
+    <section ref={setContainer} data-testid="document-viewer" aria-label="Document viewer" style={{ width: "100%", minWidth: 0 }}>
       <div>
         <button onClick={() => goTo(pageIndex - 1)} disabled={pageIndex === 0} aria-label="previous page" data-testid="page-prev">
           Prev
@@ -202,7 +201,8 @@ export function DocumentViewer({
       ) : pdfLoading || !pdf ? (
         <LoadingState message="Loading PDF…" />
       ) : page && layout ? (
-        <div ref={containerRef} style={{ position: "relative", width: layout.displayWidth }}>
+        <div style={{ maxWidth: "100%", overflow: "auto" }}>
+        <div style={{ position: "relative", width: layout.displayWidth }}>
           <PdfPageCanvas
             pdf={pdf}
             pageNumber={pageIndex + 1}
@@ -217,6 +217,7 @@ export function DocumentViewer({
             selectedId={selected?.region.id ?? null}
             onSelect={handleSelect}
           />
+        </div>
         </div>
       ) : null}
       {regionsLoading ? <p data-testid="regions-loading">Loading regions…</p> : null}

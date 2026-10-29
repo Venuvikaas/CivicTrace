@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import {
   CaseNav,
@@ -7,6 +8,7 @@ import {
   useWorkspace,
   WORKSPACE_STORAGE_KEY,
   WorkspaceBadge,
+  WorkspaceGate,
   WorkspaceProvider,
 } from "./workspace-context";
 
@@ -30,6 +32,60 @@ beforeEach(() => {
 });
 
 describe("WorkspaceProvider", () => {
+  test("server render gates workspace-dependent pages before hydration", () => {
+    const html = renderToString(
+      <WorkspaceProvider><WorkspaceGate><CaseProbe /></WorkspaceGate></WorkspaceProvider>,
+    );
+    expect(html).toContain("workspace-loading");
+    expect(html).not.toContain("case-probe");
+  });
+
+  test("missing selection never mounts a dependent page", () => {
+    render(
+      <WorkspaceProvider>
+        <WorkspaceBadge />
+        <WorkspaceGate><CaseScope caseId="case-7"><CaseProbe /></CaseScope></WorkspaceGate>
+      </WorkspaceProvider>,
+    );
+    expect(screen.getByTestId("workspace-required")).toBeDefined();
+    expect(screen.queryByTestId("case-probe")).toBeNull();
+    fireEvent.change(screen.getByLabelText("workspace id"), { target: { value: "   " } });
+    fireEvent.click(screen.getByText("Use workspace"));
+    expect(screen.queryByTestId("case-probe")).toBeNull();
+  });
+
+  test("storage-only navigation and refresh mount safely after hydration", () => {
+    window.localStorage.setItem(WORKSPACE_STORAGE_KEY, "ws-stored");
+    const tree = (
+      <WorkspaceProvider>
+        <WorkspaceGate><CaseScope caseId="case-7"><CaseProbe /></CaseScope></WorkspaceGate>
+      </WorkspaceProvider>
+    );
+    const first = render(tree);
+    expect(screen.getByTestId("case-probe").textContent).toBe("ws-stored/case-7");
+    first.unmount();
+    render(tree);
+    expect(screen.getByTestId("case-probe").textContent).toBe("ws-stored/case-7");
+  });
+
+  test("switch unmounts the old page and persists replacement across refresh", () => {
+    const tree = (
+      <WorkspaceProvider initialWorkspaceId="ws-seed">
+        <WorkspaceBadge />
+        <WorkspaceGate><CaseScope caseId="case-7"><CaseProbe /></CaseScope></WorkspaceGate>
+      </WorkspaceProvider>
+    );
+    const first = render(tree);
+    fireEvent.click(screen.getByRole("button", { name: "switch workspace" }));
+    expect(screen.queryByTestId("case-probe")).toBeNull();
+    fireEvent.change(screen.getByLabelText("workspace id"), { target: { value: " ws-replacement " } });
+    fireEvent.click(screen.getByText("Use workspace"));
+    expect(screen.getByTestId("case-probe").textContent).toBe("ws-replacement/case-7");
+    first.unmount();
+    render(tree);
+    expect(screen.getByTestId("case-probe").textContent).toBe("ws-replacement/case-7");
+  });
+
   test("renders setup prompt when no workspace is set", () => {
     render(
       <WorkspaceProvider>
@@ -89,10 +145,12 @@ describe("CaseScope", () => {
   test("case id is provided once and consumed with the workspace", () => {
     render(
       <WorkspaceProvider initialWorkspaceId="ws-1">
-        <CaseScope caseId="case-7">
-          <CaseNav />
-          <CaseProbe />
-        </CaseScope>
+        <WorkspaceGate>
+          <CaseScope caseId="case-7">
+            <CaseNav />
+            <CaseProbe />
+          </CaseScope>
+        </WorkspaceGate>
       </WorkspaceProvider>,
     );
     expect(screen.getByTestId("case-probe").textContent).toBe("ws-1/case-7");

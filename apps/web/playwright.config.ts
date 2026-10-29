@@ -1,2 +1,6 @@
 import { defineConfig } from "@playwright/test";
-export default defineConfig({ testDir: "./e2e", use: { baseURL: "http://localhost:3000" } });
+export default defineConfig({
+  testDir: "./e2e",
+  testIgnore: ["**/live/**", "**/p0/**", "**/investigation/**"],
+  use: { baseURL: "http://localhost:3000" },
+});
