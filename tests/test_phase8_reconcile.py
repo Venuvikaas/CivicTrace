@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tests.conftest import TestingSession, headers_for
+from tests.evidence_fixtures import control_input, verify_input
 
 A = headers_for("alice-p8")
 B = headers_for("bob-p8")
@@ -30,7 +31,10 @@ INVOICE_PDF = (
     b"TABLE: LI-042 | 1260 m | INR 3150000\n"
     b"%%EOF\n"
 )
-SCAN_PDF = b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+SCAN_PDF = (
+    b"%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n"
+    b"TABLE: LI-042 | 1260 m\n%%EOF\n"
+)
 
 TOLERANCE = {
     "absolute": "10",
@@ -100,7 +104,7 @@ def _region(client, ws, version_id, headers, index=0):  # type: ignore[no-untype
     return regions[index]
 
 
-def _input(version_id, target_type, target_id, raw, verification="extracted_verified"):  # type: ignore[no-untyped-def]
+def _input(version_id, target_type, target_id, raw, verification="extracted_unverified"):  # type: ignore[no-untyped-def]
     return {
         "raw": raw,
         "source_version_id": version_id,
@@ -131,20 +135,17 @@ def _setup_claim(client, ws, case, headers):  # type: ignore[no-untyped-def]
     return claim["id"], claim["versions"][0]["id"]
 
 
-def _decide(client, ws, case, headers, claim_id, role, version_id):  # type: ignore[no-untyped-def]
-    return client.post(
-        f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
-        json={
-            "claim_id": claim_id,
-            "input_role": role,
-            "scope_label": f"{role} for LI-042",
-            "dimensions": {},
-            "candidate_version_ids": [version_id],
-            "selected_version_id": version_id,
-            "reason": f"reviewer: {version_id[:8]} controls {role}",
-        },
-        headers=headers,
-    ).json()
+def _control_inputs(client, ws, case, claim_id, vid, inputs):  # type: ignore[no-untyped-def]
+    for role, citation in inputs.items():
+        decision = control_input(client, ws, case, A, claim_id, vid, role, citation)
+        assert decision["status"] == "confirmed", decision
+
+
+def _verify_inputs(client, ws, case, inputs):  # type: ignore[no-untyped-def]
+    return {
+        role: verify_input(client, ws, case, A, citation, visually_verified=True)
+        for role, citation in inputs.items()
+    }
 
 
 def test_seed_recipes_and_registry(client):  # type: ignore[no-untyped-def]
@@ -174,8 +175,6 @@ def test_golden_quantity_variance(client, store_dir):  # type: ignore[no-untyped
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "inv.pdf", "g2")
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
     body = {
         "recipe_key": "quantity_permitted_vs_invoiced",
         "claim_id": claim_id,
@@ -192,6 +191,18 @@ def test_golden_quantity_variance(client, store_dir):  # type: ignore[no-untyped
             "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
         },
     }
+    _control_inputs(client, ws, case, claim_id, version_id, body["inputs"])
+    # Legacy enums, reviewer names and visual flags do not supply durable proof.
+    for citation in body["inputs"].values():
+        citation.update(verification="extracted_verified", reviewer="alice", visually_verified=True)
+    flag_only = client.post(
+        f"/api/v1/cases/{case}/computations/validate?workspace_id={ws}", json=body, headers=A
+    ).json()
+    assert flag_only["state"] == "provisional"
+    assert sum("no durable target-bound" in r for r in flag_only["provisional"]) == 2
+    for citation in body["inputs"].values():
+        citation.pop("reviewer")
+    body["inputs"] = _verify_inputs(client, ws, case, body["inputs"])
     preview = client.post(
         f"/api/v1/cases/{case}/computations/validate?workspace_id={ws}", json=body, headers=A
     ).json()
@@ -210,16 +221,37 @@ def test_golden_quantity_variance(client, store_dir):  # type: ignore[no-untyped
         "items"
     ]
     assert len(listed) == 1  # validate persisted nothing
+    # Even with all evidence and control gates satisfied, ad-hoc rule fields
+    # cannot manufacture an approved conversion rule.
+    ad_hoc = client.post(
+        f"/api/v1/cases/{case}/computations/validate?workspace_id={ws}",
+        json={
+            **body,
+            "params": {
+                "conversion_rule": {
+                    "factor": "1",
+                    "authority": "caller conversion sheet",
+                    "reviewer": "alice",
+                }
+            },
+        },
+        headers=A,
+    ).json()
+    assert ad_hoc["state"] == "provisional"
+    assert ad_hoc["provisional"] == [
+        "Ad-hoc conversion reviewer/authority fields are not an approved rule record"
+    ]
 
 
 def test_golden_amount_line(client, store_dir):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     claim_id, version_id = _setup_claim(client, ws, case, A)
-    invoice = _upload(client, ws, case, A, INVOICE_PDF, "inv.pdf", "m1")
+    invoice_pdf = INVOICE_PDF.replace(b"INR 3150000", b"INR 2500.00 | INR 10000.00 | INR 50000.00")
+    invoice = _upload(client, ws, case, A, invoice_pdf, "inv.pdf", "m1")
     qty = _cell(client, ws, invoice["version_id"], A, "1260 m")
-    amount = _cell(client, ws, invoice["version_id"], A, "INR 3150000")
-    _decide(client, ws, case, A, claim_id, "quantity", invoice["version_id"])
-    _decide(client, ws, case, A, claim_id, "rate", invoice["version_id"])
+    rate = _cell(client, ws, invoice["version_id"], A, "INR 2500.00")
+    tax = _cell(client, ws, invoice["version_id"], A, "INR 10000.00")
+    retention = _cell(client, ws, invoice["version_id"], A, "INR 50000.00")
     body = {
         "recipe_key": "amount_line_recomputation",
         "claim_id": claim_id,
@@ -227,19 +259,31 @@ def test_golden_amount_line(client, store_dir):  # type: ignore[no-untyped-def]
         "assumptions": [],
         "inputs": {
             "quantity": _input(invoice["version_id"], "table_cell", qty["id"], "1260 m"),
-            "rate": _input(invoice["version_id"], "table_cell", amount["id"], "INR 2500.00"),
-            "tax": _input(invoice["version_id"], "table_cell", amount["id"], "INR 10000.00"),
-            "retention": _input(invoice["version_id"], "table_cell", amount["id"], "INR 50000.00"),
+            "rate": _input(invoice["version_id"], "table_cell", rate["id"], "INR 2500.00"),
+            "tax": _input(invoice["version_id"], "table_cell", tax["id"], "INR 10000.00"),
+            "retention": _input(
+                invoice["version_id"], "table_cell", retention["id"], "INR 50000.00"
+            ),
         },
     }
+    body["inputs"] = _verify_inputs(client, ws, case, body["inputs"])
+    _control_inputs(
+        client,
+        ws,
+        case,
+        claim_id,
+        version_id,
+        {role: body["inputs"][role] for role in ("quantity", "rate")},
+    )
     ran = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}", json=body, headers=A
     ).json()
+    assert ran["state"] == "complete", ran
     assert ran["outputs"]["gross"] == "3150000.00"
     assert ran["outputs"]["net"] == "3090000.00"
     assert ran["outputs"]["currency"] == "INR"
     # Currency mismatch is rejected: no implicit conversion.
-    body["inputs"]["tax"] = _input(invoice["version_id"], "table_cell", amount["id"], "USD 10.00")
+    body["inputs"]["tax"] = _input(invoice["version_id"], "table_cell", tax["id"], "USD 10.00")
     bad = client.post(f"/api/v1/cases/{case}/computations?workspace_id={ws}", json=body, headers=A)
     assert bad.status_code == 422 and bad.json()["code"] == "currency_mismatch"
 
@@ -247,24 +291,30 @@ def test_golden_amount_line(client, store_dir):  # type: ignore[no-untyped-def]
 def test_milestone_and_identifier_recipes(client, store_dir):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     claim_id, version_id = _setup_claim(client, ws, case, A)
-    amend = _upload(client, ws, case, A, AMEND_PDF, "a.pdf", "d1")
-    region = _region(client, ws, amend["version_id"], A)
-    _decide(client, ws, case, A, claim_id, "planned", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "actual", amend["version_id"])
+    dates_pdf = AMEND_PDF.replace(
+        b"TABLE: LI-042 | 1200 m | INR 2500",
+        b"TABLE: LI-042 | 2024-06-01 | 2024-06-03 | li 042",
+    )
+    amend = _upload(client, ws, case, A, dates_pdf, "dates.pdf", "d1")
+    planned = _cell(client, ws, amend["version_id"], A, "2024-06-01")
+    actual = _cell(client, ws, amend["version_id"], A, "2024-06-03")
     base = {
         "claim_id": claim_id,
         "claim_version_id": version_id,
         "assumptions": [],
         "inputs": {
-            "planned": _input(amend["version_id"], "region", region["id"], "2024-06-01"),
-            "actual": _input(amend["version_id"], "region", region["id"], "2024-06-03"),
+            "planned": _input(amend["version_id"], "table_cell", planned["id"], "2024-06-01"),
+            "actual": _input(amend["version_id"], "table_cell", actual["id"], "2024-06-03"),
         },
     }
+    base["inputs"] = _verify_inputs(client, ws, case, base["inputs"])
+    _control_inputs(client, ws, case, claim_id, version_id, base["inputs"])
     calendar = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
         json={"recipe_key": "milestone_date_comparison", **base},
         headers=A,
     ).json()
+    assert calendar["state"] == "complete", calendar
     assert calendar["outputs"]["variance_days"] == 2  # Sat -> Mon calendar days
     business = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
@@ -275,6 +325,7 @@ def test_milestone_and_identifier_recipes(client, store_dir):  # type: ignore[no
         },
         headers=A,
     ).json()
+    assert business["state"] == "complete", business
     assert business["outputs"]["variance_days"] == 1  # weekend skipped
     inclusive = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
@@ -285,6 +336,7 @@ def test_milestone_and_identifier_recipes(client, store_dir):  # type: ignore[no
         },
         headers=A,
     ).json()
+    assert inclusive["state"] == "complete", inclusive
     assert inclusive["outputs"]["variance_days"] == 2
     equality = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
@@ -293,13 +345,29 @@ def test_milestone_and_identifier_recipes(client, store_dir):  # type: ignore[no
             "claim_id": claim_id,
             "claim_version_id": version_id,
             "assumptions": [],
-            "inputs": {
-                "first": _input(amend["version_id"], "region", region["id"], "LI-042"),
-                "second": _input(amend["version_id"], "region", region["id"], "li 042"),
-            },
+            "inputs": _verify_inputs(
+                client,
+                ws,
+                case,
+                {
+                    "first": _input(
+                        amend["version_id"],
+                        "table_cell",
+                        _cell(client, ws, amend["version_id"], A, "LI-042")["id"],
+                        "LI-042",
+                    ),
+                    "second": _input(
+                        amend["version_id"],
+                        "table_cell",
+                        _cell(client, ws, amend["version_id"], A, "li 042")["id"],
+                        "li 042",
+                    ),
+                },
+            ),
         },
         headers=A,
     ).json()
+    assert equality["state"] == "complete", equality
     assert equality["outputs"]["equal"] is True
     assert equality["outputs"]["first"] == "LI042"
 
@@ -311,8 +379,17 @@ def test_unit_conversion_registry_and_human_rule(client, store_dir):  # type: ig
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "i.pdf", "u2")
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
+    _control_inputs(
+        client,
+        ws,
+        case,
+        claim_id,
+        version_id,
+        {
+            "permitted": _input(amend["version_id"], "table_cell", amend_cell["id"], "1200 m"),
+            "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
+        },
+    )
 
     def _run(permitted_raw, invoiced_raw, params=None):  # type: ignore[no-untyped-def]
         return client.post(
@@ -340,6 +417,7 @@ def test_unit_conversion_registry_and_human_rule(client, store_dir):  # type: ig
     assert mm.json()["outputs"]["delta"] == "60.000"  # mm scale preserved
     assert mm.json()["outputs"]["invoiced"] == "1260.000 m"
     assert "mm" in mm.json()["outputs"]["conversion"]["before"]
+    assert mm.json()["state"] == "provisional"  # converted caller value is not verified evidence
     unknown = _run("5 furlongs", "1260 m")
     assert unknown.status_code == 422 and unknown.json()["code"] == "unknown_unit"
     # Human rule bridges known-dimension gaps absent from the registry.
@@ -354,13 +432,17 @@ def test_unit_conversion_registry_and_human_rule(client, store_dir):  # type: ig
             }
         },
     )
-    assert days.json()["state"] == "complete"
+    assert days.json()["state"] == "provisional"
+    assert (
+        "Ad-hoc conversion reviewer/authority fields are not an approved rule record"
+        in (days.json()["provisional_reasons"])
+    )
     assert days.json()["outputs"]["delta"] == "0"
     assert days.json()["outputs"]["conversion"]["reviewer"] == "alice"
     norule = _run("2 days", "2 day")
     assert norule.status_code == 422
     assert norule.json()["code"] == "unsupported_conversion"
-    # Human rule bridges known-dimension gaps absent from the registry.
+    # Registry conversion remains deterministic even on provisional inputs.
     kg = _run("1200 m", "1500 cm")
     assert kg.json()["outputs"]["delta"] == "-1185.00"  # cm scale preserved
     bad_human = _run("1200 m", "1500 cm", params={"conversion_rule": {"factor": "2"}})
@@ -375,8 +457,6 @@ def test_float_and_tolerance_validation(client, store_dir):  # type: ignore[no-u
     claim_id, version_id = _setup_claim(client, ws, case, A)
     amend = _upload(client, ws, case, A, AMEND_PDF, "a.pdf", "f1")
     cell = _cell(client, ws, amend["version_id"], A, "1200 m")
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", amend["version_id"])
     body = {
         "recipe_key": "quantity_permitted_vs_invoiced",
         "claim_id": claim_id,
@@ -406,8 +486,6 @@ def test_unverified_input_provisional_then_corrected(client, store_dir):  # type
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     scan_region = _region(client, ws, scan["version_id"], A)
     assert scan_region["needs_visual_verification"] is True
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", scan["version_id"])
     body = {
         "recipe_key": "quantity_permitted_vs_invoiced",
         "claim_id": claim_id,
@@ -421,34 +499,64 @@ def test_unverified_input_provisional_then_corrected(client, store_dir):  # type
             ),
         },
     }
-    ran = client.post(
-        f"/api/v1/cases/{case}/computations?workspace_id={ws}", json=body, headers=A
-    ).json()
-    assert ran["state"] == "provisional"  # never complete on unverified input
-    assert any("unverified" in r for r in ran["provisional_reasons"])
-    # Reviewer correction path: propose + accept, then verify input anew.
+    body["inputs"]["permitted"] = verify_input(client, ws, case, A, body["inputs"]["permitted"])
+    # Correct and accept the exact scan region before binding control to it.
     prop = client.post(
         f"/api/v1/regions/{scan_region['id']}/corrections?workspace_id={ws}&case_id={case}",
         json={"proposed_text": "1260 m", "reason": "visual check"},
         headers=A,
-    ).json()
-    client.post(
-        f"/api/v1/corrections/{prop['id']}/accept?workspace_id={ws}&case_id={case}",
-        json={"reason": "matches scan"},
+    )
+    assert prop.status_code == 200, prop.text
+    accepted = client.post(
+        f"/api/v1/corrections/{prop.json()['id']}/accept?workspace_id={ws}&case_id={case}",
+        json={"reason": "matches synthetic scan"},
         headers=A,
     )
+    assert accepted.status_code == 200, accepted.text
+    body["inputs"]["invoiced"]["correction_annotation_id"] = prop.json()["id"]
+    visual_proof = verify_input(
+        client,
+        ws,
+        case,
+        A,
+        body["inputs"]["invoiced"],
+        visually_verified=True,
+        correction_annotation_id=prop.json()["id"],
+    )
+    _control_inputs(
+        client,
+        ws,
+        case,
+        claim_id,
+        version_id,
+        {
+            **body["inputs"],
+            "invoiced": visual_proof,
+        },
+    )
+    ran = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}", json=body, headers=A
+    ).json()
+    assert ran["state"] == "provisional"  # never complete on unverified input
+    assert any("no durable target-bound" in r for r in ran["provisional_reasons"])
+    # Reviewer verification appends a run; the provisional run is never rewritten.
     verified = client.post(
         f"/api/v1/computations/{ran['id']}/inputs/verify?workspace_id={ws}&case_id={case}",
         json={
             "role": "invoiced",
             "verification": "corrected",
-            "reviewer": "alice",
-            "correction_annotation_id": prop["id"],
+            "verification_id": visual_proof["verification_id"],
+            "correction_annotation_id": prop.json()["id"],
+            "reason": "accepted exact-region correction checked visually",
         },
         headers=A,
     ).json()
     assert verified["state"] == "complete"
+    assert verified["id"] != ran["id"]
     assert verified["supersedes_id"] == ran["id"]
+    old = client.get(f"/api/v1/computations/{ran['id']}?workspace_id={ws}", headers=A).json()
+    for key in ("state", "inputs", "outputs", "result_digest"):
+        assert old[key] == ran[key]
 
 
 def test_ambiguous_and_stale_control_provisional(client, store_dir):  # type: ignore[no-untyped-def]
@@ -459,6 +567,16 @@ def test_ambiguous_and_stale_control_provisional(client, store_dir):  # type: ig
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
 
+    inputs = _verify_inputs(
+        client,
+        ws,
+        case,
+        {
+            "permitted": _input(amend["version_id"], "table_cell", amend_cell["id"], "1200 m"),
+            "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
+        },
+    )
+
     def _run():  # type: ignore[no-untyped-def]
         return client.post(
             f"/api/v1/cases/{case}/computations?workspace_id={ws}",
@@ -468,14 +586,7 @@ def test_ambiguous_and_stale_control_provisional(client, store_dir):  # type: ig
                 "claim_version_id": version_id,
                 "tolerance": dict(TOLERANCE),
                 "assumptions": [],
-                "inputs": {
-                    "permitted": _input(
-                        amend["version_id"], "table_cell", amend_cell["id"], "1200 m"
-                    ),
-                    "invoiced": _input(
-                        invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"
-                    ),
-                },
+                "inputs": inputs,
             },
             headers=A,
         ).json()
@@ -483,8 +594,7 @@ def test_ambiguous_and_stale_control_provisional(client, store_dir):  # type: ig
     first = _run()
     assert first["state"] == "provisional"  # no controlling decisions at all
     assert any("controlling" in r for r in first["provisional_reasons"])
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
+    _control_inputs(client, ws, case, claim_id, version_id, inputs)
     second = _run()
     assert second["state"] == "complete"
     # A newer version stales the decision: control can no longer be complete.
@@ -504,26 +614,38 @@ def test_superseded_and_duplicate_warnings(client, store_dir):  # type: ignore[n
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "i.pdf", "w3")
     # Decisions predate the amendment confirmation; citing the old schedule
     # afterwards must warn and stay provisional, never silently complete.
-    _decide(client, ws, case, A, claim_id, "permitted", boq["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
+    boq_cell = _cell(client, ws, boq["version_id"], A, "1000 m")
+    invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
+    inputs = _verify_inputs(
+        client,
+        ws,
+        case,
+        {
+            "permitted": _input(boq["version_id"], "table_cell", boq_cell["id"], "1000 m"),
+            "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
+        },
+    )
+    _control_inputs(client, ws, case, claim_id, version_id, inputs)
     rel = client.post(
         f"/api/v1/supersession/propose?workspace_id={ws}&case_id={case}",
         json={
             "earlier_version_id": boq["version_id"],
             "later_version_id": amend["version_id"],
             "applicability": {"line_item": "LI-042"},
-            "basis_earlier": {"target_type": "table_cell"},
-            "basis_later": {"target_type": "table_cell"},
+            "basis_earlier": inputs["permitted"],
+            "basis_later": {
+                "target_type": "table_cell",
+                "target_id": _cell(client, ws, amend["version_id"], A, "1200 m")["id"],
+            },
         },
         headers=A,
     ).json()
-    client.post(
+    reviewed = client.post(
         f"/api/v1/supersession/{rel['id']}/review?workspace_id={ws}&case_id={case}",
         json={"action": "confirm", "reason": "reviewer: A2 replaces BOQ row"},
         headers=A,
     )
-    boq_cell = _cell(client, ws, boq["version_id"], A, "1000 m")
-    invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
+    assert reviewed.status_code == 200, reviewed.text
     ran = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
         json={
@@ -532,22 +654,31 @@ def test_superseded_and_duplicate_warnings(client, store_dir):  # type: ignore[n
             "claim_version_id": version_id,
             "tolerance": dict(TOLERANCE),
             "assumptions": [],
-            "inputs": {
-                "permitted": _input(boq["version_id"], "table_cell", boq_cell["id"], "1000 m"),
-                "invoiced": _input(
-                    invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"
-                ),
-            },
+            "inputs": inputs,
         },
         headers=A,
     ).json()
     assert ran["state"] == "provisional"  # superseded input cannot be complete
-    assert any("superseded" in w for w in ran["warnings"])
-    # Duplicate bytes: same content re-acquired; warning recorded, still complete.
+    assert any("controlling" in r for r in ran["provisional_reasons"])
+    reselect_old = client.post(
+        f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
+        json={
+            "claim_id": claim_id,
+            "claim_version_id": version_id,
+            "input_role": "permitted",
+            "dimensions": {"line_item": "LI-042"},
+            "candidate_version_ids": [boq["version_id"]],
+            "selected_version_id": boq["version_id"],
+            "selected_target": inputs["permitted"],
+            "reason": "Attempt to reuse superseded original row",
+        },
+        headers=A,
+    )
+    assert reselect_old.status_code == 422 and reselect_old.json()["code"] == "superseded"
+    # Duplicate bytes retain a warning and cannot supply missing verification/control.
     dup = _upload(client, ws, case, A, INVOICE_PDF, "copy.pdf", "w4")
     assert dup["duplicate_within_case"] is True
     dup_cell = _cell(client, ws, dup["version_id"], A, "1260 m")
-    _decide(client, ws, case, A, claim_id, "invoiced_dup", dup["version_id"])
     dup_run = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
         json={
@@ -568,6 +699,7 @@ def test_superseded_and_duplicate_warnings(client, store_dir):  # type: ignore[n
         headers=A,
     )
     # Quantity/rate roles lack decisions -> provisional, but duplicate warning present.
+    assert dup_run.json()["state"] == "provisional"
     assert any("duplicate" in w for w in dup_run.json()["warnings"])
 
 
@@ -578,8 +710,6 @@ def test_replay_identical_digest(client, store_dir):  # type: ignore[no-untyped-
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "i.pdf", "r2")
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
-    _decide(client, ws, case, A, claim_id, "permitted", amend["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
     body = {
         "recipe_key": "quantity_permitted_vs_invoiced",
         "claim_id": claim_id,
@@ -591,6 +721,8 @@ def test_replay_identical_digest(client, store_dir):  # type: ignore[no-untyped-
             "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
         },
     }
+    body["inputs"] = _verify_inputs(client, ws, case, body["inputs"])
+    _control_inputs(client, ws, case, claim_id, version_id, body["inputs"])
     ran = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}", json=body, headers=A
     ).json()
@@ -611,8 +743,16 @@ def test_outdated_computation_invalidated(client, store_dir):  # type: ignore[no
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "i.pdf", "o2")
     boq_cell = _cell(client, ws, boq["version_id"], A, "1000 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
-    _decide(client, ws, case, A, claim_id, "permitted", boq["version_id"])
-    _decide(client, ws, case, A, claim_id, "invoiced", invoice["version_id"])
+    inputs = _verify_inputs(
+        client,
+        ws,
+        case,
+        {
+            "permitted": _input(boq["version_id"], "table_cell", boq_cell["id"], "1000 m"),
+            "invoiced": _input(invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"),
+        },
+    )
+    _control_inputs(client, ws, case, claim_id, version_id, inputs)
     ran = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
         json={
@@ -621,12 +761,7 @@ def test_outdated_computation_invalidated(client, store_dir):  # type: ignore[no
             "claim_version_id": version_id,
             "tolerance": dict(TOLERANCE),
             "assumptions": [],
-            "inputs": {
-                "permitted": _input(boq["version_id"], "table_cell", boq_cell["id"], "1000 m"),
-                "invoiced": _input(
-                    invoice["version_id"], "table_cell", invoice_cell["id"], "1260 m"
-                ),
-            },
+            "inputs": inputs,
         },
         headers=A,
     ).json()

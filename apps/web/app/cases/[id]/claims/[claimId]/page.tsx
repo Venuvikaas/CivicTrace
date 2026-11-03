@@ -40,6 +40,8 @@ import type {
 import { ApiError, apiFetch } from "../../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../../lib/api-state";
 import { useCase } from "../../../../../lib/workspace-context";
+import { EvidenceValueVerification, type ValueVerification } from "../../../../../components/EvidenceValueVerification";
+import { ReviewMaterialStatus, readReviewStatus, type FullReadiness } from "../../../../../components/ReviewMaterialStatus";
 
 /** Backend evidence-role vocabulary (civictrace/domain/claims.py EVIDENCE_ROLES). */
 const EVIDENCE_ROLES = [
@@ -153,12 +155,13 @@ interface RegionMeta {
   bbox: [number, number, number, number];
   raw_text?: string;
   normalized_text?: string;
+  effective_text?: string;
   confidence?: number;
   needs_visual_verification?: boolean;
 }
 
 function isLowConfidence(confidence: number | undefined, needsVisual: boolean | undefined): boolean {
-  return needsVisual === true || (typeof confidence === "number" && confidence < 0.5);
+  return needsVisual === true || (typeof confidence === "number" && confidence < 0.8);
 }
 
 /** Nonexistence-safe coverage wording (EXECUTION.md / ADR 011). */
@@ -196,6 +199,10 @@ export default function ClaimDetailPage(): React.JSX.Element {
   const rawClaimId = routeParams?.claimId;
   const claimId = Array.isArray(rawClaimId) ? (rawClaimId[0] ?? "") : (rawClaimId ?? "");
   const { workspaceId: ws, caseId } = useCase();
+  return <ClaimDossier key={JSON.stringify([ws, caseId, claimId])} ws={ws} caseId={caseId} claimId={claimId} />;
+}
+
+function ClaimDossier({ ws, caseId, claimId }: { ws: string; caseId: string; claimId: string }): React.JSX.Element {
 
   const [claim, setClaim] = useState<ClaimDto | null>(null);
   const [claimLoading, setClaimLoading] = useState(true);
@@ -205,6 +212,8 @@ export default function ClaimDetailPage(): React.JSX.Element {
   const [requirements, setRequirements] = useState<RequirementDto[]>([]);
   const [requirementsError, setRequirementsError] = useState<ApiError | null>(null);
   const [gates, setGates] = useState<string[]>([]);
+  const [readiness, setReadiness] = useState<FullReadiness | null>(null);
+  const [readinessError, setReadinessError] = useState<ApiError | null>(null);
   const [links, setLinks] = useState<LinkDto[]>([]);
   const [linksLoading, setLinksLoading] = useState(false);
   const [linksError, setLinksError] = useState<ApiError | null>(null);
@@ -279,20 +288,25 @@ export default function ClaimDetailPage(): React.JSX.Element {
   const refreshContext = useCallback(async () => {
     const my = (requestSeq.current += 1);
     setRequirementsError(null);
+    setReadiness(null);
+    setReadinessError(null);
+    let reviewError: ApiError | null = null;
     try {
       const [detail, reqs, readiness, tmpl] = await Promise.all([
         apiFetch<ClaimDto>(`/claims/${claimId}?workspace_id=${ws}`),
         apiFetch<{ items: RequirementDto[] }>(`/claims/${claimId}/requirements?workspace_id=${ws}`),
-        apiFetch<{ unmet_gates: string[] }>(
-          `/claims/${claimId}/readiness?workspace_id=${ws}&case_id=${caseId}`,
-        ),
+        apiFetch<FullReadiness>(
+          `/claims/${claimId}/readiness/full?workspace_id=${ws}&case_id=${caseId}`,
+        ).catch((e: ApiError) => { reviewError = e; return null; }),
         apiFetch<{ items: TemplateDto[] }>(`/templates?workspace_id=${ws}`),
       ]);
       if (my !== requestSeq.current) return;
       setClaim(detail);
       setClaimError(null);
       setRequirements(reqs.items);
-      setGates(readiness.unmet_gates);
+      setGates(readiness?.unmet_gates ?? []);
+      setReadiness(readiness);
+      setReadinessError(reviewError);
       setTemplates(tmpl.items);
       setTemplatesError(null);
       const current =
@@ -310,6 +324,7 @@ export default function ClaimDetailPage(): React.JSX.Element {
   }, [claimId, ws, caseId, claim, refreshLinks]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear previous readiness before the sequence-guarded claim refresh; do not defer this reset.
     void refreshContext();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claimId, ws, caseId]);
@@ -317,6 +332,7 @@ export default function ClaimDetailPage(): React.JSX.Element {
   // Viewer picker: load sources once, then versions for the chosen source.
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the previous scope's picker error before fetching; request cleanup guards late responses.
     setPickerError(null);
     apiFetch<{ items: SourceSummary[] }>(`/cases/${caseId}/sources?workspace_id=${ws}`)
       .then((body) => {
@@ -335,6 +351,7 @@ export default function ClaimDetailPage(): React.JSX.Element {
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Clear prior-source choices immediately; retaining them during the request could expose stale selections.
     setSourceVersions([]);
     if (!sourceId) {
       setLinkVersionId("");
@@ -664,12 +681,12 @@ export default function ClaimDetailPage(): React.JSX.Element {
               title="Unmet readiness gates"
               description="Gate results are server-owned and shown without local interpretation."
               actions={
-                <Badge tone={gates.length > 0 ? "warning" : "success"}>
-                  {gates.length > 0 ? `${gates.length} unmet` : "clear"}
+                <Badge tone={!readiness || gates.length > 0 ? "warning" : "neutral"}>
+                  {!readiness ? "unknown" : gates.length > 0 ? `${gates.length} unmet` : "preparation gates clear"}
                 </Badge>
               }
             />
-            {gates.length > 0 ? (
+            {!readiness ? <p className="p-5 text-sm text-ink-soft">Readiness unavailable. Source browsing remains available.</p> : gates.length > 0 ? (
               <ol className="divide-y divide-rule/70">
                 {gates.map((g, index) => (
                   <li key={g} className="flex gap-3 px-5 py-4 sm:px-6">
@@ -691,6 +708,7 @@ export default function ClaimDetailPage(): React.JSX.Element {
                 No unmet readiness gates reported.
               </p>
             )}
+            <ReviewMaterialStatus status={readReviewStatus(readiness)} error={readinessError} />
           </LedgerPanel>
         </aside>
       </div>
@@ -849,9 +867,8 @@ export default function ClaimDetailPage(): React.JSX.Element {
                   region={lnk.target_type === "region" ? (linkRegions[lnk.id] ?? null) : null}
                   ws={ws}
                   caseId={caseId}
-                  onMutated={() =>
-                    currentVersion ? refreshLinks(currentVersion.id) : Promise.resolve()
-                  }
+                  integrityAvailable={Boolean(readReviewStatus(readiness)?.material_digest)}
+                  onMutated={refreshContext}
                 />
               ))}
             </ul>
@@ -1065,16 +1082,21 @@ function LinkRow({
   region,
   ws,
   caseId,
+  integrityAvailable,
   onMutated,
 }: {
   link: LinkDto;
   region: RegionMeta | null;
   ws: string;
   caseId: string;
+  integrityAvailable: boolean;
   onMutated: () => Promise<void>;
 }): React.JSX.Element {
   const [reason, setReason] = useState("");
   const [visualVerified, setVisualVerified] = useState(false);
+  const [verification, setVerification] = useState<ValueVerification | null>(null);
+  const [verificationAvailable, setVerificationAvailable] = useState(false);
+  const [verificationRefresh, setVerificationRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<ApiError | null>(null);
   const [actionMessage, setActionMessage] = useState("");
@@ -1085,17 +1107,18 @@ function LinkRow({
     setActionError(null);
     setActionMessage("");
     try {
-      await apiFetch(`/links/${link.id}/${kind}?workspace_id=${ws}&case_id=${caseId}`, {
+      const response = await apiFetch<{ status: string }>(`/links/${link.id}/${kind}?workspace_id=${ws}&case_id=${caseId}`, {
         method: "POST",
-        body: kind === "confirm" ? { reason, visual_verified: visualVerified } : { reason },
+        body: kind === "confirm" ? { reason, visual_verified: visualVerified, ...(verification ? { verification_id: verification.id } : {}) } : { reason },
       });
       setReason("");
-      setActionMessage(kind === "confirm" ? "link confirmed" : "link rejected");
+      setActionMessage(`link ${response.status}`);
       await onMutated();
     } catch (e) {
       // A failed confirmation must never look successful: the authoritative
       // link row is left untouched and the error is shown inline.
       setActionError(e as ApiError);
+      if (kind === "confirm") { setVerification(null); setVerificationRefresh((prev) => prev + 1); }
     } finally {
       setBusy(false);
     }
@@ -1143,9 +1166,15 @@ function LinkRow({
           {region.normalized_text ? ` · “${region.normalized_text}”` : ""}
         </p>
       ) : null}
+      {link.status === "confirmed" ? <p className="mt-3 text-xs text-ink-soft">Recorded confirmation. Legacy or stale target bindings cannot establish current readiness; see the server material gates.</p> : null}
 
       {link.status === "proposed" ? (
         <div className="mt-4 border-t border-rule/70 pt-4">
+          {link.target_type === "region" || link.target_type === "table_cell" ? <EvidenceValueVerification
+            workspaceId={ws} caseId={caseId} target={{ source_version_id: link.source_version_id, target_type: link.target_type, target_id: link.target_id }}
+            initialValue={region?.effective_text || region?.normalized_text || region?.raw_text || ""} label={link.id}
+            lowConfidence={low} disabled={busy} selectedVerificationId={verification?.id ?? ""} refreshToken={verificationRefresh}
+            onSelect={setVerification} onAvailability={setVerificationAvailable} /> : null}
           <Field label="Review reason" htmlFor={`link-reason-input-${link.id}`}>
             <input
               id={`link-reason-input-${link.id}`}
@@ -1170,11 +1199,11 @@ function LinkRow({
             <div className="flex flex-wrap gap-2">
               <Button
                 onClick={() => void act("confirm")}
-                disabled={busy || (low && !visualVerified)}
+                disabled={busy || !integrityAvailable || ((link.target_type === "region" || link.target_type === "table_cell") && !verificationAvailable) || (low && (!visualVerified || !verification?.visually_verified))}
                 data-testid={`link-confirm-${link.id}`}
                 title={
-                  low && !visualVerified
-                    ? "Low-confidence extraction requires visual verification"
+                  low && (!visualVerified || !verification?.visually_verified)
+                    ? "Low-confidence extraction requires a current durable visual verification and explicit link confirmation"
                     : undefined
                 }
               >

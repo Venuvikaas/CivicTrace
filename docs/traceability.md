@@ -1,5 +1,19 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 evidence and review integrity
+
+EVT-03/CASE-04, REC-01–07, REV-04–06/09 and the EXP-01/06 approval-boundary
+slice now have exact-target, authenticated verification and current-material
+bindings (ADR 023). `tests/test_p1_evidence_verification.py`,
+`test_p1_control_integrity.py`, `test_p1_review_integrity.py`,
+`test_p1_integrity_migration.py` and `test_p1_readonly.py` cover forgery,
+staleness, reviewer independence/quorum, atomic conflicts and legacy behavior.
+The opt-in `apps/web/playwright.p1.config.ts` exercises real native PDFs, explicit
+verification/control actions and deterministic reconciliation on disposable data.
+See [P1 contract and verification](p1-evidence-review-integrity.md) for commands,
+results and migration boundaries. This does not close PostgreSQL runtime/RLS,
+OIDC, worker, redaction, signing or model-evaluation limitations.
+
 ## Live investigation milestone
 
 CASE-01/02, EVT-03/05, RET-01/03/08 and the REC-02/07 partial local journey have

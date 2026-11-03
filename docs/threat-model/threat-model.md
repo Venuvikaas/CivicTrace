@@ -53,4 +53,23 @@ chain. Each gets abuse case + control + test in its phase (§10.2).
   `session_expired` → 410); pre-signed semantics stay server-mediated.
 * No deferred or excluded feature leaked into release: no fraud accusation,
   risk/truth scores, autonomous legal/payment/publication decisions, or
-  cross-case retrieval (zero-leakage test guards the last one).
+   cross-case retrieval (zero-leakage test guards the last one).
+
+## P1 evidence/review integrity repairs
+
+These are focused application-boundary repairs, not a new certification of the
+historical Phase 12 claims above. See ADR 023 and the P1 verification record.
+
+| Abuse case | Enforced control | Evidence |
+|---|---|---|
+| Caller submits verified/visual flags or another reviewer name | Authenticated, active case reviewer creates an append-only exact-value record; body cannot supply actor/time; flags alone remain provisional | `test_p1_evidence_verification.py`, live P1 browser journey |
+| Verification borrowed from another target/run/case, or an unrelated correction | Original hash/run/page/target fingerprint and exact accepted correction checked before use; changed extraction or revoked reviewer invalidates proof | `test_p1_evidence_verification.py` |
+| A confirmed label grants blanket source authority | Current claim version, input role, exact target and explicit matching scope must have a server-owned binding; ambiguous/partial/conflicting amendments fail closed | `test_p1_control_integrity.py` |
+| Stale or self-authored decisions authorize review/export | Canonical current material, distinct eligible reviewer quorum, author/editor exclusion and current decision bindings checked at challenge and export boundaries | `test_p1_review_integrity.py` |
+| Concurrent or failed command leaves partial authority/audit | Shared transactional locks, scoped rechecks, rollback and one public-command commit; sidecar update/delete/replacement rejected | P1 review/control/verification and migration tests |
+| Legacy database silently acquires authority during upgrade | Two additive tables only, no backfill; check-only default and explicit apply/backup; missing schema blocks trust while source browsing remains readable | `test_p1_integrity_migration.py`, `test_p1_readonly.py`, read-only Riverside verifier |
+
+Local tests establish SQLite/fake-auth behavior. PostgreSQL trigger/runtime
+concurrency and RLS, production OIDC, comprehensive audit hardening, worker
+isolation, redaction/signature correctness and external security scanner gates
+remain separate verification requirements.

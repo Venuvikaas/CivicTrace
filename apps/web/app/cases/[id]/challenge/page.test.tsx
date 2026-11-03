@@ -34,6 +34,11 @@ interface SetupOpts {
   staleFreshness?: boolean;
   decideStatus?: number;
   decideCode?: string;
+  missingSchema?: boolean;
+  readinessError?: boolean;
+  eligible?: number;
+  freshnessError?: boolean;
+  flatMetadata?: boolean;
 }
 
 function setup(opts: SetupOpts = {}) {
@@ -47,6 +52,13 @@ function setup(opts: SetupOpts = {}) {
     altN: 0,
     dspN: 0,
   };
+  function reviewMetadata() {
+    return { material_digest: opts.missingSchema ? null : "material-v1",
+      snapshot_id: !opts.staleFreshness && state.snapshot && ["active", "decided"].includes(state.snapshot.status) ? state.snapshot.id : null,
+      snapshot_status: state.snapshot?.status,
+      quorum: { required: 2, eligible: opts.eligible ?? state.decisions.length, reviewers: opts.eligible === 0 ? [] : state.decisions.map((item) => item.reviewer) },
+    };
+  }
   const fetchMock = vi.fn(async (rawUrl: string, init?: RequestInit) => {
     const url = String(rawUrl);
     const method = (init?.method ?? "GET").toUpperCase();
@@ -89,7 +101,10 @@ function setup(opts: SetupOpts = {}) {
     if (url.includes("/api/v1/claims/claim-2/disputes")) return ok({ items: [] });
     if (url.includes("/api/v1/claim-versions/cv-2/links")) return ok({ items: [] });
     if (url.includes("/api/v1/claims/claim-1/readiness/full")) {
-      return ok({ unmet_gates: opts.gates ?? [], ready: opts.ready ?? true });
+      if (opts.readinessError) return err(503, "integrity_schema_required", "P1 schema required.");
+      return ok({ unmet_gates: opts.gates ?? [], ready: opts.ready ?? true,
+        ...(opts.flatMetadata ? reviewMetadata() : { review_status: reviewMetadata() }),
+      });
     }
     if (url.includes("/api/v1/claims/claim-1/requirements")) {
       return ok({
@@ -155,8 +170,9 @@ function setup(opts: SetupOpts = {}) {
       return ok(state.snapshot);
     }
     if (url.includes("/api/v1/challenge/snap-1/freshness")) {
+      if (opts.freshnessError) return err(503, "not_ready", "Freshness unavailable.");
       if (opts.staleFreshness) {
-        return ok({ fresh: false, reasons: ["evidence set changed since freeze"], status: "superseded" });
+        return ok({ fresh: false, reasons: ["evidence set changed since freeze"], status: "superseded", review_status: reviewMetadata() });
       }
       const snapStatus = state.snapshot?.status ?? "active";
       const fresh = snapStatus === "active";
@@ -164,6 +180,7 @@ function setup(opts: SetupOpts = {}) {
         fresh,
         reasons: fresh ? [] : state.staleReasons.length > 0 ? state.staleReasons : ["snapshot is no longer active"],
         status: snapStatus,
+        ...(opts.flatMetadata ? reviewMetadata() : { review_status: reviewMetadata() }),
       });
     }
     if (url.includes("/api/v1/challenge/snap-1/decide") && method === "POST") {
@@ -225,6 +242,81 @@ describe("ChallengePage (T4)", () => {
     expect(screen.getByTestId("readiness-state").textContent).toBe("blocked");
     expect(screen.getByText("no confirmed evidence links on the current version")).toBeDefined();
     expect(screen.getByText("2 open dispute(s)")).toBeDefined();
+  });
+
+  test("flattened review metadata from the current checkout remains readable", async () => {
+    setup({ flatMetadata: true });
+    await loadClaimFromQueue();
+    expect(screen.getByTestId("review-material-status").textContent).toContain("material-v1");
+    await act(async () => { fireEvent.click(screen.getByTestId("snapshot-prepare")); });
+    expect(screen.getByTestId("snapshot-id").textContent).toBe("snap-1");
+    expect(screen.getByTestId("snapshot-fresh").textContent).toBe("fresh");
+  });
+
+  test("preparation readiness is separate from server-owned material quorum and historical decisions", async () => {
+    const { state } = setup({ eligible: 0 });
+    state.decisions.push({ id: "legacy-decision", review_type: "challenge", decision: "challenge_approved", reviewer: "old-reviewer" });
+    await loadClaimFromQueue();
+    expect(screen.getByTestId("readiness-state").textContent).toBe("ready for challenge");
+    expect(screen.getByTestId("review-quorum").textContent).toBe("Eligible distinct reviewers: 0 / 2 required");
+    expect(screen.getByTestId("review-material-status").textContent).toContain("material-v1");
+    expect(screen.getByTestId("review-material-status").textContent).toContain("none — stale or not prepared");
+    expect(screen.getByTestId("decision-legacy-decision").textContent).toContain("old-reviewer");
+    expect((screen.getByTestId("challenge-decide") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test.each([{ missingSchema: true }, { readinessError: true }])("unavailable P1 review integrity preserves evidence browsing and blocks authority actions: %j", async (opts) => {
+    setup(opts);
+    await loadClaimFromQueue();
+    expect(await screen.findByTestId("challenge-link-lnk-1")).toBeDefined();
+    expect(screen.getByTestId("review-material-status").textContent).toContain("P1 material integrity unavailable / legacy");
+    expect((screen.getByTestId("snapshot-prepare") as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("wording-approve") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId("challenge-inspect-lnk-1"));
+    expect(screen.getByTestId("challenge-viewer")).toBeDefined();
+  });
+
+  test("failed freshness check shows an error and cannot authorize a decision", async () => {
+    setup({ freshnessError: true });
+    await loadClaimFromQueue();
+    await act(async () => { fireEvent.click(screen.getByTestId("snapshot-prepare")); });
+    expect(screen.getByTestId("snapshot-fresh").textContent).toBe("unknown");
+    expect(screen.getByText("not_ready: Freshness unavailable.")).toBeDefined();
+    expect((screen.getByTestId("challenge-decide") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByTestId("decision-message")).toBeNull();
+  });
+
+  test("opening an existing current snapshot displays its server quorum without creating or deciding anything", async () => {
+    const { state, fetchMock } = setup();
+    state.snapshot = { id: "snap-1", status: "active", version_no: 1 };
+    state.decisions.push({ id: "current-review", review_type: "challenge", decision: "challenge_approved", reviewer: "reviewer-two" });
+    await loadClaimFromQueue();
+    await waitFor(() => expect(screen.getByTestId("snapshot-fresh").textContent).toBe("fresh"));
+    expect(screen.getByTestId("snapshot-id").textContent).toBe("snap-1");
+    expect(screen.getByTestId("review-quorum").textContent).toBe("Eligible distinct reviewers: 1 / 2 required");
+    expect(screen.getByTestId("review-material-status").textContent).toContain("reviewer-two");
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(0);
+  });
+
+  test("a late challenge decision cannot display success against a different claim", async () => {
+    const { fetchMock } = setup();
+    await loadClaimFromQueue();
+    await act(async () => { fireEvent.click(screen.getByTestId("snapshot-prepare")); });
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (url.includes("/challenge/snap-1/decide")) await pending;
+      return fetchMock(url, init);
+    });
+    fireEvent.change(screen.getByTestId("challenge-reason"), { target: { value: "Reviewed exact material" } });
+    fireEvent.click(screen.getByTestId("challenge-decide"));
+    fireEvent.change(screen.getByTestId("challenge-claim-id"), { target: { value: "claim-2" } });
+    fireEvent.click(screen.getByTestId("challenge-load"));
+    await screen.findByText("Claim two");
+    await act(async () => { release(); });
+    expect(screen.getByTestId("challenge-claim-title").textContent).toBe("Claim two");
+    expect(screen.queryByTestId("decision-message")).toBeNull();
+    expect(screen.queryByTestId("snapshot-identity")).toBeNull();
   });
 
   test("prepare freezes a snapshot with identity and freshness", async () => {

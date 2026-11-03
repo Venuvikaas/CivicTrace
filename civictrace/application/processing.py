@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.integrity import guarded, invalidate_case, invalidate_target
 from civictrace.domain import new_id
 from civictrace.domain.identity import DomainError, utcnow
 from civictrace.domain.processing import (
@@ -144,6 +145,7 @@ def _mark_stage(session: Session, job_id: str, name: str, state: str, detail: st
     session.flush()
 
 
+@guarded("source_write")
 def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore) -> ProcessingRun:
     """Execute the full stage pipeline for a job (idempotent per run key)."""
     job = _get_job_for_write(session, ctx, job_id)
@@ -204,6 +206,7 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         updated_at=utcnow(),
     )
     session.add(run)
+    invalidate_case(session, ctx, "processing generation changed")
     session.flush()
 
     diagnostics: list[dict[str, Any]] = []
@@ -669,6 +672,7 @@ def acknowledge_diagnostic(session: Session, ctx: ActorContext, diagnostic_id: s
     return diag
 
 
+@guarded("source_write")
 def propose_correction(
     session: Session, ctx: ActorContext, region_id: str, proposed_text: str, reason: str = ""
 ) -> CorrectionAnnotation:
@@ -708,6 +712,7 @@ def propose_correction(
     return ann
 
 
+@guarded("review", schema=True)
 def review_correction(
     session: Session, ctx: ActorContext, correction_id: str, accept: bool, reason: str = ""
 ) -> CorrectionAnnotation:
@@ -723,7 +728,15 @@ def review_correction(
         raise DomainError("correction not found")
     if ann.status != "proposed":
         raise ProcessingError("unsupported_type", f"correction already {ann.status}")
+    if accept and not reason.strip():
+        raise ProcessingError(
+            "invalid_correction", "Accepting a correction requires a reviewer reason"
+        )
     ann.status = "accepted" if accept else "rejected"
+    if accept:
+        invalidate_target(
+            session, ctx, ann.region_id, "accepted target correction", invalidate_computations=True
+        )
     ann.reviewed_by = ctx.user_id
     ann.reason = reason[:2000] or ann.reason
     ann.updated_at = utcnow()

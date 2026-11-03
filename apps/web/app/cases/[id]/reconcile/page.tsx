@@ -18,14 +18,17 @@ import type {
 import { ApiError, apiFetch, type ApiRequestOptions } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
+import { EvidenceValueVerification } from "../../../../components/EvidenceValueVerification";
+import { ExactControlSelection } from "../../../../components/ExactControlSelection";
+import { DocumentViewer } from "../../../../components/viewer/DocumentViewer";
 
 type Claim = { id: string; title: string; version_no: number };
-type ClaimVersion = { id: string; version_no: number };
+type ClaimVersion = { id: string; version_no: number; assertion?: Record<string, unknown> };
 type Page = Pick<ViewerPage, "id" | "page_index">;
 type Table = {
   id: string;
   page_id: string;
-  cells: { id: string; row: number; col: number; raw_value: string; normalized_value: string }[];
+  cells: { id: string; row: number; col: number; raw_value: string; normalized_value: string; confidence?: number }[];
 };
 type Citation = {
   raw: string;
@@ -33,6 +36,7 @@ type Citation = {
   target_type: "region" | "table_cell";
   target_id: string;
   verification: string;
+  verification_id?: string;
 };
 type ComputationResult = {
   id: string;
@@ -46,6 +50,8 @@ type ComputationResult = {
   warnings: string[];
   provisional_reasons: string[];
   result_digest: string;
+  recorded_state?: string;
+  integrity_problems?: string[];
 };
 
 const RECIPE_KEY = "quantity_permitted_vs_invoiced";
@@ -92,6 +98,7 @@ function useRead<T>(path: string | null, attempt = 0) {
     if (!path) return;
     let active = true;
     const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Discard prior-path data synchronously before an abortable read; preserve scope-isolation timing.
     setState({ path, data: null, error: null, loading: true });
     request<T>(path, controller).then(
       (data) => { if (active) setState({ path, data, error: null, loading: false }); },
@@ -105,18 +112,25 @@ function useRead<T>(path: string | null, attempt = 0) {
     : { data: null, error: null, loading: Boolean(path) };
 }
 
-function CitationInput({ role, ws, sources, value, onChange, disabled }: {
+function CitationInput({ role, ws, caseId, claimId, claimVersion, currentVersion, sources, value, onChange, disabled, onControlChanged }: {
   role: "permitted" | "invoiced";
   ws: string;
+  caseId: string;
+  claimId: string;
+  claimVersion?: ClaimVersion;
+  currentVersion: boolean;
   sources: SourceSummary[];
   value: Citation | null;
   onChange: (value: Citation | null) => void;
   disabled: boolean;
+  onControlChanged: () => void;
 }) {
   const [sourceId, setSourceId] = useState("");
   const [versionId, setVersionId] = useState("");
   const [pageId, setPageId] = useState("");
   const [targetKey, setTargetKey] = useState("");
+  const [verificationAvailable, setVerificationAvailable] = useState(false);
+  const [inspectVersion, setInspectVersion] = useState("");
   const query = `workspace_id=${encodeURIComponent(ws)}`;
   const source = sources.find((item) => item.id === sourceId);
   const versions = useRead<{ versions: SourceVersionSummary[] }>(
@@ -139,6 +153,7 @@ function CitationInput({ role, ws, sources, value, onChange, disabled }: {
       type: "region" as const,
       text: region.effective_text || region.normalized_text || region.raw_text || "",
       location: "region",
+      low: region.needs_visual_verification === true || (typeof region.confidence === "number" && region.confidence < 0.8),
     })),
     ...tables.data.items.filter((table) => table.page_id === pageId).flatMap((table) =>
       table.cells.map((cell) => ({
@@ -146,6 +161,7 @@ function CitationInput({ role, ws, sources, value, onChange, disabled }: {
         type: "table_cell" as const,
         text: cell.normalized_value || cell.raw_value || "",
         location: `table cell, row ${cell.row + 1}, column ${cell.col + 1}`,
+        low: typeof cell.confidence === "number" && cell.confidence < 0.8,
       })),
     ),
   ] : [];
@@ -210,12 +226,21 @@ function CitationInput({ role, ws, sources, value, onChange, disabled }: {
       {pages.data?.items.length === 0 ? <p className="text-sm text-ink-soft">No processed pages returned for this version.</p> : null}
       {regions.data && tables.data && targets.length === 0 ? <p className="text-sm text-ink-soft">No citation targets returned for this page.</p> : null}
       {target ? <p className="break-words text-xs leading-5 text-ink-soft">{provenance} · {target.location} · {target.id}<br />{target.text}</p> : null}
+      {version ? <Button variant="quiet" onClick={() => setInspectVersion(inspectVersion === version.id ? "" : version.id)}>Inspect {role} source version</Button> : null}
+      {version && inspectVersion === version.id ? <div className="overflow-x-auto"><DocumentViewer key={version.id} versionId={version.id} workspaceId={ws} /></div> : null}
       <Field label="Source-backed quantity and unit" htmlFor={`reconcile-${role}`}
-        hint="Use the extracted text or enter the quantity and unit supported by this citation. It remains unverified extraction.">
+        hint="Editing clears the selected verification. Only an actual target-bound verification record can verify a value.">
         <input id={`reconcile-${role}`} aria-label={role} value={value?.raw ?? ""}
           disabled={!target} className={FIELD_CONTROL_CLASS}
-          onChange={(event) => { if (value && target) onChange({ ...value, raw: event.target.value }); }} />
+          onChange={(event) => { if (value && target) onChange({ ...value, raw: event.target.value, verification_id: undefined }); }} />
       </Field>
+      {target && value ? <EvidenceValueVerification workspaceId={ws} caseId={caseId} target={{ source_version_id: value.source_version_id, target_type: value.target_type, target_id: value.target_id }}
+        initialValue={target.text} label={role} lowConfidence={target.low} disabled={disabled} selectedVerificationId={value.verification_id ?? ""} onAvailability={setVerificationAvailable}
+        onSelect={(record) => onChange({ ...value, raw: record?.confirmed_value ?? value.raw, verification_id: record?.id })} /> : null}
+      {target && value && claimVersion ? <ExactControlSelection
+        inputRole={role} workspaceId={ws} caseId={caseId} claimId={claimId} claimVersionId={claimVersion.id}
+        currentVersion={currentVersion} assertion={claimVersion.assertion} citation={value}
+        available={verificationAvailable} disabled={disabled} onChanged={onControlChanged} /> : null}
     </fieldset>
   );
 }
@@ -254,6 +279,7 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
     .filter((item) => !created.some((newItem) => newItem.id === item.id))];
   const computation = selectedId === null ? computations[0] : computations.find((item) => item.id === selectedId);
   const versionSelected = Boolean(claim && claimDetail.data?.versions.some((item) => item.id === claimVersionId));
+  const selectedVersion = claimDetail.data?.versions.find((item) => item.id === claimVersionId);
   const canRun = Boolean(versionSelected && sources.data &&
     permitted?.raw.trim() && permitted.source_version_id && permitted.target_id &&
     invoiced?.raw.trim() && invoiced.source_version_id && invoiced.target_id);
@@ -299,7 +325,7 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
         <div className="space-y-6">
           <LedgerPanel>
             <PanelHeader eyebrow="01 / Inputs" title="Quantity variance inputs"
-              description="Values remain unverified extraction. The backend determines provisional status and controlling-source gates." />
+              description="Explicitly record and select durable value verifications and an exact controlling target. The backend determines all verification and computation states." />
             <div className="space-y-5 p-5 sm:p-6">
               {claims.loading || sources.loading ? <LoadingState message="Loading case claims and sources…" /> : null}
               {[claims.error, sources.error, claimDetail.error].map((err, index) => err ? <ApiErrorView key={index} error={err} /> : null)}
@@ -325,9 +351,11 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
               {sources.data?.items.length === 0 ? <p className="text-sm text-ink-soft">No sources returned for this case.</p> : null}
               <div className="grid gap-5 lg:grid-cols-2">
                 {(["permitted", "invoiced"] as const).map((role) => <CitationInput
-                  key={`${claimId}:${claimVersionId}:${role}`} role={role} ws={ws} sources={sources.data?.items ?? []}
+                  key={`${claimId}:${claimVersionId}:${role}`} role={role} ws={ws} caseId={caseId} claimId={claimId}
+                  claimVersion={selectedVersion} currentVersion={selectedVersion?.version_no === claim?.version_no} sources={sources.data?.items ?? []}
                   value={role === "permitted" ? permitted : invoiced}
                   onChange={role === "permitted" ? setPermitted : setInvoiced}
+                  onControlChanged={() => { setCreated([]); setSavedReadAttempt((prev) => prev + 1); }}
                   disabled={running || !versionSelected || !sources.data} />)}
               </div>
             </div>
@@ -360,6 +388,8 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
               </Field> : null}
               {saved.data && computations.length === 0 ? <p className="text-sm text-ink-soft">No saved computations for this case.</p> : null}
               {computation ? <div data-testid="reconcile-output" className="space-y-4">
+                {computation.recorded_state && computation.recorded_state !== computation.state ? <p className="text-sm text-ink-soft">Historical recorded state: {computation.recorded_state}. Current server state: {computation.state}; legacy or stale proof cannot establish completeness.</p> : null}
+                {Object.values(computation.inputs).some((input) => !input.verification_id) ? <p className="text-xs text-ink-soft">Legacy / unverified inputs: stored verification flags alone are non-authoritative.</p> : null}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="border border-rule/80 bg-paper-deep/20 p-4">
                     <p className="ledger-kicker">State</p>
@@ -414,7 +444,7 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
                   {input ? <dl>
                     <dt>Source version</dt><dd>{input.source_version_id}</dd>
                     <dt>Target type / ID</dt><dd>{input.target_type} / {input.target_id}</dd>
-                    <dt>Verification</dt><dd>{input.verification}</dd>
+                    <dt>Verification proof</dt><dd>{input.verification_id ? `Selected durable record ${input.verification_id}; server revalidates on run` : "extracted_unverified — no durable verification selected"}</dd>
                   </dl> : <p>No citation selected.</p>}
                 </div>;
               })}

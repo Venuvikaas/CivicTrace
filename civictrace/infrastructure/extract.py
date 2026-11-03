@@ -18,6 +18,7 @@ import os
 import re
 import struct
 from dataclasses import dataclass, field
+from importlib import import_module
 from typing import Any
 
 from civictrace.domain.processing import PROFILE
@@ -72,10 +73,9 @@ def _paddleocr_class() -> Any:
     Behavior is otherwise unchanged: ocr_spans() falls back to heuristics.
     """
     try:
-        from paddleocr import PaddleOCR  # type: ignore[import-untyped]
+        return import_module("paddleocr").PaddleOCR
     except ImportError:
         return None
-    return PaddleOCR
 
 
 @dataclass

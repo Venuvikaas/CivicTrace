@@ -20,12 +20,20 @@ from tests.conftest import TestingSession  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def _restore_session_override():  # type: ignore[no-untyped-def]
+def _restore_session_override(monkeypatch):  # type: ignore[no-untyped-def]
     """Drill scripts rebind the API session override to their own harness.
 
     Restore conftest's shared TestingSession override afterwards so later
     test modules keep talking to the same in-memory database.
     """
+    # Drill harnesses also change this environment variable directly.
+    import os
+
+    previous_store = os.environ.get("CIVICTRACE_STORE_PATH")
+    if previous_store is None:
+        monkeypatch.delenv("CIVICTRACE_STORE_PATH", raising=False)
+    else:
+        monkeypatch.setenv("CIVICTRACE_STORE_PATH", previous_store)
     yield
 
     def _override():  # type: ignore[no-untyped-def]
@@ -52,13 +60,34 @@ def test_chaos_drill() -> None:
 def test_backup_restore_roundtrip(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
     import subprocess
 
-    subprocess.run(
-        [sys.executable, "scripts/demo.py", "--offline", "--profile", "core"],
+    package = tmp_path / "canonical.zip"
+    result = subprocess.run(  # noqa: S603 — pinned disposable local demo
+        [
+            sys.executable,
+            "scripts/demo.py",
+            "--offline",
+            "--profile",
+            "core",
+            "--package",
+            str(package),
+        ],
         cwd=Path(__file__).resolve().parents[1],
         check=False,
         capture_output=True,
+        text=True,
     )
-    package = Path(__file__).resolve().parents[1] / "build" / "canonical.zip"
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "demo profile=core: PASS" in result.stdout
     assert package.exists()
+    # Back up only this invocation's disposable store, never a runtime/default store.
+    store = Path(
+        next(
+            line.removeprefix("demo store=")
+            for line in result.stdout.splitlines()
+            if line.startswith("demo store=")
+        )
+    )
+    assert store.is_dir()
+    monkeypatch.setenv("CIVICTRACE_STORE_PATH", str(store))
     summary = drill.run(package)
     assert summary["pass"] is True, summary

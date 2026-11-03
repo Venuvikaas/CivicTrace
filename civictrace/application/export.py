@@ -14,13 +14,26 @@ import io
 import json
 import os
 import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from functools import wraps
+from typing import Any, TypeVar, cast
 
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.integrity import (
+    binding,
+    current_version,
+    eligible_reviewer,
+    guarded,
+    material,
+    material_hash,
+    require_scope,
+    schema_available,
+)
+from civictrace.application.review import _bound_decisions, review_eligibility, review_status
 from civictrace.domain import new_id
 from civictrace.domain.export_pkg import (
     EXPORT_STATES,
@@ -38,6 +51,7 @@ from civictrace.domain.export_pkg import (
     rescan_clean,
 )
 from civictrace.domain.identity import DomainError, utcnow
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_claims import (
     Claim,
     ClaimVersion,
@@ -66,6 +80,29 @@ class ExportError(DomainError):
     def __init__(self, code: str, detail: str = "") -> None:
         super().__init__(detail or code)
         self.code = code
+
+
+F = TypeVar("F", bound=Callable[..., Any])
+
+
+def _export_command(capability: str) -> Callable[[F], F]:
+    """Preserve existence-hiding authorization before the shared transaction guard."""
+
+    def decorate(function: F) -> F:
+        protected = guarded(capability, schema=True)(function)
+
+        @wraps(function)
+        def command(session: Session, ctx: ActorContext, *args: Any, **kwargs: Any) -> Any:
+            try:
+                require_case_capability(session, ctx, capability)
+                return protected(session, ctx, *args, **kwargs)
+            except Exception:
+                session.rollback()
+                raise
+
+        return cast(F, command)
+
+    return decorate
 
 
 # --- Signing (Ed25519, operator-held key) ---
@@ -735,29 +772,33 @@ def assemble_package(
 
 
 def _freeze(session: Session, ctx: ActorContext, claim_id: str) -> dict[str, Any]:
-    from civictrace.application.retrieval import corpus_snapshot
-    from civictrace.infrastructure.models_claims import ClaimVersion as CV
-
-    claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one()
-    current = session.query(CV).filter_by(claim_id=claim.id, version_no=claim.version_no).one()
-    links = sorted(
-        lnk.id for lnk in session.query(EvidenceLink).filter_by(claim_version_id=current.id).all()
-    )
-    coverage = {}
-    for req in session.query(EvidenceRequirement).filter_by(claim_id=claim.id).all():
-        entry = session.query(CoverageEntry).filter_by(requirement_id=req.id).one_or_none()
-        coverage[req.id] = entry.state if entry else "not_searched"
-    computations = {
-        c.id: c.result_digest
-        for c in session.query(Computation).filter_by(claim_version_id=current.id).all()
-    }
+    current = current_version(session, ctx, claim_id)
+    status = review_status(session, ctx, claim_id)
+    material_digest = material_hash(session, ctx, claim_id)
+    excluded = set(material(session, ctx, claim_id)["authors"]) | set(status["quorum"]["reviewers"])
+    approvals = [
+        record
+        for record in _bound_decisions(
+            session,
+            ctx,
+            current,
+            material_digest,
+            "export_approval",
+            "export_approved",
+        )
+        if record.snapshot_id == status["snapshot_id"] and record.reviewer not in excluded
+    ]
+    approval_binding_ids = []
+    for record in approvals:
+        proof = binding(session, ctx, "decision", record.id)
+        if proof is not None:
+            approval_binding_ids.append(proof.id)
     return {
-        "claim_version_no": claim.version_no,
-        "claim_state": claim.state,
-        "links": links,
-        "coverage": coverage,
-        "computations": computations,
-        "corpus_snapshot": corpus_snapshot(session, ctx)["snapshot_id"],
+        "schema": "export-review-freeze-v1",
+        "claim_version_id": current.id,
+        "material_digest": material_digest,
+        "snapshot_id": status["snapshot_id"],
+        "approval_binding_ids": sorted(approval_binding_ids),
     }
 
 
@@ -767,6 +808,7 @@ def _policy_allows_disputed(session: Session, ctx: ActorContext) -> bool:
     return bool(get_policy(session, ctx).get("allow_disputed_export", False))
 
 
+@_export_command("export_request")
 def request_export(
     session: Session,
     ctx: ActorContext,
@@ -777,7 +819,15 @@ def request_export(
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_request"
     )
-    claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
+    claim = (
+        session.query(Claim)
+        .filter_by(
+            id=claim_id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+        )
+        .one_or_none()
+    )
     if claim is None:
         raise DomainError("claim not found")
     if claim.state == "approved_for_export":
@@ -788,10 +838,18 @@ def request_export(
         profile = "standard"
     else:
         raise ExportError("not_approved", f"exports need approved snapshots (state={claim.state})")
+    problems = review_eligibility(session, ctx, claim.id, require_export_approval=True)
+    if problems:
+        raise ExportError("not_approved", f"unmet review gates: {problems}")
     if supersedes_package_id:
         old = (
             session.query(ExportPackage)
-            .filter_by(id=supersedes_package_id, case_id=ctx.case_id)
+            .filter_by(
+                id=supersedes_package_id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+                claim_id=claim.id,
+            )
             .one_or_none()
         )
         if old is None:
@@ -824,6 +882,7 @@ def request_export(
     return package
 
 
+@_export_command("export_approve")
 def approve_export_package(
     session: Session,
     ctx: ActorContext,
@@ -835,16 +894,37 @@ def approve_export_package(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_approve"
     )
     package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
+        session.query(ExportPackage)
+        .filter_by(
+            id=package_id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+        )
+        .one_or_none()
     )
     if package is None:
         raise DomainError("export package not found")
     if package.status != "requested":
         raise ExportError("unsupported_type", f"package is {package.status}")
+    if package.approved_by or package.approval_freeze:
+        raise IntegrityError(
+            "duplicate_approval", "Export package already has disclosure approval.", 409
+        )
     if ctx.user_id == package.requested_by:
         raise ExportError("self_approval", "requester cannot approve their own export")
     if not reason.strip():
         raise ExportError("invalid_approval", "export approval requires a reason")
+    problems = review_eligibility(session, ctx, package.claim_id, require_export_approval=True)
+    if problems:
+        raise ExportError("not_approved", f"unmet review gates: {problems}")
+    status = review_status(session, ctx, package.claim_id)
+    excluded = set(material(session, ctx, package.claim_id)["authors"]) | set(
+        status["quorum"]["reviewers"],
+    )
+    if ctx.user_id in excluded:
+        raise ExportError(
+            "self_approval", "material authors and current challengers cannot approve export"
+        )
     package.approved_by = ctx.user_id
     package.approval_freeze = _freeze(session, ctx, package.claim_id)
     package.updated_at = utcnow()
@@ -868,16 +948,47 @@ def _readiness(
     ctx: ActorContext,
     package: ExportPackage,
 ) -> list[str]:
-    problems: list[str] = []
-    claim = session.query(Claim).filter_by(id=package.claim_id).one_or_none()
+    require_scope(session, ctx)
+    if package.workspace_id != ctx.workspace_id or package.case_id != ctx.case_id:
+        return ["export package is outside this case"]
+    problems = review_eligibility(session, ctx, package.claim_id, require_export_approval=True)
+    claim = (
+        session.query(Claim)
+        .filter_by(
+            id=package.claim_id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+        )
+        .one_or_none()
+    )
     if claim is None:
         return ["claim not found"]
     if claim.state not in ("approved_for_export", "corrected", "disputed", "unresolved"):
         problems.append(f"claim no longer exportable (state={claim.state})")
+    if not schema_available(session):
+        return problems
     current_freeze = _freeze(session, ctx, claim.id)
     approved_freeze = package.approval_freeze if isinstance(package.approval_freeze, dict) else {}
-    if approved_freeze and current_freeze != approved_freeze:
+    if not approved_freeze or not approved_freeze.get("approval_binding_ids"):
+        problems.append("missing exact-material export approval freeze")
+    elif current_freeze != approved_freeze:
         problems.append("stale review: case changed since export approval")
+    if not package.approved_by or not eligible_reviewer(
+        session,
+        ctx,
+        package.approved_by,
+        "export_approve",
+    ):
+        problems.append("disclosure approver no longer eligible")
+    excluded = (
+        set(material(session, ctx, claim.id)["authors"])
+        | set(
+            review_status(session, ctx, claim.id)["quorum"]["reviewers"],
+        )
+        | {package.requested_by}
+    )
+    if package.approved_by in excluded:
+        problems.append("disclosure approval violates current separation of duties")
     pending = (
         session.query(RedactionProposal).filter_by(case_id=ctx.case_id, status="proposed").all()
     )
@@ -919,6 +1030,7 @@ def _target_cited(session: Session, proposal: RedactionProposal, cited: set[str]
     return True
 
 
+@_export_command("export_request")
 def build_export(
     session: Session,
     ctx: ActorContext,
@@ -929,7 +1041,13 @@ def build_export(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_request"
     )
     package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
+        session.query(ExportPackage)
+        .filter_by(
+            id=package_id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+        )
+        .one_or_none()
     )
     if package is None:
         raise DomainError("export package not found")
@@ -940,7 +1058,9 @@ def build_export(
     session.flush()
     problems = _readiness(session, ctx, package)
     if problems:
-        return _fail(session, ctx, package, "readiness_blocked", "; ".join(problems))
+        failed = _fail(session, ctx, package, "readiness_blocked", "; ".join(problems))
+        session.commit()
+        return failed
     claim = session.query(Claim).filter_by(id=package.claim_id).one()
     supersedes: dict[str, Any] = {}
     if package.supersedes_package_id:
@@ -956,13 +1076,15 @@ def build_export(
     )
     remaining = rescan_clean(rescan_targets, patterns)
     if remaining:
-        return _fail(
+        failed = _fail(
             session,
             ctx,
             package,
             "redaction_rescan_failed",
             f"patterns remain visible: {remaining}",
         )
+        session.commit()
+        return failed
     key = _active_key(session, ctx.workspace_id)
     signature = _sign_digest(hashlib.sha256(_canonical_bytes(snapshot)).hexdigest())
     if key is not None and not signature.get("unsigned"):
@@ -973,13 +1095,17 @@ def build_export(
     )
     verification = verify_package_bytes(package_bytes)
     if not verification["ok"]:
-        return _fail(session, ctx, package, "verifier_failed", "; ".join(verification["errors"]))
+        failed = _fail(session, ctx, package, "verifier_failed", "; ".join(verification["errors"]))
+        session.commit()
+        return failed
     store = store or default_store()
     object_key = f"exports/{package.id}.zip"
     try:
         store.put_if_absent(object_key, package_bytes)
     except Exception as e:
-        return _fail(session, ctx, package, "store_failure", str(e)[:500])
+        failed = _fail(session, ctx, package, "store_failure", str(e)[:500])
+        session.commit()
+        return failed
     if package.supersedes_package_id:
         old = session.query(ExportPackage).filter_by(id=package.supersedes_package_id).one_or_none()
         if old is not None and old.status == "ready":
@@ -1032,7 +1158,6 @@ def _fail(
         after={"code": code, "detail": detail[:500]},
         case_id=ctx.case_id,
     )
-    session.commit()
     return package
 
 

@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api.logging import new_correlation_id
 from apps.api.metrics import record_request
+from civictrace.domain.integrity import IntegrityError
 
 log = logging.getLogger("civictrace.api")
 
@@ -40,6 +41,11 @@ def problem(
 
 
 def install_problem_handlers(app: FastAPI) -> None:
+    @app.exception_handler(IntegrityError)
+    async def integrity_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", new_correlation_id())
+        return problem(exc.status, exc.code, str(exc), cid)
+
     @app.exception_handler(StarletteHTTPException)
     async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         cid = getattr(request.state, "correlation_id", new_correlation_id())

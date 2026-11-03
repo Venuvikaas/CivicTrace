@@ -4,6 +4,9 @@ import ReconcilePage from "./page";
 
 const scope = vi.hoisted(() => ({ workspaceId: "ws-1", caseId: "case-1" }));
 vi.mock("../../../../lib/workspace-context", () => ({ useCase: () => scope }));
+vi.mock("../../../../components/viewer/DocumentViewer", () => ({
+  DocumentViewer: ({ versionId }: { versionId: string }) => <div data-testid="reconcile-viewer">{versionId}</div>,
+}));
 
 function jsonResponse<T>(body: T, status = 200): Response {
   return { ok: status < 400, status, text: () => Promise.resolve(JSON.stringify(body)) } as Response;
@@ -66,6 +69,8 @@ const routes: Record<string, unknown> = {
     ] },
   ] },
   "/cases/case-1/computations": { items: [] },
+  "/cases/case-1/evidence-verifications": { items: [] },
+  "/cases/case-1/controlling-decisions": { items: [] },
 };
 
 type Handler = (init?: RequestInit) => Response | Promise<Response>;
@@ -130,6 +135,146 @@ afterEach(() => {
 });
 
 describe("ReconcilePage", () => {
+  test("explicitly selects actual verifications and an exact scoped current-version control, forwarding proof IDs only", async () => {
+    const record = { source_version_id: "sv-permit", target_type: "region", target_id: "region-permit", id: "verified-permit",
+      confirmed_value: "1200 m", current: true, visually_verified: true, reviewer_id: "server-reviewer", created_at: "2026-10-29T12:00:00Z" };
+    let stored = false;
+    const fetchMock = mockApi({
+      "GET /claims/claim-1": () => jsonResponse({ versions: [{ id: "cv-1", version_no: 1, assertion: { line_item_ref: "LI-42", milestone_ref: "M-4" } }] }),
+      "GET /cases/case-1/evidence-verifications": () => jsonResponse({ items: stored ? [record] : [] }),
+      "POST /cases/case-1/evidence-verifications": () => { stored = true; return jsonResponse(record, 201); },
+      "POST /controlling-decisions": () => jsonResponse({ id: "control-1", status: "ambiguous", selected: "sv-permit" }, 201),
+    });
+    render(<ReconcilePage />);
+    await fillDraft();
+    expect(posts(fetchMock)).toHaveLength(0);
+    const form = within(screen.getByLabelText("permitted value verification"));
+    fireEvent.change(form.getByLabelText("permitted verification reason"), { target: { value: "Read schedule quantity" } });
+    fireEvent.click(form.getByLabelText("permitted visually inspected"));
+    fireEvent.click(form.getByRole("button", { name: "Create value verification" }));
+    await form.findByRole("option", { name: /verified-permit · current/ });
+    expect((form.getByLabelText("permitted verification") as HTMLSelectElement).value).toBe("");
+    fireEvent.change(form.getByLabelText("permitted verification"), { target: { value: "verified-permit" } });
+    expect(screen.getByTestId("reconcile-provenance").textContent).toContain("Selected durable record verified-permit");
+    fireEvent.change(screen.getByLabelText("permitted exact controlling target"), { target: { value: "region:region-permit" } });
+    fireEvent.change(screen.getByLabelText("permitted control line_item"), { target: { value: "LI-42" } });
+    fireEvent.change(screen.getByLabelText("permitted control milestone"), { target: { value: "M-4" } });
+    fireEvent.change(screen.getByLabelText("permitted control scope label"), { target: { value: "Schedule row" } });
+    fireEvent.change(screen.getByLabelText("permitted control reason"), { target: { value: "Exact amendment scope inspected" } });
+    fireEvent.click(screen.getByRole("button", { name: "permitted record controlling selection" }));
+    await screen.findByText(/Server control decision control-1: ambiguous/);
+    const controlPost = posts(fetchMock).find(([url]) => url.includes("/controlling-decisions?"));
+    expect(controlPost?.[0]).toBe("/api/v1/controlling-decisions?workspace_id=ws-1&case_id=case-1");
+    expect(JSON.parse(String(controlPost?.[1]?.body))).toEqual({ claim_id: "claim-1", claim_version_id: "cv-1", input_role: "permitted",
+      scope_label: "Schedule row", dimensions: { line_item: "LI-42", milestone: "M-4" }, candidate_version_ids: ["sv-permit"],
+      selected_version_id: "sv-permit", selected_target: { source_version_id: "sv-permit", target_type: "region", target_id: "region-permit", verification_id: "verified-permit" },
+      reason: "Exact amendment scope inspected" });
+    fireEvent.click(screen.getByRole("button", { name: "Run quantity variance" }));
+    await screen.findByTestId("reconcile-output");
+    const runPost = posts(fetchMock).find(([url]) => url.includes("/computations?"));
+    expect(JSON.parse(String(runPost?.[1]?.body)).inputs.permitted).toEqual({ ...citations.permitted, verification_id: "verified-permit" });
+    expect(screen.getByTestId("reconcile-message").textContent).toContain("provisional");
+    fireEvent.change(screen.getByLabelText("permitted"), { target: { value: "1201 m" } });
+    expect((form.getByLabelText("permitted verification") as HTMLSelectElement).value).toBe("");
+    expect(screen.getByTestId("reconcile-provenance").textContent).not.toContain("Selected durable record");
+  });
+
+  test("the invoiced control sends its own exact cell, role, scope and selected durable proof", async () => {
+    const record = { source_version_id: "sv-invoice", target_type: "table_cell", target_id: "cell-invoice", id: "verified-invoice",
+      confirmed_value: "1260 m", current: true, visually_verified: true, reviewer_id: "server-reviewer", created_at: "2026-10-29T12:00:00Z" };
+    const fetchMock = mockApi({
+      "GET /cases/case-1/evidence-verifications": () => jsonResponse({ items: [record] }),
+      "GET /cases/case-1/controlling-decisions": () => jsonResponse({ items: [
+        { id: "permit-history", claim_id: "claim-1", input_role: "permitted", status: "stale", selected: "sv-permit", scope: "Schedule row" },
+        { id: "invoice-history", claim_id: "claim-1", input_role: "invoiced", status: "ambiguous", selected: "sv-invoice", scope: "Invoice row" },
+      ] }),
+      "POST /controlling-decisions": () => jsonResponse({ id: "invoice-control", status: "confirmed", selected: "sv-invoice" }, 201),
+    });
+    render(<ReconcilePage />);
+    await fillDraft();
+    const permitted = within(screen.getByLabelText("permitted exact controlling source selection"));
+    const invoiced = within(screen.getByLabelText("invoiced exact controlling source selection"));
+    expect(posts(fetchMock)).toHaveLength(0);
+    await invoiced.findByText(/invoice-history/);
+    expect(invoiced.queryByText(/permit-history/)).toBeNull();
+    expect(permitted.queryByText(/invoice-history/)).toBeNull();
+    const ids = ["permitted", "invoiced"].flatMap((role) => Array.from(screen.getByLabelText(`${role} exact controlling source selection`).querySelectorAll("[id]")).map((element) => {
+      expect(element.id.startsWith(`${role}-`)).toBe(true);
+      return element.id;
+    }));
+    expect(new Set(ids).size).toBe(ids.length);
+    await screen.findByRole("option", { name: /verified-invoice · current/ });
+    fireEvent.change(screen.getByLabelText("invoiced verification"), { target: { value: "verified-invoice" } });
+    fireEvent.change(invoiced.getByLabelText("invoiced exact controlling target"), { target: { value: "table_cell:cell-invoice" } });
+    fireEvent.change(invoiced.getByLabelText("invoiced control line_item"), { target: { value: "LI-42" } });
+    fireEvent.change(invoiced.getByLabelText("invoiced control milestone"), { target: { value: "M-4" } });
+    fireEvent.change(invoiced.getByLabelText("invoiced control scope label"), { target: { value: "Invoice row" } });
+    fireEvent.change(invoiced.getByLabelText("invoiced control reason"), { target: { value: "Exact invoice scope inspected" } });
+    expect((permitted.getByLabelText("permitted exact controlling target") as HTMLSelectElement).value).toBe("");
+    expect((permitted.getByLabelText("permitted control line_item") as HTMLInputElement).value).toBe("");
+    fireEvent.click(invoiced.getByRole("button", { name: "invoiced record controlling selection" }));
+    await invoiced.findByText(/Server control decision invoice-control: confirmed/);
+    expect(posts(fetchMock)).toHaveLength(1);
+    const [url, init] = posts(fetchMock)[0];
+    expect(url).toBe("/api/v1/controlling-decisions?workspace_id=ws-1&case_id=case-1");
+    expect(JSON.parse(String(init?.body))).toEqual({ claim_id: "claim-1", claim_version_id: "cv-1", input_role: "invoiced",
+      scope_label: "Invoice row", dimensions: { line_item: "LI-42", milestone: "M-4" }, candidate_version_ids: ["sv-invoice"],
+      selected_version_id: "sv-invoice", selected_target: { source_version_id: "sv-invoice", target_type: "table_cell", target_id: "cell-invoice", verification_id: "verified-invoice" },
+      reason: "Exact invoice scope inspected" });
+  });
+
+  test("missing P1 schema preserves citation browsing and provisional runs while blocking verification and control", async () => {
+    const fetchMock = mockApi({ "GET /cases/case-1/evidence-verifications": () => jsonResponse({ code: "integrity_schema_required", detail: "P1 schema required." }, 503) });
+    render(<ReconcilePage />);
+    await fillDraft();
+    await screen.findAllByText("integrity_schema_required: P1 schema required.");
+    expect(screen.getByLabelText("permitted citation target")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Inspect permitted source version" }));
+    expect(screen.getByTestId("reconcile-viewer").textContent).toBe("sv-permit");
+    expect(screen.getAllByText("Control blocked until P1 value-verification availability is established.")).toHaveLength(2);
+    for (const role of ["permitted", "invoiced"]) {
+      expect((screen.getByRole("button", { name: `${role} record controlling selection` }) as HTMLButtonElement).closest("fieldset")?.disabled).toBe(true);
+    }
+    expect(posts(fetchMock)).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Run quantity variance" }));
+    await screen.findByTestId("reconcile-output");
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(JSON.parse(String(posts(fetchMock)[0][1]?.body)).inputs).toEqual(citations);
+  });
+
+  test.each(["invalid_scope", "scope_mismatch", "claim_version_mismatch"])("control error %s never becomes a confirmed decision", async (code) => {
+    const fetchMock = mockApi({ "POST /controlling-decisions": () => jsonResponse({ code, detail: "Current scope could not be established." }, 422) });
+    render(<ReconcilePage />);
+    await fillDraft();
+    fireEvent.change(screen.getByLabelText("permitted exact controlling target"), { target: { value: "region:region-permit" } });
+    fireEvent.change(screen.getByLabelText("permitted control line_item"), { target: { value: "LI-wrong" } });
+    fireEvent.change(screen.getByLabelText("permitted control reason"), { target: { value: "Request scoped selection" } });
+    fireEvent.click(screen.getByRole("button", { name: "permitted record controlling selection" }));
+    await screen.findByText(`${code}: Current scope could not be established.`);
+    expect(screen.queryByText(/Server control decision/)).toBeNull();
+    expect(posts(fetchMock)).toHaveLength(1);
+    expect(screen.queryByTestId("reconcile-output")).toBeNull();
+  });
+
+  test("historical claim versions remain browsable but cannot establish new control", async () => {
+    const fetchMock = mockApi({ "GET /claims/claim-1": () => jsonResponse({ versions: [{ id: "cv-0", version_no: 0 }, { id: "cv-1", version_no: 1 }] }) });
+    render(<ReconcilePage />);
+    await chooseClaim();
+    fireEvent.change(screen.getByLabelText("claim version id"), { target: { value: "cv-0" } });
+    await chooseCitation("permitted");
+    expect(screen.getByText("Control blocked: select the current claim version.")).toBeDefined();
+    expect((screen.getByRole("button", { name: "permitted record controlling selection" }) as HTMLButtonElement).closest("fieldset")?.disabled).toBe(true);
+    expect(posts(fetchMock)).toHaveLength(0);
+  });
+
+  test("historical complete labels are displayed with the server's current provisional integrity state", async () => {
+    mockApi({ "GET /cases/case-1/computations": () => jsonResponse({ items: [{ ...savedResult, recorded_state: "complete", integrity_problems: ["legacy computation has no binding"] }] }) });
+    render(<ReconcilePage />);
+    await screen.findByTestId("reconcile-output");
+    expect(screen.getByText(/Historical recorded state: complete. Current server state: provisional/)).toBeDefined();
+    expect(screen.getByText(/Legacy \/ unverified inputs/)).toBeDefined();
+  });
+
   test("posts actual region/table-cell citations as unverified extraction and inspects the persisted response", async () => {
     const fetchMock = mockApi();
     render(<ReconcilePage />);
@@ -156,7 +301,7 @@ describe("ReconcilePage", () => {
       tolerance: { absolute: "10", precedence: "absolute_first", rounding: "ROUND_HALF_UP" },
       assumptions: ["Absolute tolerance 10 in the permitted quantity unit."], inputs: citations,
     });
-    expect(fetchMock.mock.calls.every(([path]) => String(path).endsWith("?workspace_id=ws-1"))).toBe(true);
+    expect(fetchMock.mock.calls.every(([path]) => new URL(String(path), "http://test").searchParams.get("workspace_id") === "ws-1")).toBe(true);
   });
 
   test.each(["claims", "sources"])("empty %s cannot fabricate a computation", async (endpoint) => {

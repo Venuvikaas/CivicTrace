@@ -32,6 +32,7 @@ import { DocumentViewer } from "../../../../components/viewer/DocumentViewer";
 import { ApiError, apiFetch } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
+import { ReviewMaterialStatus, readReviewStatus, type FullReadiness, type ReviewMetadata, type ReviewStatus } from "../../../../components/ReviewMaterialStatus";
 
 /** Backend challenge-decision vocabulary (domain/review.py CHALLENGE_DECISIONS). */
 const CHALLENGE_DECISIONS = ["challenge_approved", "request_evidence"] as const;
@@ -178,11 +179,15 @@ function shortId(id: string): string {
 function isLowConfidence(region: RegionMeta | null): boolean {
   if (!region) return false;
   return region.needs_visual_verification === true ||
-    (typeof region.confidence === "number" && region.confidence < 0.5);
+    (typeof region.confidence === "number" && region.confidence < 0.8);
 }
 
 export default function ChallengePage(): React.JSX.Element {
   const { workspaceId: ws, caseId } = useCase();
+  return <CaseChallenge key={JSON.stringify([ws, caseId])} ws={ws} caseId={caseId} />;
+}
+
+function CaseChallenge({ ws, caseId }: { ws: string; caseId: string }): React.JSX.Element {
   const [claimInput, setClaimInput] = useState("");
   const [claimId, setClaimId] = useState("");
 
@@ -194,6 +199,8 @@ export default function ChallengePage(): React.JSX.Element {
   const [contextError, setContextError] = useState<ApiError | null>(null);
   const [gates, setGates] = useState<string[]>([]);
   const [ready, setReady] = useState(false);
+  const [reviewStatus, setReviewStatus] = useState<ReviewStatus | null>(null);
+  const [reviewError, setReviewError] = useState<ApiError | null>(null);
   const [requirements, setRequirements] = useState<RequirementDto[]>([]);
   const [links, setLinks] = useState<LinkDto[]>([]);
   const [linkRegions, setLinkRegions] = useState<Record<string, RegionMeta>>({});
@@ -253,6 +260,7 @@ export default function ChallengePage(): React.JSX.Element {
   // responses are applied only while they still match this id, so a late
   // response can never repopulate state for another claim or snapshot.
   const activeSnapshotId = useRef<string | null>(null);
+  const freshnessSeq = useRef(0);
 
   const currentVersion: ClaimVersionDto | null = claim
     ? (claim.versions.find((v) => v.version_no === claim.version_no) ??
@@ -266,17 +274,22 @@ export default function ChallengePage(): React.JSX.Element {
       // switch (openClaim/loadContext) invalidates this response, and the
       // active-snapshot check below drops responses for a replaced snapshot.
       const my = requestSeq.current;
+      const freshnessRequest = ++freshnessSeq.current;
+      setFreshness(null);
+      setSnapshotError(null);
       try {
-        const fresh = await apiFetch<FreshnessDto>(
+        const fresh = await apiFetch<FreshnessDto & ReviewMetadata>(
           `/challenge/${snapshotId}/freshness?workspace_id=${ws}&case_id=${caseId}`,
         );
-        if (my !== requestSeq.current) return;
+        if (my !== requestSeq.current || freshnessRequest !== freshnessSeq.current) return;
         if (activeSnapshotId.current !== snapshotId) return;
         setFreshness(fresh);
+        if ("review_status" in fresh || "material_digest" in fresh) setReviewStatus(readReviewStatus(fresh));
         setSnapshot((prev) => (prev && prev.id === snapshotId ? { ...prev, status: fresh.status } : prev));
-      } catch {
-        // Freshness is advisory; the authoritative snapshot status is
-        // reloaded with the claim context below.
+      } catch (e) {
+        if (my !== requestSeq.current || freshnessRequest !== freshnessSeq.current || activeSnapshotId.current !== snapshotId) return;
+        setFreshness(null);
+        setSnapshotError(e as ApiError);
       }
     },
     [ws, caseId],
@@ -292,15 +305,19 @@ export default function ChallengePage(): React.JSX.Element {
       const my = (requestSeq.current += 1);
       setContextLoading(true);
       setContextError(null);
+      setReviewStatus(null);
+      setReviewError(null);
+      setReady(false);
+      let fullError: ApiError | null = null;
       // NOTE (M1): snapshot/freshness/decision state is intentionally NOT
       // cleared here. Same-claim refreshes after mutations must preserve the
       // frozen snapshot context; only openClaim (a different claim) clears it.
       try {
         const [detail, full, reqs, decs, alts, dsps] = await Promise.all([
           apiFetch<ClaimDto>(`/claims/${id}?workspace_id=${ws}`),
-          apiFetch<{ unmet_gates: string[]; ready: boolean }>(
+          apiFetch<FullReadiness>(
             `/claims/${id}/readiness/full?workspace_id=${ws}&case_id=${caseId}`,
-          ),
+          ).catch((e: ApiError) => { fullError = e; return null; }),
           apiFetch<{ items: RequirementDto[] }>(`/claims/${id}/requirements?workspace_id=${ws}`),
           apiFetch<{ items: DecisionDto[] }>(
             `/claims/${id}/decisions?workspace_id=${ws}&case_id=${caseId}`,
@@ -314,8 +331,11 @@ export default function ChallengePage(): React.JSX.Element {
         ]);
         if (my !== requestSeq.current) return;
         setClaim(detail);
-        setGates(full.unmet_gates);
-        setReady(full.ready);
+        setGates(full?.unmet_gates ?? []);
+        setReady(full?.ready === true);
+        const status = readReviewStatus(full);
+        setReviewStatus(status);
+        setReviewError(fullError);
         setRequirements(reqs.items);
         setDecisions(decs.items);
         setAlternatives(alts.items);
@@ -323,6 +343,10 @@ export default function ChallengePage(): React.JSX.Element {
         const current =
           detail.versions.find((v) => v.version_no === detail.version_no) ??
           detail.versions[detail.versions.length - 1];
+        if (status?.snapshot_id && current) {
+          activeSnapshotId.current = status.snapshot_id;
+          setSnapshot({ id: status.snapshot_id, status: status.snapshot_status ?? "unknown", version_no: current.version_no });
+        }
         if (current) {
           const linkBody = await apiFetch<{ items: LinkDto[] }>(
             `/claim-versions/${current.id}/links?workspace_id=${ws}&case_id=${caseId}`,
@@ -349,6 +373,7 @@ export default function ChallengePage(): React.JSX.Element {
           setLinks([]);
           setLinkRegions({});
         }
+        if (activeSnapshotId.current) await refreshSnapshotState(activeSnapshotId.current);
       } catch (e) {
         if (my !== requestSeq.current) return;
         setContextError(e as ApiError);
@@ -357,7 +382,7 @@ export default function ChallengePage(): React.JSX.Element {
         if (my === requestSeq.current) setContextLoading(false);
       }
     },
-    [ws, caseId],
+    [ws, caseId, refreshSnapshotState],
   );
 
   const loadQueue = useCallback(async () => {
@@ -388,6 +413,7 @@ export default function ChallengePage(): React.JSX.Element {
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Preserve the immediate queue loading/reset before its scope-guarded asynchronous request.
     void loadQueue();
   }, [loadQueue]);
 
@@ -409,11 +435,16 @@ export default function ChallengePage(): React.JSX.Element {
     setSnapshotError(null);
     setDecisionMessage("");
     setDecisionError(null);
+    setReviewStatus(null);
+    setReviewError(null);
+    setDecisionReason("");
+    setConflictDeclared(false);
     void loadContext(trimmed);
   }
 
   async function prepare(): Promise<void> {
-    if (!claimId) return;
+    if (!claimId || !reviewStatus?.material_digest) return;
+    const selectedClaim = claimId;
     setSnapshotBusy(true);
     setSnapshotError(null);
     setSnapshotMessage("");
@@ -422,19 +453,23 @@ export default function ChallengePage(): React.JSX.Element {
         `/claims/${claimId}/challenge/prepare?workspace_id=${ws}&case_id=${caseId}`,
         { method: "POST" },
       );
+      if (activeClaimId.current !== selectedClaim) return;
       setSnapshot(body);
       activeSnapshotId.current = body.id;
       setSnapshotMessage(`frozen snapshot ${shortId(body.id)} (claim v${body.version_no}, ${body.status})`);
       await refreshSnapshotState(body.id);
+      await refreshAll(selectedClaim);
     } catch (e) {
-      setSnapshotError(e as ApiError);
+      if (activeClaimId.current === selectedClaim) setSnapshotError(e as ApiError);
     } finally {
       setSnapshotBusy(false);
     }
   }
 
   async function decide(): Promise<void> {
-    if (!snapshot) return;
+    if (!snapshot || !reviewStatus?.material_digest || reviewStatus.snapshot_id !== snapshot.id || freshness?.fresh !== true) return;
+    const selectedClaim = claimId;
+    const selectedSnapshot = snapshot.id;
     setDeciding(true);
     setDecisionError(null);
     setDecisionMessage("");
@@ -443,19 +478,21 @@ export default function ChallengePage(): React.JSX.Element {
         `/challenge/${snapshot.id}/decide?workspace_id=${ws}&case_id=${caseId}`,
         { method: "POST", body: { decision, reason: decisionReason, conflict_declared: conflictDeclared } },
       );
+      if (activeClaimId.current !== selectedClaim || activeSnapshotId.current !== selectedSnapshot) return;
       await refreshSnapshotState(snapshot.id);
       await refreshAll(claimId);
       // Set after the authoritative refresh: the recorded outcome must
       // remain visible and can never be erased by the context reload.
-      setDecisionMessage(`recorded ${body.decision} (${shortId(body.id)})`);
+      if (activeClaimId.current === selectedClaim) setDecisionMessage(`recorded ${body.decision} (${shortId(body.id)})`);
     } catch (e) {
       // A failed decision (stale snapshot, unmet gates, self-review,
       // missing reason) must never look successful: the error is set after
       // the authoritative snapshot/claim reload, and no success message
       // is ever written on this path.
+      if (activeClaimId.current !== selectedClaim || activeSnapshotId.current !== selectedSnapshot) return;
       await refreshSnapshotState(snapshot.id);
       await refreshAll(claimId);
-      setDecisionError(e as ApiError);
+      if (activeClaimId.current === selectedClaim) setDecisionError(e as ApiError);
     } finally {
       setDeciding(false);
     }
@@ -523,7 +560,7 @@ export default function ChallengePage(): React.JSX.Element {
   }
 
   async function approveWording(): Promise<void> {
-    if (!currentVersion) return;
+    if (!currentVersion || !reviewStatus?.material_digest) return;
     setWordingBusy(true);
     setWordingError(null);
     setWordingMessage("");
@@ -770,7 +807,7 @@ export default function ChallengePage(): React.JSX.Element {
                 }
               />
               <div className="p-5 sm:p-6">
-                {gates.length > 0 ? (
+                {!reviewStatus ? <p className="text-sm text-ink-soft">Readiness unknown.</p> : gates.length > 0 ? (
                   <ol className="divide-y divide-rule/70 border-y border-rule/70">
                     {gates.map((g, index) => (
                       <li key={g} data-testid={`gate-${g.slice(0, 24)}`} className="flex gap-3 py-3">
@@ -793,6 +830,7 @@ export default function ChallengePage(): React.JSX.Element {
                   </p>
                 )}
 
+                {!reviewStatus || reviewError ? <p className="mt-3 text-xs text-ink-soft">Readiness could not be established. Browsing remains available; authority actions are blocked.</p> : null}
                 <div className="mt-6">
                   <p className="ledger-kicker">Requirements</p>
                   {requirements.length === 0 ? (
@@ -825,6 +863,7 @@ export default function ChallengePage(): React.JSX.Element {
                   )}
                 </div>
               </div>
+              <ReviewMaterialStatus status={reviewStatus} error={reviewError} />
             </LedgerPanel>
 
             <LedgerPanel aria-label="Side-by-side evidence">
@@ -915,7 +954,7 @@ export default function ChallengePage(): React.JSX.Element {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     onClick={() => void prepare()}
-                    disabled={snapshotBusy || !claimId}
+                    disabled={snapshotBusy || contextLoading || !claimId || !reviewStatus?.material_digest}
                     data-testid="snapshot-prepare"
                   >
                     Freeze snapshot
@@ -923,7 +962,7 @@ export default function ChallengePage(): React.JSX.Element {
                   <Button
                     variant="secondary"
                     onClick={() => {
-                      if (snapshot) void refreshSnapshotState(snapshot.id);
+                      if (snapshot) { setFreshness(null); void refreshSnapshotState(snapshot.id); }
                     }}
                     disabled={!snapshot}
                     data-testid="snapshot-refresh"
@@ -1057,7 +1096,7 @@ export default function ChallengePage(): React.JSX.Element {
                   <div>
                     <Button
                       onClick={() => void decide()}
-                      disabled={deciding || !snapshot}
+                      disabled={deciding || contextLoading || !snapshot || !reviewStatus?.material_digest || reviewStatus.snapshot_id !== snapshot.id || freshness?.fresh !== true}
                       data-testid="challenge-decide"
                     >
                       Record decision
@@ -1079,7 +1118,8 @@ export default function ChallengePage(): React.JSX.Element {
                 ) : null}
                 {decisions.length > 0 ? (
                   <div className="mt-6 border-t border-rule/70 pt-5">
-                    <p className="ledger-kicker">Recorded decisions</p>
+                    <p className="ledger-kicker">Recorded decision history</p>
+                    <p className="text-xs text-ink-soft">Legacy and superseded decisions may appear here. Only the current server quorum counts toward review.</p>
                     <ul className="mt-3 divide-y divide-rule/70 border-y border-rule/70">
                       {decisions.map((d) => (
                         <li
@@ -1160,7 +1200,7 @@ export default function ChallengePage(): React.JSX.Element {
                       <Button
                         variant="secondary"
                         onClick={() => void approveWording()}
-                        disabled={wordingBusy || !currentVersion}
+                        disabled={wordingBusy || contextLoading || !currentVersion || !reviewStatus?.material_digest}
                         data-testid="wording-approve"
                       >
                         Approve wording

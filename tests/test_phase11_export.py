@@ -10,6 +10,7 @@ import zipfile
 from pathlib import Path
 
 from tests.conftest import TestingSession, headers_for
+from tests.test_phase10_review import _verification
 
 REPO = Path(__file__).resolve().parents[1]
 
@@ -118,7 +119,7 @@ def _cell(client, ws, version_id, headers, value):  # type: ignore[no-untyped-de
     raise AssertionError(f"cell {value} not found")
 
 
-def _approved(client, ws, case):  # type: ignore[no-untyped-def]
+def _approved(client, ws, case, existing_claim_id=None):  # type: ignore[no-untyped-def]
     """Evidence pipeline through approved_for_export. Returns ids."""
     client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=A)
     client.post(f"/api/v1/recipes/seed?workspace_id={ws}", headers=A)
@@ -140,6 +141,12 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
         headers=A,
     ).json()
     claim_id, vid = claim["id"], claim["versions"][0]["id"]
+    if existing_claim_id is not None:
+        claim = client.get(
+            f"/api/v1/claims/{existing_claim_id}?workspace_id={ws}",
+            headers=A,
+        ).json()
+        claim_id, vid = claim["id"], claim["versions"][-1]["id"]
     reqs = client.get(
         f"/api/v1/claims/{claim_id}/requirements?workspace_id={ws}", headers=A
     ).json()["items"]
@@ -154,6 +161,17 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
         )
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
+    verifications = {
+        amend["version_id"]: _verification(client, ws, case, amend["version_id"], amend_cell, A),
+        invoice["version_id"]: _verification(
+            client,
+            ws,
+            case,
+            invoice["version_id"],
+            invoice_cell,
+            A,
+        ),
+    }
     for version_id, cell_id in (
         (amend["version_id"], amend_cell["id"]),
         (invoice["version_id"], invoice_cell["id"]),
@@ -168,28 +186,40 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
             },
             headers=A,
         ).json()
-        client.post(
+        confirmed = client.post(
             f"/api/v1/links/{link['id']}/confirm?workspace_id={ws}&case_id={case}",
-            json={"reason": "matches page"},
+            json={
+                "reason": "matches page",
+                "visual_verified": True,
+                "verification_id": verifications[version_id],
+            },
             headers=A,
         )
-    for role, version_id in (
-        ("permitted", amend["version_id"]),
-        ("invoiced", invoice["version_id"]),
+        assert confirmed.status_code == 200, confirmed.text
+    for role, version_id, cell in (
+        ("permitted", amend["version_id"], amend_cell),
+        ("invoiced", invoice["version_id"], invoice_cell),
     ):
-        client.post(
+        controlled = client.post(
             f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
             json={
                 "claim_id": claim_id,
+                "claim_version_id": vid,
                 "input_role": role,
                 "scope_label": role,
-                "dimensions": {},
+                "dimensions": {"line_item": "LI-042"},
                 "candidate_version_ids": [version_id],
                 "selected_version_id": version_id,
+                "selected_target": {
+                    "target_type": "table_cell",
+                    "target_id": cell["id"],
+                    "verification_id": verifications[version_id],
+                },
                 "reason": "reviewer",
             },
             headers=A,
         )
+        assert controlled.status_code == 201, controlled.text
     computation = client.post(
         f"/api/v1/cases/{case}/computations?workspace_id={ws}",
         json={
@@ -205,6 +235,7 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
                     "target_type": "table_cell",
                     "target_id": amend_cell["id"],
                     "verification": "extracted_verified",
+                    "verification_id": verifications[amend["version_id"]],
                 },
                 "invoiced": {
                     "raw": "1260 m",
@@ -212,6 +243,7 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
                     "target_type": "table_cell",
                     "target_id": invoice_cell["id"],
                     "verification": "extracted_verified",
+                    "verification_id": verifications[invoice["version_id"]],
                 },
             },
         },
@@ -228,33 +260,57 @@ def _approved(client, ws, case):  # type: ignore[no-untyped-def]
         json={"status": "plausible", "reason": "reviewer"},
         headers=B,
     )
-    for to_state in ("evidence_gathering", "ready_for_challenge"):
-        client.post(
+    return _renew_review(client, ws, case, claim_id, amend, invoice)
+
+
+def _renew_review(client, ws, case, claim_id, amend=None, invoice=None):  # type: ignore[no-untyped-def]
+    detail = client.get(f"/api/v1/claims/{claim_id}?workspace_id={ws}", headers=A).json()
+    # Coverage is an authenticated material command; re-review follows the new material.
+    req = client.get(
+        f"/api/v1/claims/{claim_id}/requirements?workspace_id={ws}",
+        headers=A,
+    ).json()["items"][0]
+    changed = client.post(
+        f"/api/v1/requirements/{req['id']}/coverage?workspace_id={ws}&case_id={case}",
+        json={"state": "present", "search_scope": "current case corpus", "reason": "renew review"},
+        headers=A,
+    )
+    assert changed.status_code == 200, changed.text
+    detail = client.get(f"/api/v1/claims/{claim_id}?workspace_id={ws}", headers=A).json()
+    states = ["ready_for_challenge"]
+    if detail["state"] in ("draft", "corrected", "unresolved"):
+        states.insert(0, "evidence_gathering")
+    for to_state in states:
+        moved = client.post(
             f"/api/v1/claims/{claim_id}/transition?workspace_id={ws}&case_id={case}",
             json={"to_state": to_state},
             headers=A,
         )
+        assert moved.status_code == 200, moved.text
     snapshot = client.post(
         f"/api/v1/claims/{claim_id}/challenge/prepare?workspace_id={ws}&case_id={case}",
         headers=B,
     ).json()
     detail = client.get(f"/api/v1/claims/{claim_id}?workspace_id={ws}", headers=A).json()
-    client.post(
+    wording = client.post(
         f"/api/v1/claim-versions/{detail['versions'][-1]['id']}/wording-approval"
         f"?workspace_id={ws}&case_id={case}",
         json={"reason": "reviewer: neutral"},
         headers=B,
     )
-    client.post(
+    assert wording.status_code == 200, wording.text
+    challenged = client.post(
         f"/api/v1/challenge/{snapshot['id']}/decide?workspace_id={ws}&case_id={case}",
         json={"decision": "challenge_approved", "reason": "reviewer: holds"},
         headers=B,
     )
-    client.post(
+    assert challenged.status_code == 200, challenged.text
+    approved = client.post(
         f"/api/v1/claims/{claim_id}/approve-export?workspace_id={ws}&case_id={case}",
         json={"reason": "disclosure: approved"},
         headers=C,
     )
+    assert approved.status_code == 200, approved.text
     return {"claim_id": claim_id, "amend": amend, "invoice": invoice}
 
 
@@ -441,6 +497,7 @@ def test_redaction_workflow_end_to_end(client, store_dir):  # type: ignore[no-un
             headers=C,
         )
         assert approved.status_code == 200, approved.text
+    _renew_review(client, ws, case, ids["claim_id"])
     pkg_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
     package = _build(client, ws, case, A, pkg_id)
     assert package["status"] == "ready"
@@ -489,6 +546,7 @@ def test_open_redaction_blocks_build(client, store_dir):  # type: ignore[no-unty
         headers=A,
     )
     client.post(f"/api/v1/cases/{case}/redactions/detect?workspace_id={ws}", headers=A)
+    _renew_review(client, ws, case, ids["claim_id"])
     pkg_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
     built = client.post(
         f"/api/v1/exports/{pkg_id}/build?workspace_id={ws}&case_id={case}", headers=A
@@ -551,6 +609,7 @@ def test_correction_export_links_backward(client, store_dir):  # type: ignore[no
         headers=A,
     )
     assert corrected.status_code == 200, corrected.text
+    _approved(client, ws, case, existing_claim_id=ids["claim_id"])
     requested = client.post(
         f"/api/v1/claims/{ids['claim_id']}/exports/request?workspace_id={ws}&case_id={case}",
         json={"supersedes_package_id": first_id},

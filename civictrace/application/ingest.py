@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.integrity import guarded, invalidate_case
 from civictrace.domain import new_id
 from civictrace.domain.corpus import (
     CATEGORY_FOR_MIME,
@@ -172,6 +173,7 @@ def store_session_bytes(
     return us
 
 
+@guarded("source_write")
 def finalize_upload(
     session: Session,
     ctx: ActorContext,
@@ -302,6 +304,7 @@ def finalize_upload(
         processing_status="pending",
     )
     session.add(version)
+    invalidate_case(session, ctx, "case corpus acquired a new source version")
     session.flush()
     if duplicate and prior_version is not None:
         session.add(

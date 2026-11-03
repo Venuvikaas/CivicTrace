@@ -1,0 +1,75 @@
+"""Explicit human value-verification commands; reviewer identity is never a body field."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.orm import Session
+
+from apps.api.deps import get_principal, get_session, set_rls_context
+from civictrace.application.authz import ActorContext
+from civictrace.application.evidence_verification import verification_dto, verify_value
+from civictrace.application.integrity import require_schema, require_scope
+from civictrace.infrastructure.models_integrity import EvidenceValueVerification
+from civictrace.infrastructure.oidc import Principal
+
+router = APIRouter(tags=["evidence-verification"])
+
+
+class VerificationCommand(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    source_version_id: str = Field(min_length=1, max_length=36)
+    target_type: str = Field(pattern="^(region|table_cell)$")
+    target_id: str = Field(min_length=1, max_length=128)
+    confirmed_value: str = Field(min_length=1, max_length=8000)
+    reason: str = Field(min_length=1, max_length=2000)
+    visually_verified: bool = False
+    correction_annotation_id: str = Field(default="", max_length=36)
+
+
+@router.post("/cases/{case_id}/evidence-verifications", status_code=201)
+def post_verification(
+    case_id: str,
+    body: VerificationCommand,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+) -> dict[str, object]:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    ctx = ActorContext(principal.user_id, workspace_id, case_id)
+    record = verify_value(session, ctx, **body.model_dump())
+    return verification_dto(session, ctx, record)
+
+
+@router.get("/cases/{case_id}/evidence-verifications")
+def get_verifications(
+    case_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+    source_version_id: str | None = Query(None),
+    target_type: str | None = Query(None),
+    target_id: str | None = Query(None),
+) -> dict[str, object]:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    ctx = ActorContext(principal.user_id, workspace_id, case_id)
+    require_scope(session, ctx)
+    require_schema(session)
+    query = session.query(EvidenceValueVerification).filter_by(
+        workspace_id=workspace_id, case_id=case_id
+    )
+    for field, value in (
+        ("source_version_id", source_version_id),
+        ("target_type", target_type),
+        ("target_id", target_id),
+    ):
+        if value is not None:
+            query = query.filter(getattr(EvidenceValueVerification, field) == value)
+    return {
+        "items": [
+            verification_dto(session, ctx, record)
+            for record in query.order_by(EvidenceValueVerification.created_at)
+        ]
+    }

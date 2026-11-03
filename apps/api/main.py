@@ -19,6 +19,7 @@ from apps.api.routers_reconcile import router as reconcile_router
 from apps.api.routers_retrieval import router as retrieval_router
 from apps.api.routers_review import router as review_router
 from apps.api.routers_semantic import router as semantic_router
+from apps.api.routers_verification import router as verification_router
 
 configure_logging(settings.log_level)
 
@@ -41,3 +42,4 @@ app.include_router(claims_router, prefix="/api/v1")
 app.include_router(processing_router, prefix="/api/v1")
 app.include_router(retrieval_router, prefix="/api/v1")
 app.include_router(semantic_router, prefix="/api/v1")
+app.include_router(verification_router, prefix="/api/v1")

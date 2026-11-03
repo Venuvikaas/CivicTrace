@@ -7,6 +7,7 @@ an outbox row atomically (outbox pattern: dispatcher publishes later).
 
 from __future__ import annotations
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import (
@@ -47,6 +48,10 @@ def _audit(
     case_id: str | None = None,
     request_id: str = "",
 ) -> AuditEvent:
+    # Serialize the workspace chain head in the caller's transaction.
+    session.execute(
+        update(Workspace).where(Workspace.id == workspace_id).values(status=Workspace.status)
+    )
     last = (
         session.query(AuditEvent)
         .filter_by(workspace_id=workspace_id)

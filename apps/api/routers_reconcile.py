@@ -14,6 +14,7 @@ from apps.api.errors import problem
 from apps.api.routers_cases import APIResult, _cid, _domain_error
 from civictrace.application.authz import ActorContext
 from civictrace.application.cases import get_case_for_read
+from civictrace.application.integrity import computation_problems
 from civictrace.application.reconcile import (
     ComputationError,
     replay_computation,
@@ -38,19 +39,24 @@ def _computation_error(request: Request, e: ComputationError | ReconcileError) -
     return problem(422, e.code, str(e), _cid(request))
 
 
-def _dto(computation: Computation) -> dict[str, Any]:
+def _dto(computation: Computation, session: Session, ctx: ActorContext) -> dict[str, Any]:
+    problems = (
+        computation_problems(session, ctx, computation) if computation.state == "complete" else []
+    )
     return {
         "id": computation.id,
         "claim_id": computation.claim_id,
         "claim_version_id": computation.claim_version_id,
         "recipe_id": computation.recipe_id,
-        "state": computation.state,
+        "state": "provisional" if problems else computation.state,
+        "recorded_state": computation.state,
+        "integrity_problems": problems,
         "inputs": computation.inputs,
         "assumptions": computation.assumptions,
         "tolerance": computation.tolerance,
         "outputs": computation.outputs,
         "warnings": computation.warnings,
-        "provisional_reasons": computation.provisional_reasons,
+        "provisional_reasons": list(computation.provisional_reasons or []) + problems,
         "result_digest": computation.result_digest,
         "code_version": computation.code_version,
         "supersedes_id": computation.supersedes_id,
@@ -169,7 +175,7 @@ def post_run(
         return _computation_error(request, e)
     except DomainError as e:
         return _domain_error(request, e)
-    return _dto(computation)
+    return _dto(computation, session, _ctx(principal, workspace_id, case_id))
 
 
 @router.get("/cases/{case_id}/computations", response_model=None)
@@ -188,7 +194,7 @@ def list_computations(
     rows = (
         session.query(Computation).filter_by(case_id=case_id).order_by(Computation.created_at).all()
     )
-    return {"items": [_dto(c) for c in rows]}
+    return {"items": [_dto(c, session, _ctx(principal, workspace_id, case_id)) for c in rows]}
 
 
 @router.get("/computations/{computation_id}", response_model=None)
@@ -213,7 +219,7 @@ def get_computation(
         )
     except DomainError as e:
         return _domain_error(request, e)
-    return _dto(computation)
+    return _dto(computation, session, _ctx(principal, workspace_id, computation.case_id))
 
 
 @router.post("/computations/{computation_id}/replay", response_model=None)
@@ -256,9 +262,12 @@ def post_verify_input(
             reviewer=str(body.get("reviewer", "")),
             corrected_raw=str(body.get("corrected_raw", "")),
             correction_annotation_id=str(body.get("correction_annotation_id", "")),
+            verification_id=str(body.get("verification_id", "")),
+            reason=str(body.get("reason", "")),
+            visually_verified=body.get("visually_verified") is True,
         )
     except (ComputationError, ReconcileError) as e:
         return _computation_error(request, e)
     except DomainError as e:
         return _domain_error(request, e)
-    return _dto(computation)
+    return _dto(computation, session, _ctx(principal, workspace_id, case_id))

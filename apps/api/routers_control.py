@@ -324,6 +324,7 @@ def post_review(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
+        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
         relationship = review_relationship(
             session,
             _ctx(principal, workspace_id, case_id),
@@ -349,19 +350,31 @@ def post_decision(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
+        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
         dimensions = body.get("dimensions", {})
         candidates = body.get("candidate_version_ids", [])
         target = body.get("selected_target", {})
+        if (
+            not isinstance(dimensions, dict)
+            or not isinstance(candidates, list)
+            or not isinstance(target, dict)
+        ):
+            raise ControlError(
+                "invalid_decision", "Dimensions/target must be objects; candidates a list"
+            )
         decision = set_controlling_decision(
             session,
             _ctx(principal, workspace_id, case_id),
             claim_id=str(body.get("claim_id", "")),
+            claim_version_id=(
+                str(body["claim_version_id"]) if "claim_version_id" in body else None
+            ),
             input_role=str(body.get("input_role", "")),
             scope_label=str(body.get("scope_label", "")),
-            dimensions=dict(dimensions) if isinstance(dimensions, dict) else {},
-            candidate_version_ids=list(candidates) if isinstance(candidates, list) else [],
+            dimensions=dimensions,
+            candidate_version_ids=candidates,
             selected_version_id=str(body.get("selected_version_id", "")),
-            selected_target=dict(target) if isinstance(target, dict) else {},
+            selected_target=target,
             reason=str(body.get("reason", "")),
         )
     except ControlError as e:
@@ -419,6 +432,7 @@ def post_clear(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
+        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
         decision = clear_decision(session, _ctx(principal, workspace_id, case_id), decision_id)
     except ControlError as e:
         return _control_error(request, e)
