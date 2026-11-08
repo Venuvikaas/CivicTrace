@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 os.environ["AUTH_MODE"] = "fake"
+os.environ["CIVICTRACE_ENV"] = "test"
 
 import canonical_fixtures as fixtures  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

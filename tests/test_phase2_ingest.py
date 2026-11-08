@@ -290,7 +290,7 @@ def test_successor_link_recorded(client, store_dir):  # type: ignore[no-untyped-
     ]
 
 
-def test_job_retry_cancel_and_sweep(client, store_dir):  # type: ignore[no-untyped-def]
+def test_job_retry_cancel_and_sweep(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
     from civictrace.infrastructure.models_corpus import ProcessingJob
 
     ws, case = _bootstrap(client, A)
@@ -350,6 +350,13 @@ def test_job_retry_cancel_and_sweep(client, store_dir):  # type: ignore[no-untyp
 
         job.lease_expires_at = utcnow() - timedelta(minutes=5)
         db.commit()
+    import json
+
+    from civictrace.infrastructure.models_identity import User
+
+    with TestingSession() as db:
+        operator_id = db.query(User).filter_by(subject=A["x-test-subject"]).one().id
+    monkeypatch.setenv("CIVICTRACE_OPERATIONS_USERS", json.dumps([operator_id]))
     sweep = client.post(f"/api/v1/ops/jobs/sweep?workspace_id={ws}", headers=A).json()
     assert sweep["requeued"] == 1
     assert (
@@ -358,9 +365,16 @@ def test_job_retry_cancel_and_sweep(client, store_dir):  # type: ignore[no-untyp
     _ = datetime
 
 
-def test_outbox_dispatch_recovers_after_outage(client, store_dir):  # type: ignore[no-untyped-def]
+def test_outbox_dispatch_recovers_after_outage(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _upload(client, ws, case, A, PDF, "application/pdf", "o.pdf", "out").json()
+    import json
+
+    from civictrace.infrastructure.models_identity import User
+
+    with TestingSession() as db:
+        operator_id = db.query(User).filter_by(subject=A["x-test-subject"]).one().id
+    monkeypatch.setenv("CIVICTRACE_OPERATIONS_USERS", json.dumps([operator_id]))
     r = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A).json()
     assert r["dispatched"] >= 3  # workspace.create, case.create, ingest.session/finalize...
     r2 = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A).json()

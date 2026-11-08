@@ -150,7 +150,14 @@ def register_key(session: Session, ctx: ActorContext, *, public_key_hex: str) ->
 
 def generate_keypair(session: Session, ctx: ActorContext) -> dict[str, str]:
     require_workspace_capability(session, ctx, "membership_manage")
-    if os.environ.get("AUTH_MODE") != "fake":
+    from civictrace.infrastructure.auth_config import AuthConfigurationError, auth_settings
+
+    try:
+        config = auth_settings()
+        development = config.profile in {"development", "test"} and config.mode == "fake"
+    except AuthConfigurationError:
+        development = False
+    if not development:
         raise ExportError(
             "production_key_generation_disabled",
             "Provision production signing keys through operator key management.",

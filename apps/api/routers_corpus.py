@@ -23,6 +23,7 @@ from civictrace.application.ingest import (
     retry_job,
     store_session_bytes,
 )
+from civictrace.application.operations import authorize_operations
 from civictrace.domain.identity import DomainError
 from civictrace.infrastructure.models_corpus import (
     AcquisitionAssertion,
@@ -379,7 +380,8 @@ def post_dispatch_outbox(
         published.append({"aggregate": aggregate, "payload": payload})
 
     try:
-        n = dispatch_pending_outbox(session, _publish)
+        operator = authorize_operations(session, principal.user_id)
+        n = dispatch_pending_outbox(session, _publish, operator=operator)
     except DomainError as e:
         return _domain_error(request, e)
     return {"dispatched": n}
@@ -393,7 +395,11 @@ def post_sweep_leases(
     workspace_id: str = Query(...),
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id)
-    n = recover_stale_leases(session)
+    try:
+        operator = authorize_operations(session, principal.user_id)
+        n = recover_stale_leases(session, operator=operator)
+    except DomainError as e:
+        return _domain_error(request, e)
     _ = _cid(request)
     return {"requeued": n}
 

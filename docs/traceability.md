@@ -1,5 +1,18 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 authentication and workspace isolation
+
+ADR025 and `docs/runbooks/authentication-profiles.md` cover the focused SEC-01/02/05/
+09/12 identity and application-authorization slice, with CASE-03/06/07/08,
+EVT-03, REC and EXP review/disclosure boundary regressions. Tests:
+`test_authentication_boundary.py` (local real JWT/discovery/JWKS),
+`test_authz_workspace_isolation.py` (persisted resource/grant matrix), existing P1
+verification/control/review and secure-disclosure tests, API client/proxy UI tests.
+See `docs/authz-workspace-isolation-verification.md` for exact executed evidence.
+No migration or Riverside identity/data conversion is performed. Production login,
+PostgreSQL/RLS, full transaction linearizability and file sandbox certification are
+not implied by these application-boundary results or historical "done" rows.
+
 ## Secure disclosure/export v2
 
 EXP-01–06/08–10 and the ADR023 review/export-boundary slice have focused v2

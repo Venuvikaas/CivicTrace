@@ -60,6 +60,7 @@ function jsonResponse<T>(body: T, status = 200): Response {
 
 function mockTimelines(secondResponse = () => Promise.resolve(jsonResponse(otherTimeline))) {
   const fetchMock = vi.fn(async (rawUrl: string, _init?: RequestInit) => {
+    void _init; // Retain the typed request argument for method assertions below.
     const url = String(rawUrl);
     if (url === `/api/v1/cases/${caseContext.caseId}/contracts?workspace_id=${caseContext.workspaceId}`) {
       return jsonResponse({ items: contracts });
@@ -177,7 +178,8 @@ describe("TimelinePage", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Connection refused"); }));
     render(<TimelinePage />);
     await screen.findByTestId("network-error");
-    expect(screen.getByText(/Connection refused/)).toBeDefined();
+    expect(screen.getByText("Network request failed.")).toBeDefined();
+    expect(screen.queryByText(/Connection refused/)).toBeNull();
     expect(screen.queryByTestId("timeline-no-contracts")).toBeNull();
   });
 

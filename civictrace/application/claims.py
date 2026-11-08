@@ -14,7 +14,11 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from civictrace.application.authz import ActorContext, require_case_capability
+from civictrace.application.authz import (
+    ActorContext,
+    require_case_capability,
+    scoped_resource,
+)
 from civictrace.application.cases import _audit, _Conflict
 from civictrace.application.evidence_verification import verification_for_citation
 from civictrace.application.integrity import bind, current_version, guarded, require_scope, target
@@ -515,6 +519,10 @@ def create_records_request(
     claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
     if claim is None:
         raise DomainError("claim not found")
+    if requirement_id:
+        requirement = scoped_resource(session, ctx, EvidenceRequirement, requirement_id)
+        if requirement.claim_id != claim.id:
+            raise DomainError("requirement not found")
     rr = RecordsRequest(
         id=new_id(),
         workspace_id=ctx.workspace_id,
@@ -585,6 +593,7 @@ def create_assignment(
     require_case_capability(session, _read_ctx(ctx), "source_write")
     if target_type not in ("claim", "records_request"):
         raise ClaimsError("unsupported_type", f"unknown target {target_type}")
+    scoped_resource(session, ctx, Claim if target_type == "claim" else RecordsRequest, target_id)
     assignment = Assignment(
         id=new_id(),
         workspace_id=ctx.workspace_id,

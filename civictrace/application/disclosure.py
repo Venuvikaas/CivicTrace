@@ -593,7 +593,7 @@ def transform(
             # user-controlled operational vocabulary must not get that exemption.
             identity_field = bool(
                 re.search(
-                    r"/(?:id|claim_id|source_id|version_id|source_version_id|target_id|reviewer|approved_by|verification_id|correction_annotation_id|processing_run_id|control_decision_id|selected|prior_version_id|new_version_id|review_snapshot_id)$",
+                    r"/(?:id|claim_id|source_id|version_id|source_version_id|target_id|reviewer|approved_by|verification_id|correction_annotation_id|processing_run_id|control_decision_id|selected|prior_version_id|new_version_id|review_snapshot_id|package_id)$",
                     path,
                 )
             ) and not any(part in ("params", "outputs", "tolerance") for part in path.split("/"))

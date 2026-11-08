@@ -14,8 +14,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-os.environ.setdefault("AUTH_MODE", "fake")
-
 
 def main() -> None:
     try:
@@ -42,7 +40,7 @@ def main() -> None:
 
     worker = dramatiq.Worker(broker, worker_threads=4)
     worker.start()
-    print(f"[worker] started (pid={os.getpid()}) — waiting for jobs on {redis_url}")
+    print(f"[worker] started (pid={os.getpid()}) — waiting for the configured queue")
 
     try:
         import signal
@@ -67,24 +65,24 @@ def _run_degraded() -> None:
     """Degraded mode: poll the outbox table for pending jobs."""
     import time
 
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
+    from civictrace.infrastructure.worker_db import worker_sessions
 
-    db_url = os.environ.get("DATABASE_URL", "sqlite:///./civictrace.db")
-    engine = create_engine(db_url)
-    factory = sessionmaker(bind=engine)
+    factory = worker_sessions()
 
     print("[worker] degraded mode — polling outbox every 5s")
     while True:
         try:
             with factory() as session:
                 from civictrace.application.ingest import dispatch_pending_outbox
+                from civictrace.application.operations import MaintenanceService
 
-                dispatched = dispatch_pending_outbox(session, publish=lambda *a: None)
+                dispatched = dispatch_pending_outbox(
+                    session, publish=lambda *a: None, operator=MaintenanceService("outbox")
+                )
                 if dispatched:
                     print(f"[worker] dispatched {dispatched} jobs")
         except Exception as e:
-            print(f"[worker] poll error: {e}")
+            print(f"[worker] poll error: {type(e).__name__}; details withheld")
         time.sleep(5)
 
 

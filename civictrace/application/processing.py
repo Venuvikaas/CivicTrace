@@ -612,6 +612,9 @@ def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun
         raise DomainError("job not found")
     if job.state == "canceled":
         raise ProcessingError("unsupported_type", "canceled jobs cannot retry")
+    from civictrace.application.job_execution import bind_job_authority
+
+    bind_job_authority(session, ctx, job)
     job.state = "queued"
     job.error_code = ""
     job.updated_at = utcnow()

@@ -30,6 +30,7 @@ from civictrace.infrastructure.models_identity import (
     Case,
     CaseMembership,
     OutboxEvent,
+    User,
     Workspace,
     WorkspaceMembership,
 )
@@ -97,6 +98,8 @@ def _audit(
 
 
 def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
+    if session.query(User.id).filter_by(id=user_id, status="active").first() is None:
+        raise DomainError("user not found")
     if not name.strip():
         raise DomainError("workspace name is required")
     ws = Workspace(id=new_id(), name=name.strip(), created_by=user_id, created_at=utcnow())
@@ -222,6 +225,10 @@ def set_membership(
 ) -> CaseMembership:
     ctx_case = ActorContext(ctx.user_id, ctx.workspace_id, case_id)
     require_case_capability(session, ctx_case, "membership_manage")
+    session.execute(
+        update(Workspace).where(Workspace.id == ctx.workspace_id).values(status=Workspace.status)
+    )
+    require_case_capability(session, ctx_case, "membership_manage")
     if role not in (
         "case_lead",
         "investigator",
@@ -231,9 +238,11 @@ def set_membership(
         "workspace_admin",
     ):
         raise DomainError(f"unknown role {role}")
+    if session.query(User.id).filter_by(id=target_user_id, status="active").first() is None:
+        raise DomainError("user not found")
     m = (
         session.query(CaseMembership)
-        .filter_by(case_id=case_id, user_id=target_user_id)
+        .filter_by(workspace_id=ctx.workspace_id, case_id=case_id, user_id=target_user_id)
         .one_or_none()
     )
     if m is None:

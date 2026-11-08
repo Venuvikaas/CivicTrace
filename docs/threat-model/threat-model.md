@@ -4,6 +4,42 @@ Trust boundaries: browser→API (OIDC, case authz), API→object storage
 (pre-signed short-TTL), artifact→sandbox (no net/secrets), retrieval/model
 (authz-filtered candidates), export (approved snapshot + disclosure review).
 
+## P1 identity and workspace isolation (ADR025)
+
+- **Fake-identity spoofing:** production is the default and requires explicit real
+  issuer/audience configuration. Fake mode also requires an explicit development/
+  test profile; real OIDC rejects test headers. Production browser transport strips
+  development identity material. Local launchers are visibly development/loopback.
+- **JWT/JWKS confusion:** exact trusted discovery issuer, same-origin bounded JWKS,
+  no redirects/token URLs, strict algorithms/signatures/claims and bounded refresh.
+  Invalid credentials return static 401 errors; provider failure returns 503.
+- **Parent substitution/IDOR:** current user/workspace status and real case ownership
+  participate in capability queries; typed child lookup and application gates are
+  retained. Foreign IDs/claims/policies/proposals cannot borrow a caller's other case.
+- **Proposal redirection:** original operation, scope, selected targets, source
+  versions and fingerprints are persisted and rechecked before acceptance mutations.
+  Actor/reviewer attribution remains server-derived. Legacy unbound proposals block.
+- **Global maintenance escalation:** a separate server-controlled operator allowlist
+  or purpose-limited in-process service context is required; workspace roles and
+  request flags cannot grant global outbox/sweeper authority.
+- **Unscoped worker impersonation:** a job-ID-only entry consumes a server-written
+  `processing-authority-v1` binding in existing progress JSON, checks exact scope,
+  identity profile and current actor grants, and resolves source parents. Legacy
+  unbound messages cannot choose the first user/default scope, initialize schema
+  or enable fake authentication. Broker/workload identity deployment is separate.
+- **Evidence/index leakage:** low-level retrieval, semantic and visual entry points
+  authorize before reading candidates or contacting providers, as well as applying
+  SQL case/workspace predicates. ADR023/024 review/disclosure gates remain in force.
+
+Evidence: `test_authentication_boundary.py` uses real ephemeral signing keys and a
+controlled loopback discovery/JWKS HTTP server. `test_authz_workspace_isolation.py`
+uses populated persisted workspaces/cases and actual grants, with negative request
+state comparisons. The verification ledger records exact results and earlier failures.
+These are local tests and critical self-review, not independent-model certification
+or a live production SSO/RLS assessment. In-flight read/revocation races, staged
+legacy commits, direct SQL/RLS, DNS latency, rate limiting, production browser
+sessions and file-processing isolation remain explicit deployment/separate-task limits.
+
 Top risks carried forward: cross-case leak via cache/index/model context;
 insecure object links; parser/archive bombs; prompt injection via document
 bytes; unredacted hidden text/metadata in exports; audit tamper; supply

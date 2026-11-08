@@ -289,9 +289,15 @@ def test_pdf_word_boundaries_cannot_change_report_meaning() -> None:
     assert caught.value.code == "report_projection_mismatch"
 
 
-def test_supersession_cannot_be_suppressed_by_changing_a_legacy_status(client: TestClient) -> None:
+def test_supersession_cannot_be_suppressed_by_changing_a_legacy_status(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
     world = _world(client)
-    original = _approved_package(world)
+    # A valid generated UUID can contain phone-shaped digit groups. Keep this
+    # deterministic so operational-ID classification cannot make this gate flaky.
+    with monkeypatch.context() as identifiers:
+        identifiers.setattr(export, "new_id", lambda: "41555501-1990-4000-9000-123456789012")
+        original = _approved_package(world)
     _build(client, world.ws, world.case, A, original)
     _download(client, world.ws, world.case, A, original)
     created = client.post(
@@ -301,7 +307,8 @@ def test_supersession_cannot_be_suppressed_by_changing_a_legacy_status(client: T
     )
     assert created.status_code == 201, created.text
     replacement = created.json()["id"]
-    assert _approval(world, replacement).status_code == 200
+    approval = _approval(world, replacement)
+    assert approval.status_code == 200, approval.text
     with TestingSession() as db:
         db.query(ExportPackage).filter_by(id=original).one().status = "failed"
         db.commit()

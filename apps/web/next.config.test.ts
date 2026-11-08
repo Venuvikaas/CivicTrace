@@ -2,20 +2,20 @@ import { afterEach, expect, test, vi } from "vitest";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
 
-test("default rewrite uses loopback without a workspace seed", async () => {
+test("default transport uses loopback and has no rewrite bypass", async () => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
   const { default: config } = await import("./next.config");
-  expect(await config.rewrites!()).toEqual([
-    { source: "/api/v1/:path*", destination: "http://127.0.0.1:8000/api/v1/:path*" },
-  ]);
+  const { configuredApiOrigin } = await import("./lib/server-api-proxy");
+  expect(configuredApiOrigin()).toBe("http://127.0.0.1:8000");
+  expect(config.rewrites).toBeUndefined();
 });
 
 test("explicit API origin is preserved", async () => {
   vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8010/api/v1/");
   const { default: config } = await import("./next.config");
-  expect(await config.rewrites!()).toEqual([
-    { source: "/api/v1/:path*", destination: "http://127.0.0.1:8010/api/v1/:path*" },
-  ]);
+  const { configuredApiOrigin } = await import("./lib/server-api-proxy");
+  expect(configuredApiOrigin()).toBe("http://127.0.0.1:8010");
+  expect(config.rewrites).toBeUndefined();
 });
 
 test("malformed configuration gives actionable error", async () => {

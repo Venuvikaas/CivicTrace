@@ -440,6 +440,12 @@
         "title": "WorkspaceIn",
         "type": "object"
       }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
     }
   },
   "info": {
@@ -530,6 +536,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Operations",
         "tags": [
           "ai"
@@ -648,6 +659,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Accept",
         "tags": [
           "ai"
@@ -766,6 +782,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Dismiss",
         "tags": [
           "ai"
@@ -884,6 +905,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Decide Alternative",
         "tags": [
           "review"
@@ -981,6 +1007,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Case",
         "tags": [
           "cases"
@@ -1102,6 +1133,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Patch Case",
         "tags": [
           "cases"
@@ -1199,6 +1235,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Ai Eval",
         "tags": [
           "ai"
@@ -1296,6 +1337,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Proposals",
         "tags": [
           "ai"
@@ -1405,6 +1451,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Propose",
         "tags": [
           "ai"
@@ -1502,6 +1553,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Benchmark",
         "tags": [
           "control"
@@ -1599,6 +1655,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Approval Policy",
         "tags": [
           "review"
@@ -1706,6 +1767,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Put Approval Policy",
         "tags": [
           "review"
@@ -1803,6 +1869,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Audit",
         "tags": [
           "cases"
@@ -1900,6 +1971,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Claims",
         "tags": [
           "claims"
@@ -2007,6 +2083,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Claim",
         "tags": [
           "claims"
@@ -2104,6 +2185,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Computations",
         "tags": [
           "reconciliation"
@@ -2211,6 +2297,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Run",
         "tags": [
           "reconciliation"
@@ -2320,6 +2411,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Validate",
         "tags": [
           "reconciliation"
@@ -2417,6 +2513,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Contracts",
         "tags": [
           "control"
@@ -2524,6 +2625,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Contract",
         "tags": [
           "control"
@@ -2621,6 +2727,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Decisions",
         "tags": [
           "control"
@@ -2718,6 +2829,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Dependencies",
         "tags": [
           "control"
@@ -2827,6 +2943,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Build",
         "tags": [
           "semantic"
@@ -2924,6 +3045,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Builds",
         "tags": [
           "semantic"
@@ -3073,6 +3199,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Verifications",
         "tags": [
           "evidence-verification"
@@ -3182,6 +3313,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Verification",
         "tags": [
           "evidence-verification"
@@ -3279,6 +3415,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Exports",
         "tags": [
           "export"
@@ -3376,6 +3517,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Jobs",
         "tags": [
           "corpus"
@@ -3473,6 +3619,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Members",
         "tags": [
           "cases"
@@ -3578,6 +3729,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Member",
         "tags": [
           "cases"
@@ -3675,6 +3831,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Redactions",
         "tags": [
           "export"
@@ -3782,6 +3943,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Custom Redaction",
         "tags": [
           "export"
@@ -3879,6 +4045,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Detect",
         "tags": [
           "export"
@@ -3976,6 +4147,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Eval",
         "tags": [
           "retrieval"
@@ -4085,6 +4261,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Retrieval Run",
         "tags": [
           "retrieval"
@@ -4182,6 +4363,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Queue",
         "tags": [
           "review"
@@ -4279,6 +4465,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Saved Filters",
         "tags": [
           "retrieval"
@@ -4386,6 +4577,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Saved Filter",
         "tags": [
           "retrieval"
@@ -4483,6 +4679,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Semantic Eval",
         "tags": [
           "semantic"
@@ -4580,6 +4781,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Semantic Evals",
         "tags": [
           "semantic"
@@ -4677,6 +4883,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Sources",
         "tags": [
           "corpus"
@@ -4774,6 +4985,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Relationships",
         "tags": [
           "control"
@@ -4883,6 +5099,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Upload Session",
         "tags": [
           "corpus"
@@ -4980,6 +5201,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Visual Benchmark",
         "tags": [
           "ai"
@@ -5077,6 +5303,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Visual Index",
         "tags": [
           "ai"
@@ -5195,6 +5426,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Decide",
         "tags": [
           "review"
@@ -5301,6 +5537,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Freshness",
         "tags": [
           "review"
@@ -5407,6 +5648,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Links",
         "tags": [
           "claims"
@@ -5523,6 +5769,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Link",
         "tags": [
           "claims"
@@ -5641,6 +5892,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Wording Approval",
         "tags": [
           "review"
@@ -5738,6 +5994,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Claim Detail",
         "tags": [
           "claims"
@@ -5856,6 +6117,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Adapt",
         "tags": [
           "claims"
@@ -5962,6 +6228,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Alternatives",
         "tags": [
           "review"
@@ -6078,6 +6349,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Alternative",
         "tags": [
           "review"
@@ -6196,6 +6472,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Approve Export",
         "tags": [
           "review"
@@ -6293,6 +6574,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Assignments",
         "tags": [
           "claims"
@@ -6409,6 +6695,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Assignment",
         "tags": [
           "claims"
@@ -6515,6 +6806,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Prepare",
         "tags": [
           "review"
@@ -6612,6 +6908,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Comments",
         "tags": [
           "claims"
@@ -6728,6 +7029,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Comment",
         "tags": [
           "claims"
@@ -6846,6 +7152,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Correct",
         "tags": [
           "review"
@@ -6952,6 +7263,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Decisions",
         "tags": [
           "review"
@@ -7058,6 +7374,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Disclosure Inventory",
         "tags": [
           "export"
@@ -7164,6 +7485,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Disputes",
         "tags": [
           "review"
@@ -7280,6 +7606,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Dispute",
         "tags": [
           "review"
@@ -7398,6 +7729,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Request Export",
         "tags": [
           "export"
@@ -7504,6 +7840,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Readiness View",
         "tags": [
           "claims"
@@ -7610,6 +7951,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Full Readiness",
         "tags": [
           "review"
@@ -7707,6 +8053,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Records Requests",
         "tags": [
           "claims"
@@ -7823,6 +8174,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Records Request",
         "tags": [
           "claims"
@@ -7920,6 +8276,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Requirements",
         "tags": [
           "claims"
@@ -8038,6 +8399,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Retract",
         "tags": [
           "review"
@@ -8156,6 +8522,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Sc Review",
         "tags": [
           "review"
@@ -8274,6 +8645,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Transition",
         "tags": [
           "claims"
@@ -8392,6 +8768,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Unresolved",
         "tags": [
           "review"
@@ -8510,6 +8891,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Claim Version",
         "tags": [
           "claims"
@@ -8607,6 +8993,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Computation",
         "tags": [
           "reconciliation"
@@ -8725,6 +9116,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Verify Input",
         "tags": [
           "reconciliation"
@@ -8831,6 +9227,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Replay",
         "tags": [
           "reconciliation"
@@ -8949,6 +9350,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Assert Clause",
         "tags": [
           "control"
@@ -9067,6 +9473,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Assert Document",
         "tags": [
           "control"
@@ -9164,6 +9575,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Timeline",
         "tags": [
           "control"
@@ -9273,6 +9689,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Decision",
         "tags": [
           "control"
@@ -9379,6 +9800,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Clear",
         "tags": [
           "control"
@@ -9497,6 +9923,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Correction Accept",
         "tags": [
           "processing"
@@ -9615,6 +10046,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Correction Reject",
         "tags": [
           "processing"
@@ -9721,6 +10157,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Ack",
         "tags": [
           "processing"
@@ -9839,6 +10280,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Resolve Dispute",
         "tags": [
           "review"
@@ -9945,6 +10391,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Retry Build",
         "tags": [
           "semantic"
@@ -10045,6 +10496,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Export Key",
         "tags": [
           "export"
@@ -10152,6 +10608,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Revoke Key",
         "tags": [
           "export"
@@ -10264,6 +10725,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Verify Bytes",
         "tags": [
           "export"
@@ -10382,6 +10848,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Approve Export",
         "tags": [
           "export"
@@ -10488,6 +10959,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Build Export",
         "tags": [
           "export"
@@ -10594,6 +11070,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Download",
         "tags": [
           "export"
@@ -10712,6 +11193,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Retract Export",
         "tags": [
           "export"
@@ -10800,6 +11286,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Gold",
         "tags": [
           "retrieval"
@@ -10888,6 +11379,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Seed Gold",
         "tags": [
           "retrieval"
@@ -11038,6 +11534,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Job",
         "tags": [
           "corpus"
@@ -11144,6 +11645,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Job Cancel",
         "tags": [
           "corpus"
@@ -11250,6 +11756,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Job Retry",
         "tags": [
           "corpus"
@@ -11356,6 +11867,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Run Job",
         "tags": [
           "processing"
@@ -11453,6 +11969,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Runs",
         "tags": [
           "processing"
@@ -11571,6 +12092,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Confirm",
         "tags": [
           "claims"
@@ -11689,6 +12215,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Reject",
         "tags": [
           "claims"
@@ -11807,6 +12338,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Review Reject",
         "tags": [
           "review"
@@ -11925,6 +12461,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Review Role",
         "tags": [
           "review"
@@ -12037,6 +12578,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Models",
         "tags": [
           "semantic"
@@ -12137,6 +12683,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Register Embedding",
         "tags": [
           "semantic"
@@ -12225,6 +12776,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Model Events",
         "tags": [
           "semantic"
@@ -12313,6 +12869,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Seed Models",
         "tags": [
           "semantic"
@@ -12431,6 +12992,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Model Status",
         "tags": [
           "semantic"
@@ -12519,6 +13085,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Sweep Leases",
         "tags": [
           "corpus"
@@ -12608,6 +13179,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Dispatch Outbox",
         "tags": [
           "corpus"
@@ -12696,6 +13272,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Packs",
         "tags": [
           "claims"
@@ -12784,6 +13365,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Seed Pack",
         "tags": [
           "claims"
@@ -12881,6 +13467,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Regions",
         "tags": [
           "processing"
@@ -12987,6 +13578,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Cancel Run",
         "tags": [
           "processing"
@@ -13093,6 +13689,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Retry Run",
         "tags": [
           "processing"
@@ -13181,6 +13782,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Recipes",
         "tags": [
           "reconciliation"
@@ -13269,6 +13875,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Seed Recipes",
         "tags": [
           "reconciliation"
@@ -13387,6 +13998,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Resolve Request",
         "tags": [
           "claims"
@@ -13503,6 +14119,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Approve Redaction",
         "tags": [
           "export"
@@ -13600,6 +14221,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Region",
         "tags": [
           "processing"
@@ -13718,6 +14344,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Correction",
         "tags": [
           "processing"
@@ -13836,6 +14467,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Coverage",
         "tags": [
           "claims"
@@ -13942,6 +14578,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Coverage History",
         "tags": [
           "claims"
@@ -14060,6 +14701,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Promote",
         "tags": [
           "retrieval"
@@ -14157,6 +14803,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Retrieval Run",
         "tags": [
           "retrieval"
@@ -14263,6 +14914,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Replay",
         "tags": [
           "retrieval"
@@ -14360,6 +15016,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Diagnostics",
         "tags": [
           "processing"
@@ -14457,6 +15118,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Images",
         "tags": [
           "processing"
@@ -14563,6 +15229,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Impact",
         "tags": [
           "control"
@@ -14660,6 +15331,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Download Original",
         "tags": [
           "corpus"
@@ -14757,6 +15433,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Pages",
         "tags": [
           "processing"
@@ -14854,6 +15535,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Tables",
         "tags": [
           "processing"
@@ -14951,6 +15637,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Source",
         "tags": [
           "corpus"
@@ -15060,6 +15751,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Propose",
         "tags": [
           "control"
@@ -15178,6 +15874,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Review",
         "tags": [
           "control"
@@ -15266,6 +15967,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Templates",
         "tags": [
           "claims"
@@ -15363,6 +16069,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Upload Session",
         "tags": [
           "corpus"
@@ -15469,6 +16180,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Put Session Bytes",
         "tags": [
           "corpus"
@@ -15587,6 +16303,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Finalize",
         "tags": [
           "corpus"
@@ -15700,6 +16421,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Get Visual Gate",
         "tags": [
           "ai"
@@ -15798,6 +16524,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Visual Gate",
         "tags": [
           "ai"
@@ -15887,6 +16618,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Workspace",
         "tags": [
           "cases"
@@ -15985,6 +16721,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "List Cases",
         "tags": [
           "cases"
@@ -16081,6 +16822,11 @@
             "description": "Validation Error"
           }
         },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "summary": "Post Case",
         "tags": [
           "cases"

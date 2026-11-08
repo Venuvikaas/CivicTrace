@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 os.environ["AUTH_MODE"] = "fake"
+os.environ["CIVICTRACE_ENV"] = "test"
 
 import pytest
 from fastapi.testclient import TestClient

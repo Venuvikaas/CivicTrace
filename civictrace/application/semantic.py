@@ -608,6 +608,7 @@ def authorized_embedding_rows(
     scored, and never reaches a provider. `version_ids` narrows the corpus
     scope when the caller recorded one.
     """
+    require_case_capability(session, ctx, "source_read")
     query = (
         session.query(Embedding, Region)
         .join(Region, Region.id == Embedding.target_id)
@@ -666,6 +667,7 @@ def search_semantic(
     disabled model yields an explicit diagnostic, never surrogate output and
     never an exception — the caller degrades to baseline routes.
     """
+    require_case_capability(session, ctx, "source_read")
     model = active_embedding_model(session, ctx.workspace_id)
     if model is None or model.status != "active":
         return [], {
@@ -837,6 +839,7 @@ def authorized_rerank_candidates(
     session: Session, ctx: ActorContext, candidate_ids: list[str]
 ) -> list[RetrievalCandidate]:
     """Authorization pre-filter for reranking: only in-case candidates."""
+    require_case_capability(session, ctx, "source_read")
     return (
         session.query(RetrievalCandidate)
         .filter(
@@ -865,7 +868,12 @@ def rerank_candidates(
     """
     from civictrace.infrastructure.models_retrieval import RetrievalRun
 
-    run = session.query(RetrievalRun).filter_by(id=run_id, case_id=ctx.case_id).one_or_none()
+    require_case_capability(session, ctx, "source_read")
+    run = (
+        session.query(RetrievalRun)
+        .filter_by(id=run_id, case_id=ctx.case_id, workspace_id=ctx.workspace_id)
+        .one_or_none()
+    )
     if run is None:
         raise DomainError("retrieval run not found")
     model = active_reranker_model(session, ctx.workspace_id)

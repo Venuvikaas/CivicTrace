@@ -16,7 +16,7 @@ from sqlalchemy.exc import IntegrityError as DatabaseIntegrityError
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
-from civictrace.application.authz import ActorContext
+from civictrace.application.authz import ActorContext, case_role
 from civictrace.domain import new_id
 from civictrace.domain.identity import ROLE_CAPABILITIES
 from civictrace.domain.integrity import MATERIAL_SCHEMA, IntegrityError, canonical_value, digest
@@ -39,7 +39,7 @@ from civictrace.infrastructure.models_corpus import (
     Source,
     SourceVersion,
 )
-from civictrace.infrastructure.models_identity import Case, CaseMembership, User, Workspace
+from civictrace.infrastructure.models_identity import Case, Workspace
 from civictrace.infrastructure.models_integrity import (
     INTEGRITY_TABLES,
     EvidenceValueVerification,
@@ -168,19 +168,8 @@ def current_version(session: Session, ctx: ActorContext, claim_id: str) -> Claim
 def eligible_reviewer(
     session: Session, ctx: ActorContext, user_id: str, capability: str = "review"
 ) -> bool:
-    user = session.query(User).filter_by(id=user_id, status="active").one_or_none()
-    grant = (
-        session.query(CaseMembership)
-        .populate_existing()
-        .filter_by(
-            workspace_id=ctx.workspace_id,
-            case_id=ctx.case_id,
-            user_id=user_id,
-            status="active",
-        )
-        .one_or_none()
-    )
-    return bool(user and grant and capability in ROLE_CAPABILITIES.get(grant.role, frozenset()))
+    role = case_role(session, user_id, ctx.case_id or "", ctx.workspace_id)
+    return capability in ROLE_CAPABILITIES.get(role or "", frozenset())
 
 
 def facts(row: Any, *, exclude: tuple[str, ...] = ()) -> dict[str, Any]:

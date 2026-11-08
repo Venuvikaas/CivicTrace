@@ -17,6 +17,12 @@ from sqlalchemy.orm import Session
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
 from civictrace.application.integrity import guarded, invalidate_case
+from civictrace.application.job_execution import bind_job_authority
+from civictrace.application.operations import (
+    MaintenanceService,
+    OperationsContext,
+    require_operations,
+)
 from civictrace.domain import new_id
 from civictrace.domain.corpus import (
     CATEGORY_FOR_MIME,
@@ -362,6 +368,7 @@ def finalize_upload(
         created_at=utcnow(),
         updated_at=utcnow(),
     )
+    bind_job_authority(session, ctx, job)
     session.add(job)
     session.flush()
     for stage in STAGE_PLAN:
@@ -451,6 +458,7 @@ def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob
         raise IngestError("unsupported_type", "max attempts exhausted")
     if job.error_code not in RETRYABLE_ERRORS and job.error_code != "":
         raise IngestError("unsupported_type", f"error {job.error_code} is not retryable")
+    bind_job_authority(session, ctx, job)
     job.state = "queued"
     job.error_code = ""
     job.error_detail = ""
@@ -494,8 +502,11 @@ def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJo
     return job
 
 
-def recover_stale_leases(session: Session, now: object = None) -> int:
+def recover_stale_leases(
+    session: Session, now: object = None, *, operator: OperationsContext | MaintenanceService
+) -> int:
     """Sweeper: requeue running jobs whose lease expired (Redis loss safe)."""
+    require_operations(session, operator, "leases")
     from datetime import UTC
     from datetime import datetime as _dt
 
@@ -518,8 +529,11 @@ def recover_stale_leases(session: Session, now: object = None) -> int:
     return len(stale)
 
 
-def dispatch_pending_outbox(session: Session, publish: object) -> int:
+def dispatch_pending_outbox(
+    session: Session, publish: object, *, operator: OperationsContext | MaintenanceService
+) -> int:
     """Publish unpublished outbox rows; Redis outage delays, never loses."""
+    require_operations(session, operator, "outbox")
     from civictrace.infrastructure.models_identity import OutboxEvent
 
     pending = session.query(OutboxEvent).filter(OutboxEvent.published_at.is_(None)).all()

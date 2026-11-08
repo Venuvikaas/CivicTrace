@@ -15,8 +15,13 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from civictrace.application.authz import ActorContext, require_case_capability
+from civictrace.application.authz import (
+    ActorContext,
+    require_case_capability,
+    scoped_resource,
+)
 from civictrace.application.cases import _audit
+from civictrace.application.integrity import guarded
 from civictrace.domain import new_id
 from civictrace.domain.ai_ops import (
     FAKE_ASSISTANT_MODEL,
@@ -49,7 +54,7 @@ from civictrace.infrastructure.models_ai import (
     VisualEmbedding,
     VisualGate,
 )
-from civictrace.infrastructure.models_claims import ClaimVersion, EvidenceLink
+from civictrace.infrastructure.models_claims import Claim, ClaimVersion, EvidenceLink
 from civictrace.infrastructure.models_corpus import OriginalArtifact, SourceVersion
 from civictrace.infrastructure.models_processing import (
     ImageRegion,
@@ -202,12 +207,40 @@ def propose(
         case_id=ctx.case_id or "",
         operation=operation,
         input_handles={
-            e["handle"]: {
-                "target_type": e["target_type"],
-                "target_id": e["target_id"],
-                "source_version_id": e["source_version_id"],
-            }
-            for e in excerpts
+            "_authorization": {
+                "workspace_id": ctx.workspace_id,
+                "case_id": ctx.case_id,
+                "operation": operation,
+                "image_source_version_id": extra.get("source_version_id", "")
+                if operation == "observable_attribute_proposal"
+                else "",
+                "image_fingerprint": content_hash(json.dumps(extra, sort_keys=True))
+                if operation == "observable_attribute_proposal"
+                else "",
+                "target_hashes": [
+                    content_hash(_target_text(session, e["target_type"], e["target_id"]))
+                    for e in excerpts
+                ],
+                **{
+                    key: payload[key]
+                    for key in (
+                        "claim_id",
+                        "claim_version_id",
+                        "image_region_id",
+                        "earlier_version_id",
+                        "later_version_id",
+                    )
+                    if key in payload
+                },
+            },
+            **{
+                e["handle"]: {
+                    "target_type": e["target_type"],
+                    "target_id": e["target_id"],
+                    "source_version_id": e["source_version_id"],
+                }
+                for e in excerpts
+            },
         },
         input_hashes=[content_hash(e["text"]) for e in excerpts],
         candidate_ids=list(candidate_ids),
@@ -366,6 +399,8 @@ def _gather(
             (run.routes if isinstance(run.routes, list) else []),
         )
     if operation == "contradiction_suggestion":
+        if payload.get("claim_id"):
+            scoped_resource(session, ctx, Claim, str(payload["claim_id"]))
         regions = _case_regions(session, ctx, max_evidence)
         return _region_excerpts(session, ctx, regions), {}, [], []
     if operation == "missing_evidence_suggestion":
@@ -376,6 +411,7 @@ def _gather(
         )
 
         claim_id = str(payload.get("claim_id", ""))
+        scoped_resource(session, ctx, Claim, claim_id)
         requirements = []
         for req in (
             session.query(EvidenceRequirement)
@@ -455,6 +491,8 @@ def _gather(
             )
             if link is None:
                 raise AIError("invalid_input", "link not in this case")
+            if link.claim_version_id != summary_version.id:
+                raise AIError("invalid_input", "link not in the selected claim version")
             excerpts.append(
                 _excerpt(
                     link.target_type,
@@ -497,6 +535,7 @@ def _gather(
             [],
             {
                 "image_region_id": image.id,
+                "source_version_id": image.source_version_id,
                 "width_px": image.width_px,
                 "height_px": image.height_px,
                 "perceptual_hash": image.perceptual_hash,
@@ -716,6 +755,7 @@ def validate_output(
     return failures
 
 
+@guarded("source_write")
 def accept(
     session: Session,
     ctx: ActorContext,
@@ -728,7 +768,9 @@ def accept(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
     )
     proposal = (
-        session.query(AIProposal).filter_by(id=proposal_id, case_id=ctx.case_id).one_or_none()
+        session.query(AIProposal)
+        .filter_by(id=proposal_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
     )
     if proposal is None:
         raise DomainError("proposal not found")
@@ -736,6 +778,7 @@ def accept(
         raise AIError("unsupported_type", f"proposal is {proposal.status}")
     if not reason.strip():
         raise AIError("invalid_accept", "acceptance requires a reviewer reason")
+    _acceptance_scope(session, ctx, proposal, extra or {})
     output = proposal.output if isinstance(proposal.output, dict) else {}
     created: dict[str, Any] = {}
     if proposal.operation == "ocr_correction_proposal":
@@ -894,6 +937,7 @@ def accept(
 
 def _single_target(proposal: AIProposal) -> dict[str, Any]:
     handles = proposal.input_handles if isinstance(proposal.input_handles, dict) else {}
+    handles = {key: value for key, value in handles.items() if key != "_authorization"}
     if len(handles) != 1:
         raise AIError("invalid_accept", "operation needs exactly one evidence target")
     target = next(iter(handles.values()))
@@ -902,6 +946,101 @@ def _single_target(proposal: AIProposal) -> dict[str, Any]:
     return target
 
 
+def _acceptance_scope(
+    session: Session, ctx: ActorContext, proposal: AIProposal, extra: dict[str, Any]
+) -> None:
+    """Preflight every reference before nested commands can commit any mutation."""
+    allowed = {
+        "ocr_correction_proposal": set(),
+        "candidate_evidence_link": {"claim_version_id"},
+        "typed_claim_suggestion": {"title"},
+        "missing_evidence_suggestion": {"claim_id", "index"},
+        "contradiction_suggestion": {"claim_id", "index"},
+        "terminology_match": {"applicability"},
+        "selected_evidence_summary": {"claim_version_id"},
+        "observable_attribute_proposal": {"image_region_id"},
+    }
+    if set(extra) - allowed.get(proposal.operation, set()):
+        raise AIError("invalid_accept", "Unsupported acceptance fields")
+    if "index" in extra and (type(extra["index"]) is not int or not 0 <= extra["index"] < 64):
+        raise AIError("invalid_accept", "Acceptance requires a bounded integer selection")
+    bound = proposal.input_handles.get("_authorization")
+    if not isinstance(bound, dict) or any(
+        bound.get(key) != value
+        for key, value in {
+            "workspace_id": ctx.workspace_id,
+            "case_id": ctx.case_id,
+            "operation": proposal.operation,
+        }.items()
+    ):
+        raise AIError(
+            "invalid_accept", "Proposal lacks an original authorization binding; propose again"
+        )
+    references = {
+        "candidate_evidence_link": ("claim_version_id", ClaimVersion),
+        "selected_evidence_summary": ("claim_version_id", ClaimVersion),
+        "missing_evidence_suggestion": ("claim_id", Claim),
+        "contradiction_suggestion": ("claim_id", Claim),
+        "observable_attribute_proposal": ("image_region_id", ImageRegion),
+    }
+    reference = references.get(proposal.operation)
+    if reference:
+        field, model = reference
+        identity = bound.get(field)
+        if not isinstance(identity, str) or extra.get(field) != identity:
+            raise AIError("invalid_accept", "Acceptance must retain the original proposal target")
+        resolved = scoped_resource(session, ctx, model, identity)
+        if isinstance(resolved, ImageRegion):
+            image_facts = {
+                "image_region_id": resolved.id,
+                "source_version_id": resolved.source_version_id,
+                "width_px": resolved.width_px,
+                "height_px": resolved.height_px,
+                "perceptual_hash": resolved.perceptual_hash,
+            }
+            _version_in_case(session, ctx, resolved.source_version_id)
+            if resolved.source_version_id != bound.get("image_source_version_id") or content_hash(
+                json.dumps(image_facts, sort_keys=True)
+            ) != bound.get("image_fingerprint"):
+                raise AIError("invalid_accept", "Original image evidence changed; propose again")
+    handles = [value for key, value in proposal.input_handles.items() if key != "_authorization"]
+    hashes = bound.get("target_hashes")
+    if not isinstance(hashes, list) or len(handles) != len(hashes):
+        raise AIError("invalid_accept", "Proposal evidence binding is incomplete")
+    for handle, expected_hash in zip(handles, hashes, strict=True):
+        if not isinstance(handle, dict):
+            raise AIError("invalid_accept", "Invalid proposal evidence")
+        version_id = str(handle.get("source_version_id", ""))
+        kind, target_id = str(handle.get("target_type", "")), str(handle.get("target_id", ""))
+        _version_in_case(session, ctx, version_id)
+        if (
+            not _target_exists(session, ctx, kind, target_id, version_id)
+            or content_hash(_target_text(session, kind, target_id)) != expected_hash
+        ):
+            raise AIError("invalid_accept", "Proposal evidence changed; propose again")
+    if proposal.operation == "candidate_evidence_link":
+        links = proposal.output.get("links", [])
+        if not isinstance(links, list):
+            raise AIError("invalid_accept", "Invalid proposed links")
+        for link in links[:5]:
+            if not isinstance(link, dict) or not any(
+                all(
+                    link.get(key) == handle.get(key)
+                    for key in ("source_version_id", "target_type", "target_id")
+                )
+                for handle in handles
+                if isinstance(handle, dict)
+            ):
+                raise AIError("invalid_accept", "Link is outside original proposal evidence")
+    if proposal.operation == "terminology_match":
+        for field in ("earlier_version_id", "later_version_id"):
+            if not isinstance(bound.get(field), str) or proposal.output.get(field) != bound[field]:
+                raise AIError(
+                    "invalid_accept", "Source versions must retain the original proposal scope"
+                )
+
+
+@guarded("source_write")
 def dismiss(
     session: Session,
     ctx: ActorContext,
@@ -994,6 +1133,7 @@ def visual_search(
     image_region_id: str = "",
     top_k: int = 5,
 ) -> list[dict[str, Any]]:
+    require_case_capability(session, ctx, "source_read")
     rows = (
         session.query(VisualEmbedding)
         .filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id, status="ready")
@@ -1193,12 +1333,16 @@ def ai_eval(session: Session, ctx: ActorContext) -> dict[str, Any]:
         "contradiction_suggestion",
         {},
     )
-    propose(
-        session,
-        ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id),
-        "missing_evidence_suggestion",
-        {"claim_id": "none"},
-    )
+    scope_rejected = False
+    try:
+        propose(
+            session,
+            ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id),
+            "missing_evidence_suggestion",
+            {"claim_id": "none"},
+        )
+    except DomainError:
+        scope_rejected = True
     after = {
         "claims": session.query(Claim).filter_by(case_id=ctx.case_id).count(),
         "links": session.query(EvidenceLink).filter_by(case_id=ctx.case_id).count(),
@@ -1207,7 +1351,7 @@ def ai_eval(session: Session, ctx: ActorContext) -> dict[str, Any]:
         .count(),
         "computations": session.query(Computation).filter_by(case_id=ctx.case_id).count(),
     }
-    _record("no_state_mutation", before == after, json.dumps(after))
+    _record("no_state_mutation", before == after and scope_rejected, json.dumps(after))
     # 8. Supports verdicts always carry citations (unsupported-claim rate 0).
     supported = (
         session.query(AIProposal)

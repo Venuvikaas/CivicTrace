@@ -27,6 +27,7 @@ function jsonResponse(status: number, body: unknown) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   resetApiConfig();
 });
 
@@ -140,6 +141,33 @@ describe("apiFetch errors", () => {
 });
 
 describe("apiFetch auth headers", () => {
+  test("production strips every development header source", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_TEST_ISSUER", "dev");
+    vi.stubEnv("NEXT_PUBLIC_TEST_SUBJECT", "admin");
+    let seen: RequestInit | undefined;
+    mockFetch((_url, init) => { seen = init; return jsonResponse(401, {}); });
+    configureApi({ devIdentity: { issuer: "dev", subject: "admin" } });
+    await expect(apiFetch("/cases/private", {
+      devIdentity: { issuer: "override", subject: "admin" },
+      headers: { "X-Test-Subject": "raw-admin", "x-test-issuer": "raw-dev" },
+    })).rejects.toMatchObject({ status: 401 });
+    expect(Object.keys(seen?.headers ?? {}).some((name) => name.toLowerCase().startsWith("x-test-"))).toBe(false);
+  });
+
+  test("production rejects fake bearer without sending it", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    await expect(apiFetch("/cases/private", { token: "fake:dev:admin" })).rejects.toMatchObject({ status: 401 });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  test("network errors cannot echo supplied token values", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("sensitive-token-value"); }));
+    const error = await apiFetch("/cases/private", { token: "sensitive-token-value" }).catch((value: unknown) => value);
+    expect(String(error)).not.toContain("sensitive-token-value");
+  });
   test("no identity headers by default", async () => {
     let seen: RequestInit | undefined;
     mockFetch((_url, init) => {

@@ -680,7 +680,9 @@ def test_scope_and_review_denied_before_any_sql_mutation(
 ) -> None:
     actor = h.reviewer
     cited = h.permitted
-    expected = 403
+    # Missing/revoked scope is concealed uniformly; existing lower-capability
+    # members and disabled authenticated users retain explicit forbidden errors.
+    expected = 404 if denial in {"workspace", "case", "revoked"} else 403
     if denial == "workspace":
         foreign = _scope(h.session)
         cited = _evidence(h.session, foreign)

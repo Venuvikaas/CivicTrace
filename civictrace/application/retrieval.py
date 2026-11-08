@@ -74,6 +74,7 @@ def capability_fingerprint(session: Session, ctx: ActorContext) -> str:
 
 def authorized_regions_query(session: Session, ctx: ActorContext) -> Query[Region]:
     """Region query with the case predicate applied before any scoring."""
+    require_case_capability(session, ctx, "source_read")
     return session.query(Region).filter(
         Region.workspace_id == ctx.workspace_id, Region.case_id == ctx.case_id
     )
@@ -114,6 +115,7 @@ def corpus_snapshot(session: Session, ctx: ActorContext) -> dict[str, Any]:
 def _versions_in_scope(
     session: Session, ctx: ActorContext, version_ids: set[str] | None
 ) -> list[SourceVersion]:
+    require_case_capability(session, ctx, "source_read")
     q = session.query(SourceVersion).filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id)
     rows = q.all()
     if version_ids is not None:
@@ -358,6 +360,7 @@ def search_table(
     query_text: str,
     version_ids: set[str] | None = None,
 ) -> list[dict[str, Any]]:
+    require_case_capability(session, ctx, "source_read")
     out: list[dict[str, Any]] = []
     from civictrace.domain.retrieval import NUMBER_UNIT_RE
 

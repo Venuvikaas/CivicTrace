@@ -415,7 +415,8 @@ describe("ReconcilePage", () => {
     expect(JSON.parse(String(posts(fetchMock)[0][1]?.body))).toMatchObject({
       claim_id: "claim-1", claim_version_id: "cv-1", inputs: citations,
     });
-    expect(screen.getByText("Network request failed: Failed to fetch")).toBeDefined();
+    expect(screen.getByText("Network request failed.")).toBeDefined();
+    expect(screen.queryByText("Network request failed: Failed to fetch")).toBeNull();
     expect((screen.getByLabelText("saved computation") as HTMLSelectElement).value).toBe("computation-1");
     expect(screen.queryByRole("option", { name: /stored-computation/ })).toBeNull();
     expect(historyReads).toBe(1);

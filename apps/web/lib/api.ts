@@ -1,7 +1,7 @@
 /* Shared same-origin API client (T1 foundation).
  *
  * Browser requests target the same-origin `/api/v1` path so they flow
- * through the Next rewrite/proxy instead of hitting the backend directly
+ * through the Next API transport route instead of hitting the backend directly
  * (no backend CORS change required). Server components may pass an explicit
  * `baseUrl` or rely on `NEXT_PUBLIC_API_BASE_URL`.
  *
@@ -140,6 +140,7 @@ function joinUrl(base: string, path: string): string {
 }
 
 function resolveDevIdentity(explicit?: DevIdentity | null): DevIdentity | null {
+  if (process.env.NODE_ENV === "production") return null;
   if (explicit !== undefined) return explicit;
   if (activeConfig.devIdentity !== undefined) return activeConfig.devIdentity;
   const issuer =
@@ -223,15 +224,24 @@ export async function apiFetch<T = unknown>(
     finalHeaders["x-test-issuer"] = identity.issuer;
     finalHeaders["x-test-subject"] = identity.subject;
   }
+  if (process.env.NODE_ENV === "production") {
+    for (const key of Object.keys(finalHeaders)) {
+      const name = key.toLowerCase();
+      if (name === "x-test-issuer" || name === "x-test-subject") delete finalHeaders[key];
+      if (name === "authorization" && /^Bearer\s+fake:/i.test(finalHeaders[key])) {
+        throw new ApiError({ status: 401, code: "unauthorized", detail: "Development authentication is disabled." });
+      }
+    }
+  }
 
   let response: Response;
   try {
     response = await fetch(url, { ...rest, method, headers: finalHeaders, body: finalBody });
-  } catch (error) {
+  } catch {
     throw new ApiError({
       status: 0,
       code: "network_error",
-      detail: error instanceof Error ? `Network request failed: ${error.message}` : "Network request failed.",
+      detail: "Network request failed.",
       isNetworkError: true,
     });
   }

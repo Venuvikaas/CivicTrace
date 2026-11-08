@@ -127,6 +127,7 @@ def main() -> int:
         "CIVICTRACE_STORE": "filesystem",
         "CIVICTRACE_STORE_PATH": str(store),
         "AUTH_MODE": "fake",
+        "CIVICTRACE_ENV": "test",
         "CIVICTRACE_OCR": "heuristic",
         "NEXT_PUBLIC_API_BASE_URL": "http://127.0.0.1:8000/api/v1",
         "NEXT_TELEMETRY_DISABLED": "1",

@@ -70,7 +70,12 @@ def configure_environment(env_file: Path) -> None:
     os.environ.setdefault("CIVICTRACE_STORE", "filesystem")
     os.environ.setdefault("CIVICTRACE_STORE_PATH", str(LOCAL / "store"))
     os.environ.setdefault("CIVICTRACE_OCR", "heuristic")
-    os.environ.setdefault("AUTH_MODE", "fake")  # Existing local-development auth only.
+    os.environ.setdefault("CIVICTRACE_ENV", "development")
+    if os.environ["CIVICTRACE_ENV"] not in {"development", "test"}:
+        raise LocalDevError(
+            "local_dev requires an explicit non-production development/test profile"
+        )
+    os.environ.setdefault("AUTH_MODE", "fake")
     os.environ.setdefault("NEXT_PUBLIC_API_BASE_URL", "http://127.0.0.1:8000/api/v1")
     try:
         make_url(os.environ["DATABASE_URL"])
