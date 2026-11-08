@@ -13,12 +13,16 @@ Both assert identical deterministic outcomes.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import io
+import json
 import os
 import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Any, cast
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -28,6 +32,7 @@ os.environ["AUTH_MODE"] = "fake"
 os.environ["DATABASE_URL"] = "sqlite://"
 
 import canonical_fixtures as fixtures  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import sessionmaker  # noqa: E402
@@ -71,7 +76,21 @@ def main() -> None:
     args = parser.parse_args()
 
     workdir = Path(tempfile.mkdtemp(prefix="civictrace-demo-"))
-    os.environ["CIVICTRACE_STORE_PATH"] = str(workdir / "store")
+    private = Ed25519PrivateKey.generate()
+    # This isolated synthetic demo never consumes an operator's private key.
+    # Restore process configuration even if a workflow check fails.
+    with patch.dict(
+        os.environ,
+        {
+            "CIVICTRACE_STORE_PATH": str(workdir / "store"),
+            "CIVICTRACE_EXPORT_PRIVATE_KEY": private.private_bytes_raw().hex(),
+        },
+    ):
+        os.environ.pop("CIVICTRACE_EXPORT_TRUST_POLICY_FILE", None)
+        _run(args, workdir, private)
+
+
+def _run(args: argparse.Namespace, workdir: Path, private: Ed25519PrivateKey) -> None:
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -97,6 +116,29 @@ def main() -> None:
         json={"title": "canonical demo", "access_basis": "public records"},
         headers=alice,
     ).json()
+    public = private.public_key().public_bytes_raw()
+    fingerprint = hashlib.sha256(public).hexdigest()
+    key = client.post(
+        f"/api/v1/export/keys?workspace_id={ws['id']}",
+        json={"public_key_hex": public.hex()},
+        headers=alice,
+    )
+    check("register ephemeral demo signer", key.status_code == 201)
+    check("signer fingerprint", key.json()["key_id"] == "ed25519-" + fingerprint)
+    policy = {
+        "schema": "civictrace-trust-policy-v1",
+        "keys": [
+            {
+                "signer_id": "workspace:" + ws["id"],
+                "key_id": key.json()["key_id"],
+                "public_key_hex": public.hex(),
+                "fingerprint": fingerprint,
+                "status": "trusted",
+            }
+        ],
+    }
+    policy_path = workdir / "trust-policy.json"
+    policy_path.write_text(json.dumps(policy, sort_keys=True), encoding="utf-8")
     with factory() as session:
         user_ids = {u.subject: u.id for u in session.query(User).all()}
     for subject, headers, role in (
@@ -212,14 +254,14 @@ def main() -> None:
         ),
     )
 
-    def _cell(version_id: str, value: str) -> dict:
+    def _cell(version_id: str, value: str) -> dict[str, Any]:
         tables = client.get(
             f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws['id']}", headers=alice
         ).json()["items"]
         for tbl in tables:
             for cell in tbl["cells"]:
                 if cell["normalized_value"] == value:
-                    return cell
+                    return cast(dict[str, Any], cell)
         raise SystemExit(f"missing cell {value}")
 
     amend_v = uploads["02_amendment_2"]["version_id"]
@@ -424,10 +466,12 @@ def main() -> None:
         headers=alice,
     ).json()
     check("export build", built["status"] == "ready", built.get("error_code", ""))
-    content = client.get(
+    downloaded = client.get(
         f"/api/v1/exports/{requested['id']}/download?workspace_id={ws['id']}&case_id={case['id']}",
         headers=alice,
-    ).content
+    )
+    check("approved signed download", downloaded.status_code == 200)
+    content = downloaded.content
     package_path = args.package.resolve()
     package_path.parent.mkdir(parents=True, exist_ok=True)
     package_path.write_bytes(content)
@@ -435,10 +479,35 @@ def main() -> None:
 
     result = verify(content)
     check("offline verify", result["ok"] is True, "; ".join(result["errors"]))
-    snapshot_doc = zipfile.ZipFile(io.BytesIO(content)).read("snapshot.json").decode()
-    check("report wording", WORDING[:60] in snapshot_doc)
+    check(
+        "signer trust is external",
+        result["status"] == "cryptographically_consistent" and result["trusted"] is False,
+    )
+    trusted = verify(content, trust_policy=policy)
+    check(
+        "external demo trust policy",
+        trusted["status"] == "trusted_signer" and trusted["trusted"] is True,
+    )
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        check(
+            "v2 exhaustive archive",
+            len(archive.namelist()) == 6
+            and set(archive.namelist())
+            == {
+                "manifest.json",
+                "signature.json",
+                "snapshot.json",
+                "report.html",
+                "report.pdf",
+                "schemas/disclosure-v2.json",
+            },
+        )
+        snapshot_doc = json.loads(archive.read("snapshot.json"))
+        check("v2 schema", snapshot_doc["schema"] == "civictrace-evidence-package-v2")
+        check("report wording", snapshot_doc["claims"][0]["wording"] == WORDING)
     print("\n".join(STEPS))
     print(f"demo store={workdir / 'store'}")
+    print(f"demo external test-only trust policy={policy_path}")
     print(f"demo profile={args.profile}: PASS; package={package_path} ({len(content)} bytes)")
 
 

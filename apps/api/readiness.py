@@ -9,6 +9,7 @@ from sqlalchemy import inspect, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from civictrace.infrastructure.models_disclosure import DISCLOSURE_TABLES
 from civictrace.infrastructure.models_identity import Base
 from civictrace.infrastructure.models_integrity import INTEGRITY_TABLES
 
@@ -36,7 +37,7 @@ def core_readiness(session: Session) -> tuple[bool, dict[str, str], str]:
         else:
             session.execute(text("SELECT 1"))
             existing = set(inspect(session.connection()).get_table_names())
-            if (set(Base.metadata.tables) - INTEGRITY_TABLES) - existing:
+            if (set(Base.metadata.tables) - INTEGRITY_TABLES - DISCLOSURE_TABLES) - existing:
                 checks["database"] = "schema_missing"
                 problems.append(
                     "Database schema is incomplete. Use init-db only for a NEW local SQLite file; "

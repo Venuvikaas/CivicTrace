@@ -8,9 +8,13 @@ import io
 import json
 import zipfile
 from pathlib import Path
+from typing import Any, cast
+
+from fastapi.testclient import TestClient
 
 from tests.conftest import TestingSession, headers_for
 from tests.evidence_fixtures import control_input, verify_input
+from tests.test_phase11_export import _configure_signing_key, _register_signing_key, _trust_policy
 
 A = headers_for("alice-p12")
 B = headers_for("bob-p12")
@@ -35,7 +39,11 @@ TOLERANCE = {
 }
 
 
-def _bootstrap(client, headers, name="WS-P12"):  # type: ignore[no-untyped-def]
+def _bootstrap(
+    client: TestClient,
+    headers: dict[str, str],
+    name: str = "WS-P12",
+) -> tuple[str, str]:
     ws = client.post("/api/v1/workspaces", json={"name": name}, headers=headers).json()
     case = client.post(
         f"/api/v1/workspaces/{ws['id']}/cases",
@@ -45,7 +53,7 @@ def _bootstrap(client, headers, name="WS-P12"):  # type: ignore[no-untyped-def]
     return ws["id"], case["id"]
 
 
-def _users(client, ws, case):  # type: ignore[no-untyped-def]
+def _users(client: TestClient, ws: str, case: str) -> None:
     from civictrace.infrastructure.models_identity import User
 
     client.post("/api/v1/workspaces", json={"name": "WS-TMP"}, headers=B)
@@ -68,7 +76,17 @@ def _users(client, ws, case):  # type: ignore[no-untyped-def]
     assert granted.status_code == 201, granted.text
 
 
-def _upload(client, ws, case, headers, content, mime, name, key, **kw):  # type: ignore[no-untyped-def]
+def _upload(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+    content: bytes,
+    mime: str,
+    name: str,
+    key: str,
+    **kw: Any,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     s = client.post(
         f"/api/v1/cases/{case}/upload-sessions?workspace_id={ws}",
         json={
@@ -97,7 +115,12 @@ def _upload(client, ws, case, headers, content, mime, name, key, **kw):  # type:
     return fin, run
 
 
-def _ingest_canonical(client, ws, case, headers):  # type: ignore[no-untyped-def]
+def _ingest_canonical(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+) -> dict[str, dict[str, Any]]:
     """Ingest the five corpus artifacts through public APIs only."""
     uploads = {}
     for alias, mime, name in canonical.DOCUMENTS:
@@ -118,18 +141,29 @@ def _ingest_canonical(client, ws, case, headers):  # type: ignore[no-untyped-def
     return uploads
 
 
-def _cell(client, ws, version_id, headers, value):  # type: ignore[no-untyped-def]
+def _cell(
+    client: TestClient,
+    ws: str,
+    version_id: str,
+    headers: dict[str, str],
+    value: str,
+) -> dict[str, Any]:
     tables = client.get(
         f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws}", headers=headers
     ).json()["items"]
     for table in tables:
         for cell in table["cells"]:
             if cell["normalized_value"] == value:
-                return cell
+                return cast(dict[str, Any], cell)
     raise AssertionError(f"cell {value} not found")
 
 
-def _build_claim(client, ws, case, uploads):  # type: ignore[no-untyped-def]
+def _build_claim(
+    client: TestClient,
+    ws: str,
+    case: str,
+    uploads: dict[str, dict[str, Any]],
+) -> tuple[str, str]:
     client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=A)
     client.post(f"/api/v1/recipes/seed?workspace_id={ws}", headers=A)
     claim = client.post(
@@ -182,7 +216,13 @@ def _build_claim(client, ws, case, uploads):  # type: ignore[no-untyped-def]
     return claim_id, vid
 
 
-def _confirmed_input(client, ws, case, version_id, cell):  # type: ignore[no-untyped-def]
+def _confirmed_input(
+    client: TestClient,
+    ws: str,
+    case: str,
+    version_id: str,
+    cell: dict[str, Any],
+) -> dict[str, Any]:
     return verify_input(
         client,
         ws,
@@ -198,19 +238,19 @@ def _confirmed_input(client, ws, case, version_id, cell):  # type: ignore[no-unt
     )
 
 
-def _confirm_link(  # type: ignore[no-untyped-def]
-    client,
-    ws,
-    case,
-    vid,
-    version_id,
-    target_type,
-    target_id,
-    role,
-    reason,
-    verification_id="",
-    reviewer_headers=None,
-):
+def _confirm_link(
+    client: TestClient,
+    ws: str,
+    case: str,
+    vid: str,
+    version_id: str,
+    target_type: str,
+    target_id: str,
+    role: str,
+    reason: str,
+    verification_id: str = "",
+    reviewer_headers: dict[str, str] | None = None,
+) -> str:
     link = client.post(
         f"/api/v1/claim-versions/{vid}/links?workspace_id={ws}&case_id={case}",
         json={
@@ -231,11 +271,13 @@ def _confirm_link(  # type: ignore[no-untyped-def]
         headers=reviewer_headers or A,
     )
     assert confirmed.status_code == 200, confirmed.text
-    return link["id"]
+    return cast(str, link["id"])
 
 
-def test_canonical_core_flow(client, store_dir):  # type: ignore[no-untyped-def]
+def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
+    private = _configure_signing_key(monkeypatch)
     ws, case = _bootstrap(client, A)
+    _register_signing_key(client, ws, A)
     _users(client, ws, case)
     uploads = _ingest_canonical(client, ws, case, A)
     # Manifest aliases resolve deterministically to version ids.
@@ -434,26 +476,42 @@ def test_canonical_core_flow(client, store_dir):  # type: ignore[no-untyped-def]
         json={},
         headers=A,
     ).json()
-    client.post(
+    disclosure_approval = client.post(
         f"/api/v1/exports/{requested['id']}/approve?workspace_id={ws}&case_id={case}",
         json={"reason": "disclosure: reviewed"},
         headers=C,
     )
+    assert disclosure_approval.status_code == 200, disclosure_approval.text
     built = client.post(
         f"/api/v1/exports/{requested['id']}/build?workspace_id={ws}&case_id={case}",
         headers=A,
     ).json()
-    assert built["status"] == "ready"
-    content = client.get(
+    assert built["status"] == "ready", built
+    assert built["signature"]["alg"] == "Ed25519"
+    downloaded = client.get(
         f"/api/v1/exports/{requested['id']}/download?workspace_id={ws}&case_id={case}",
         headers=A,
-    ).content
+    )
+    assert downloaded.status_code == 200, downloaded.text[:500]
+    content = downloaded.content
     from civictrace.application.export import verify_package_bytes
 
     result = verify_package_bytes(content)
     assert result["ok"] is True, result["errors"]
+    assert result["status"] == "cryptographically_consistent" and result["trusted"] is False
+    trusted = verify_package_bytes(content, trust_policy=_trust_policy(private, ws))
+    assert trusted["status"] == "trusted_signer" and trusted["trusted"] is True
     archive = zipfile.ZipFile(io.BytesIO(content))
+    assert set(archive.namelist()) == {
+        "manifest.json",
+        "signature.json",
+        "snapshot.json",
+        "report.html",
+        "report.pdf",
+        "schemas/disclosure-v2.json",
+    }
     snapshot_doc = json.loads(archive.read("snapshot.json"))
+    assert snapshot_doc["schema"] == "civictrace-evidence-package-v2"
     assert snapshot_doc["claims"][0]["wording"] == CANONICAL_WORDING
     assert any("not present in the collected corpus" in lim for lim in snapshot_doc["limitations"])
     assert snapshot_doc["claims"][0]["computations"][0]["outputs"]["delta"] == "60"
@@ -550,7 +608,7 @@ def test_canonical_correction_followup(client, store_dir):  # type: ignore[no-un
         "verification": "extracted_verified",
         "reviewer": "caller-supplied",
     }
-    body = {
+    body: dict[str, Any] = {
         "recipe_key": "quantity_permitted_vs_invoiced",
         "claim_id": claim_id,
         "claim_version_id": vid,

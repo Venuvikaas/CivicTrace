@@ -30,6 +30,7 @@ from civictrace.application.review import (
 from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_claims import Claim, ClaimVersion, EvidenceLink
 from civictrace.infrastructure.models_control import ControllingSourceDecision
+from civictrace.infrastructure.models_disclosure import DisclosureBinding
 from civictrace.infrastructure.models_export import ExportPackage
 from civictrace.infrastructure.models_identity import AuditEvent, Base, Case, CaseMembership, User
 from civictrace.infrastructure.models_integrity import IntegrityBinding
@@ -503,7 +504,12 @@ def test_empty_or_label_only_package_freeze_cannot_authorize_build(world, freeze
     package_id = _package(world, ids)
     with world.sessions() as session:
         package = session.get(ExportPackage, package_id)
-        assert package.approval_freeze["approval_binding_ids"]
+        proof = (
+            session.query(DisclosureBinding).filter_by(kind="package", target_id=package.id).one()
+        )
+        assert package.approval_freeze["record_id"] == proof.id
+        review_freeze = proof.payload["review_freeze"]
+        assert isinstance(review_freeze, dict) and review_freeze["approval_binding_ids"]
         package.approval_freeze = freeze
         session.commit()
     built = world.client.post(_url(world, f"exports/{package_id}/build"), headers=p10.A)
@@ -663,7 +669,12 @@ def test_parallel_package_approvals_cannot_overwrite_the_first(world, second_sub
     with world.sessions() as session:
         package = session.get(ExportPackage, package_id)
         assert package.approved_by == winner
-        assert package.approval_freeze["approval_binding_ids"]
+        proof = (
+            session.query(DisclosureBinding).filter_by(kind="package", target_id=package.id).one()
+        )
+        assert package.approval_freeze["record_id"] == proof.id
+        review_freeze = proof.payload["review_freeze"]
+        assert isinstance(review_freeze, dict) and review_freeze["approval_binding_ids"]
         assert (
             session.query(AuditEvent)
             .filter_by(
@@ -684,15 +695,17 @@ def test_scalar_legacy_computation_inputs_fail_export_gates_without_crashing(wor
         computation.inputs = {"permitted": "1200 m", "invoiced": 1260, "optional": None}
         session.commit()
     with world.sessions() as session:
-        assert export_app._cited_versions(session, _ctx(world), ids["claim_id"]) == {
-            ids["amend"]["version_id"],
-            ids["invoice"]["version_id"],
-        }
+        assert {
+            link.source_version_id
+            for link in session.query(EvidenceLink).filter_by(claim_id=ids["claim_id"])
+        } == {ids["amend"]["version_id"], ids["invoice"]["version_id"]}
+        gates = full_gates(session, _ctx(world), ids["claim_id"])
+        assert any("computation" in gate for gate in gates)
         problems = export_app._readiness(
             session, _ctx(world), session.get(ExportPackage, package_id)
         )
         assert problems
-        assert any("computation" in problem for problem in problems)
+        assert "current_review_stale" in problems
     denied = world.client.post(
         _url(world, f"claims/{ids['claim_id']}/exports/request"),
         json={},

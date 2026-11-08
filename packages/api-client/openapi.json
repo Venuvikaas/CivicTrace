@@ -1,6 +1,22 @@
 {
   "components": {
     "schemas": {
+      "ApprovalCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ApprovalCommand",
+        "type": "object"
+      },
       "CaseIn": {
         "properties": {
           "access_basis": {
@@ -170,6 +186,104 @@
         "title": "MembershipIn",
         "type": "object"
       },
+      "PackageVerification": {
+        "additionalProperties": false,
+        "properties": {
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationCheck"
+            },
+            "title": "Checks",
+            "type": "array"
+          },
+          "disclaimer": {
+            "title": "Disclaimer",
+            "type": "string"
+          },
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "signer": {
+            "$ref": "#/components/schemas/VerifiedSigner"
+          },
+          "status": {
+            "enum": [
+              "cryptographically_consistent",
+              "trusted_signer",
+              "invalid"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "trusted": {
+            "title": "Trusted",
+            "type": "boolean"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "status",
+          "trusted",
+          "signer",
+          "checks",
+          "errors",
+          "warnings",
+          "disclaimer"
+        ],
+        "title": "PackageVerification",
+        "type": "object"
+      },
+      "RedactionCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "literal": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Literal",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "target_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_type": {
+            "pattern": "^(region|table_cell|field|inventory_field)$",
+            "title": "Target Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_type",
+          "target_id",
+          "literal",
+          "reason"
+        ],
+        "title": "RedactionCommand",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -201,6 +315,36 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "VerificationCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "pass": {
+            "title": "Pass",
+            "type": "boolean"
+          },
+          "trusted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trusted"
+          }
+        },
+        "required": [
+          "name",
+          "pass"
+        ],
+        "title": "VerificationCheck",
         "type": "object"
       },
       "VerificationCommand": {
@@ -255,6 +399,30 @@
           "reason"
         ],
         "title": "VerificationCommand",
+        "type": "object"
+      },
+      "VerifiedSigner": {
+        "additionalProperties": false,
+        "properties": {
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "key_id": {
+            "title": "Key Id",
+            "type": "string"
+          },
+          "signer_id": {
+            "title": "Signer Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "signer_id",
+          "key_id",
+          "fingerprint"
+        ],
+        "title": "VerifiedSigner",
         "type": "object"
       },
       "WorkspaceIn": {
@@ -3588,9 +3756,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/RedactionCommand"
               }
             }
           },
@@ -6792,6 +6958,112 @@
         ]
       }
     },
+    "/api/v1/claims/{claim_id}/disclosure-inventory": {
+      "get": {
+        "operationId": "get_disclosure_inventory_api_v1_claims__claim_id__disclosure_inventory_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "claim_id",
+            "required": true,
+            "schema": {
+              "title": "Claim Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-issuer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Issuer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Subject"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Disclosure Inventory",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/v1/claims/{claim_id}/disputes": {
       "get": {
         "operationId": "list_disputes_api_v1_claims__claim_id__disputes_get",
@@ -9779,6 +10051,113 @@
         ]
       }
     },
+    "/api/v1/export/keys/{key_id}/revoke": {
+      "post": {
+        "operationId": "post_revoke_key_api_v1_export_keys__key_id__revoke_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key_id",
+            "required": true,
+            "schema": {
+              "title": "Key Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-issuer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Issuer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Subject"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Post Revoke Key",
+        "tags": [
+          "export"
+        ]
+      }
+    },
     "/api/v1/exports/verify": {
       "post": {
         "operationId": "post_verify_bytes_api_v1_exports_verify_post",
@@ -9841,14 +10220,38 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "format": "binary",
+                "maxLength": 16777216,
+                "type": "string"
+              }
+            },
+            "application/zip": {
+              "schema": {
+                "format": "binary",
+                "maxLength": 16777216,
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/PackageVerification"
+                }
               }
             },
             "description": "Successful Response"
+          },
+          "413": {
+            "description": "Compressed upload exceeds the 16 MiB verification bound."
           },
           "422": {
             "content": {
@@ -13070,6 +13473,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalCommand"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

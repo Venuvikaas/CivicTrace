@@ -1,5 +1,18 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Secure disclosure/export v2
+
+EXP-01–06/08–10 and the ADR023 review/export-boundary slice have focused v2
+implementation evidence in `test_secure_package_integrity.py`,
+`test_secure_report_renderer.py`, `test_secure_disclosure_integration.py` and
+`test_secure_disclosure_migration.py`, with updated Phase11/signing/canonical
+regressions, export UI tests and opt-in secure-export Playwright journeys.
+ADR024 and `docs/disclosure-content-inventory-v2.md` specify inclusion/exclusion,
+redaction, passive rendering, exhaustive signatures and external trust.
+`docs/secure-disclosure-export-verification.md` records executed checks and limits.
+This supplements historical rows; it does not certify production isolation,
+PostgreSQL/RLS, universal PII discovery, model accuracy or factual truth.
+
 ## P1 evidence and review integrity
 
 EVT-03/CASE-04, REC-01–07, REV-04–06/09 and the EXP-01/06 approval-boundary

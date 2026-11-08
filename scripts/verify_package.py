@@ -1,45 +1,52 @@
-"""Offline evidence-package verifier: `python scripts/verify_package.py
---package build/canonical.zip`.
-
-No database, no network, no model. Checks ZIP safety, manifest hashes,
-snapshot digest, schema, Ed25519 signature, citation-target existence,
-source lineage, computation digest replay, correction linkage and redaction
-rescan. Asserts integrity only — never claim truth.
-"""
+"""Offline disclosure-v2 verifier. Exit 0 trusted, 3 consistent/untrusted, 1 invalid."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from civictrace.application.export import verify_package_bytes
+from civictrace.domain.package_integrity import (
+    DISCLAIMER,
+    load_trust_policy,
+    read_package,
+    verify_package_bytes,
+)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(prog="civictrace verify")
     ap.add_argument("--package", required=True)
+    ap.add_argument("--trust-policy", help="external operator trust-policy JSON file")
+    ap.add_argument("--json", action="store_true", help="structured verdict")
     args = ap.parse_args()
-    path = Path(args.package)
-    if not path.exists():
-        print(f"package not found: {path}")
-        return 2
-    result = verify_package_bytes(path.read_bytes())
-    print(f"civictrace verify {path}")
-    for check in result["checks"]:
-        mark = "ok  " if check["pass"] else "FAIL"
-        detail = f" — {check['detail']}" if check.get("detail") else ""
-        print(f"  [{mark}] {check['name']}{detail}")
-    for warning in result.get("warnings", []):
-        print(f"  [warn] {warning}")
-    print(f"  {result['disclaimer']}")
-    if result["ok"]:
-        print("VERIFIED: package integrity holds")
-        return 0
-    print("FAILED: " + "; ".join(result["errors"]))
-    return 1
+    try:
+        policy = load_trust_policy(args.trust_policy) if args.trust_policy else None
+        result = verify_package_bytes(read_package(args.package), trust_policy=policy)
+    except ValueError as exc:
+        result = {
+            "ok": False,
+            "status": "invalid",
+            "trusted": False,
+            "signer": {"signer_id": "", "key_id": "", "fingerprint": ""},
+            "checks": [],
+            "errors": [str(exc)],
+            "warnings": [],
+            "disclaimer": DISCLAIMER,
+        }
+    if args.json:
+        print(json.dumps(result, sort_keys=True))
+    else:
+        print(result["status"])
+        for check in result["checks"]:
+            print(f"  [{'ok' if check['pass'] else 'FAIL'}] {check['name']}")
+        for code in result["errors"] + result["warnings"]:
+            print(f"  {code}")
+        print(result["disclaimer"])
+    return {"trusted_signer": 0, "cryptographically_consistent": 3, "invalid": 1}[result["status"]]
 
 
 if __name__ == "__main__":

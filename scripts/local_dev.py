@@ -29,6 +29,7 @@ VENV = ROOT / ".venv-local"
 sys.path.insert(0, str(ROOT))
 RUNTIME_MODULES = ("fastapi", "pydantic_settings", "sqlalchemy", "uvicorn", "dotenv", "yaml", "jwt")
 MODEL_MODULES = (
+    "disclosure",
     "integrity",
     "identity",
     "ai",

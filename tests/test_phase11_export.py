@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any, cast
+
+import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
 
 from tests.conftest import TestingSession, headers_for
 from tests.test_phase10_review import _verification
@@ -48,7 +56,61 @@ TOLERANCE = {
 }
 
 
-def _bootstrap(client, headers, name="WS-P11"):  # type: ignore[no-untyped-def]
+def _configure_signing_key(monkeypatch: pytest.MonkeyPatch) -> Ed25519PrivateKey:
+    """Fresh test-only key; pytest restores all process configuration afterward."""
+    private = Ed25519PrivateKey.generate()
+    monkeypatch.setenv("CIVICTRACE_EXPORT_PRIVATE_KEY", private.private_bytes_raw().hex())
+    monkeypatch.delenv("CIVICTRACE_EXPORT_TRUST_POLICY_FILE", raising=False)
+    return private
+
+
+@pytest.fixture(autouse=True)
+def export_signing_key(monkeypatch: pytest.MonkeyPatch) -> Ed25519PrivateKey:
+    return _configure_signing_key(monkeypatch)
+
+
+def _register_signing_key(
+    client: TestClient,
+    ws: str,
+    headers: dict[str, str] = A,
+) -> dict[str, Any]:
+    private = Ed25519PrivateKey.from_private_bytes(
+        bytes.fromhex(os.environ["CIVICTRACE_EXPORT_PRIVATE_KEY"])
+    )
+    public = private.public_key().public_bytes_raw()
+    registered = client.post(
+        f"/api/v1/export/keys?workspace_id={ws}",
+        json={"public_key_hex": public.hex()},
+        headers=headers,
+    )
+    assert registered.status_code == 201, registered.text
+    assert registered.json()["key_id"] == "ed25519-" + hashlib.sha256(public).hexdigest()
+    return cast(dict[str, Any], registered.json())
+
+
+def _trust_policy(private: Ed25519PrivateKey, ws: str) -> dict[str, Any]:
+    """External test policy comes from our configured key, never package assertions."""
+    public = private.public_key().public_bytes_raw()
+    fingerprint = hashlib.sha256(public).hexdigest()
+    return {
+        "schema": "civictrace-trust-policy-v1",
+        "keys": [
+            {
+                "signer_id": "workspace:" + ws,
+                "key_id": "ed25519-" + fingerprint,
+                "public_key_hex": public.hex(),
+                "fingerprint": fingerprint,
+                "status": "trusted",
+            }
+        ],
+    }
+
+
+def _bootstrap(
+    client: TestClient,
+    headers: dict[str, str],
+    name: str = "WS-P11",
+) -> tuple[str, str]:
     ws = client.post("/api/v1/workspaces", json={"name": name}, headers=headers).json()
     case = client.post(
         f"/api/v1/workspaces/{ws['id']}/cases",
@@ -58,7 +120,7 @@ def _bootstrap(client, headers, name="WS-P11"):  # type: ignore[no-untyped-def]
     return ws["id"], case["id"]
 
 
-def _users(client, ws, case):  # type: ignore[no-untyped-def]
+def _users(client: TestClient, ws: str, case: str) -> None:
     from civictrace.infrastructure.models_identity import User
 
     client.post("/api/v1/workspaces", json={"name": "WS-TMP"}, headers=B)
@@ -79,7 +141,15 @@ def _users(client, ws, case):  # type: ignore[no-untyped-def]
     )
 
 
-def _upload(client, ws, case, headers, content, name, key):  # type: ignore[no-untyped-def]
+def _upload(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+    content: bytes,
+    name: str,
+    key: str,
+) -> dict[str, Any]:
     s = client.post(
         f"/api/v1/cases/{case}/upload-sessions?workspace_id={ws}",
         json={
@@ -105,48 +175,64 @@ def _upload(client, ws, case, headers, content, name, key):  # type: ignore[no-u
     client.post(
         f"/api/v1/jobs/{fin['job_id']}/run?workspace_id={ws}&case_id={case}", headers=headers
     )
-    return fin
+    return cast(dict[str, Any], fin)
 
 
-def _cell(client, ws, version_id, headers, value):  # type: ignore[no-untyped-def]
+def _cell(
+    client: TestClient,
+    ws: str,
+    version_id: str,
+    headers: dict[str, str],
+    value: str,
+) -> dict[str, Any]:
     tables = client.get(
         f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws}", headers=headers
     ).json()["items"]
     for table in tables:
         for cell in table["cells"]:
             if cell["normalized_value"] == value:
-                return cell
+                return cast(dict[str, Any], cell)
     raise AssertionError(f"cell {value} not found")
 
 
-def _approved(client, ws, case, existing_claim_id=None):  # type: ignore[no-untyped-def]
-    """Evidence pipeline through approved_for_export. Returns ids."""
+def _approved(
+    client: TestClient,
+    ws: str,
+    case: str,
+    existing_claim_id: str | None = None,
+    before_review: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """Real approved evidence; optional before_review(claim_id) adds material first."""
+    _register_signing_key(client, ws)
     client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=A)
     client.post(f"/api/v1/recipes/seed?workspace_id={ws}", headers=A)
     amend = _upload(client, ws, case, A, AMEND_PDF, "amend.pdf", "e1")
     invoice = _upload(client, ws, case, A, INVOICE_PDF, "inv.pdf", "e2")
-    claim = client.post(
-        f"/api/v1/cases/{case}/claims?workspace_id={ws}",
-        json={
-            "template_key": "quantity-variance-v1",
-            "title": "LI-042 variance",
-            "wording": "The invoiced quantity differs from the schedule; amount under review.",
-            "assertion": {
-                "line_item_ref": "LI-042",
-                "permitted_quantity": "1200 m",
-                "invoiced_quantity": "1260 m",
-                "unit": "m",
-            },
-        },
-        headers=A,
-    ).json()
-    claim_id, vid = claim["id"], claim["versions"][0]["id"]
     if existing_claim_id is not None:
         claim = client.get(
             f"/api/v1/claims/{existing_claim_id}?workspace_id={ws}",
             headers=A,
         ).json()
         claim_id, vid = claim["id"], claim["versions"][-1]["id"]
+    else:
+        created = client.post(
+            f"/api/v1/cases/{case}/claims?workspace_id={ws}",
+            json={
+                "template_key": "quantity-variance-v1",
+                "title": "LI-042 variance",
+                "wording": "The invoiced quantity differs from the schedule; amount under review.",
+                "assertion": {
+                    "line_item_ref": "LI-042",
+                    "permitted_quantity": "1200 m",
+                    "invoiced_quantity": "1260 m",
+                    "unit": "m",
+                },
+            },
+            headers=A,
+        )
+        assert created.status_code == 201, created.text
+        claim = created.json()
+        claim_id, vid = claim["id"], claim["versions"][0]["id"]
     reqs = client.get(
         f"/api/v1/claims/{claim_id}/requirements?workspace_id={ws}", headers=A
     ).json()["items"]
@@ -161,9 +247,11 @@ def _approved(client, ws, case, existing_claim_id=None):  # type: ignore[no-unty
         )
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
+    # The Phase 10 helper remains the authoritative real verification command.
+    verify: Callable[..., str] = _verification
     verifications = {
-        amend["version_id"]: _verification(client, ws, case, amend["version_id"], amend_cell, A),
-        invoice["version_id"]: _verification(
+        amend["version_id"]: verify(client, ws, case, amend["version_id"], amend_cell, A),
+        invoice["version_id"]: verify(
             client,
             ws,
             case,
@@ -260,10 +348,19 @@ def _approved(client, ws, case, existing_claim_id=None):  # type: ignore[no-unty
         json={"status": "plausible", "reason": "reviewer"},
         headers=B,
     )
+    if before_review is not None:
+        before_review(claim_id)
     return _renew_review(client, ws, case, claim_id, amend, invoice)
 
 
-def _renew_review(client, ws, case, claim_id, amend=None, invoice=None):  # type: ignore[no-untyped-def]
+def _renew_review(
+    client: TestClient,
+    ws: str,
+    case: str,
+    claim_id: str,
+    amend: dict[str, Any] | None = None,
+    invoice: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     detail = client.get(f"/api/v1/claims/{claim_id}?workspace_id={ws}", headers=A).json()
     # Coverage is an authenticated material command; re-review follows the new material.
     req = client.get(
@@ -314,7 +411,15 @@ def _renew_review(client, ws, case, claim_id, amend=None, invoice=None):  # type
     return {"claim_id": claim_id, "amend": amend, "invoice": invoice}
 
 
-def _request_approve(client, ws, case, headers_req, headers_app, claim_id, **kw):  # type: ignore[no-untyped-def]
+def _request_approve(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers_req: dict[str, str],
+    headers_app: dict[str, str],
+    claim_id: str,
+    **kw: Any,
+) -> str:
     requested = client.post(
         f"/api/v1/claims/{claim_id}/exports/request?workspace_id={ws}&case_id={case}",
         json=kw,
@@ -328,19 +433,31 @@ def _request_approve(client, ws, case, headers_req, headers_app, claim_id, **kw)
         headers=headers_app,
     )
     assert approved.status_code == 200, approved.text
-    return pkg_id
+    return cast(str, pkg_id)
 
 
-def _build(client, ws, case, headers, pkg_id):  # type: ignore[no-untyped-def]
+def _build(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+    pkg_id: str,
+) -> dict[str, Any]:
     r = client.post(
         f"/api/v1/exports/{pkg_id}/build?workspace_id={ws}&case_id={case}", headers=headers
     )
     assert r.status_code == 200, r.text
     assert r.json()["status"] == "ready", r.json()
-    return r.json()
+    return cast(dict[str, Any], r.json())
 
 
-def _download(client, ws, case, headers, pkg_id):  # type: ignore[no-untyped-def]
+def _download(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+    pkg_id: str,
+) -> bytes:
     r = client.get(
         f"/api/v1/exports/{pkg_id}/download?workspace_id={ws}&case_id={case}",
         headers=headers,
@@ -354,7 +471,10 @@ def test_key_lifecycle(client):  # type: ignore[no-untyped-def]
     generated = client.post(
         f"/api/v1/export/keys?workspace_id={ws}", json={"generate": True}, headers=A
     ).json()
-    assert generated["key_id"].startswith("key-")
+    assert (
+        generated["key_id"]
+        == "ed25519-" + hashlib.sha256(bytes.fromhex(generated["public_key_hex"])).hexdigest()
+    )
     assert len(generated["private_key_hex"]) == 64
     assert "once" in generated["warning"]
     bad = client.post(
@@ -373,7 +493,8 @@ def test_golden_export_flow_and_verify(client, store_dir, tmp_path):  # type: ig
     package = _build(client, ws, case, A, pkg_id)
     assert package["status"] == "ready"
     assert package["package_hash"] and package["snapshot_digest"]
-    assert package["signature"].get("unsigned") is True  # no operator key
+    assert package["signature"]["alg"] == "Ed25519"
+    assert "unsigned" not in package["signature"]
     content = _download(client, ws, case, A, pkg_id)
     path = tmp_path / "golden.zip"
     path.write_bytes(content)
@@ -382,17 +503,34 @@ def test_golden_export_flow_and_verify(client, store_dir, tmp_path):  # type: ig
     result = verify_package_bytes(content)
     assert result["ok"] is True, result["errors"]
     assert all(c["pass"] for c in result["checks"])
-    assert any("unsigned" in w for w in result["warnings"])
+    assert result["status"] == "cryptographically_consistent"
+    assert result["trusted"] is False
+    assert result["warnings"] == ["signer_not_externally_trusted"]
     archive = zipfile.ZipFile(io.BytesIO(content))
     assert sorted(archive.namelist()) == [
         "manifest.json",
         "report.html",
         "report.pdf",
-        "schemas/package-v1.json",
+        "schemas/disclosure-v2.json",
+        "signature.json",
         "snapshot.json",
     ]
+    manifest = json.loads(archive.read("manifest.json"))
+    assert manifest["schema"] == "civictrace-evidence-package-v2"
+    assert manifest["authentication"] == ["manifest.json", "signature.json"]
+    assert {entry["path"] for entry in manifest["files"]} == {
+        "snapshot.json",
+        "report.html",
+        "report.pdf",
+        "schemas/disclosure-v2.json",
+    }
+    assert len(manifest["files"]) == 4
+    for entry in manifest["files"]:
+        payload = archive.read(entry["path"])
+        assert entry["bytes"] == len(payload)
+        assert entry["sha256"] == hashlib.sha256(payload).hexdigest()
     snapshot = json.loads(archive.read("snapshot.json"))
-    assert snapshot["schema"] == "civictrace-evidence-package-v1"
+    assert snapshot["schema"] == "civictrace-evidence-package-v2"
     assert snapshot["claims"][0]["state"] == "approved_for_export"
     assert any("not present in the collected corpus" in lim for lim in snapshot["limitations"])
     html = archive.read("report.html").decode()
@@ -401,19 +539,10 @@ def test_golden_export_flow_and_verify(client, store_dir, tmp_path):  # type: ig
     _ = path
 
 
-def test_signed_package_and_tamper_detection(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
-    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
+def test_signed_package_and_tamper_detection(client, store_dir):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _users(client, ws, case)
     ids = _approved(client, ws, case)
-    private = Ed25519PrivateKey.generate()
-    monkeypatch.setenv("CIVICTRACE_EXPORT_PRIVATE_KEY", private.private_bytes_raw().hex())
-    client.post(
-        f"/api/v1/export/keys?workspace_id={ws}",
-        json={"public_key_hex": private.public_key().public_bytes_raw().hex()},
-        headers=A,
-    )
     pkg_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
     package = _build(client, ws, case, A, pkg_id)
     assert package["signature"].get("alg") == "Ed25519"
@@ -435,12 +564,14 @@ def test_signed_package_and_tamper_detection(client, store_dir, monkeypatch):  #
             repacked.writestr(name, entries[name])
     tampered = verify_package_bytes(buffer.getvalue())
     assert tampered["ok"] is False
-    assert any("hash" in e or "digest" in e for e in tampered["errors"])
-    # Signature transplant from another package fails verification.
-    forged_manifest = json.loads(entries["manifest.json"])
-    forged_manifest["signature"]["value"] = "00" * 64
-    entries["manifest.json"] = json.dumps(
-        forged_manifest, sort_keys=True, separators=(",", ":")
+    assert tampered["errors"] == ["inventory_content"]
+    assert {c["name"]: c["pass"] for c in tampered["checks"]}["exhaustive_inventory"] is False
+    # Forge only the detached signature, keeping the original payload intact.
+    entries["snapshot.json"] = archive.read("snapshot.json")
+    forged_signature = json.loads(entries["signature.json"])
+    forged_signature["value"] = "00" * 64
+    entries["signature.json"] = json.dumps(
+        forged_signature, sort_keys=True, separators=(",", ":")
     ).encode()
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as repacked:
@@ -448,7 +579,7 @@ def test_signed_package_and_tamper_detection(client, store_dir, monkeypatch):  #
             repacked.writestr(name, entries[name])
     forged = verify_package_bytes(buffer.getvalue())
     assert forged["ok"] is False
-    assert any("signature" in e or "hash" in e for e in forged["errors"])
+    assert forged["errors"] == ["signature_invalid"]
 
 
 def test_reproducible_builds_identical_bytes(client, store_dir):  # type: ignore[no-untyped-def]
@@ -461,8 +592,6 @@ def test_reproducible_builds_identical_bytes(client, store_dir):  # type: ignore
     second_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
     _build(client, ws, case, A, second_id)
     second = _download(client, ws, case, A, second_id)
-    import hashlib
-
     assert hashlib.sha256(first).hexdigest() == hashlib.sha256(second).hexdigest()
 
 
@@ -481,19 +610,52 @@ def test_unsafe_archives_rejected():  # type: ignore[no-untyped-def]
     assert verify_package_bytes(b"not a zip")["ok"] is False
 
 
-def test_redaction_workflow_end_to_end(client, store_dir):  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize("mode", ["detect", "custom"])
+def test_redaction_workflow_end_to_end(client, store_dir, mode):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _users(client, ws, case)
-    ids = _approved(client, ws, case)
-    contact = _upload(client, ws, case, A, CONTACT_PDF, "contact.pdf", "ct")
-    detected = client.post(
-        f"/api/v1/cases/{case}/redactions/detect?workspace_id={ws}", headers=A
-    ).json()["items"]
-    emails = [d for d in detected if d["pattern"] == "email"]
-    assert emails, "detector must flag the contact address"
-    for proposal in emails:
+    contacts = []
+
+    def before_review(claim_id: str) -> None:
+        contacts.append(_upload(client, ws, case, A, CONTACT_PDF, "contact.pdf", "ct"))
+
+    ids = _approved(client, ws, case, before_review=before_review)
+    contact = contacts[0]
+    if mode == "detect":
+        detected = client.post(
+            f"/api/v1/cases/{case}/redactions/detect?workspace_id={ws}", headers=A
+        )
+        assert detected.status_code == 200, detected.text
+        proposals = [d for d in detected.json()["items"] if d["pattern"] == "email"]
+        assert proposals, "detector must flag the contact address"
+        assert all(proposal["target_type"] == "field" for proposal in proposals)
+    else:
+        inventory = client.get(
+            f"/api/v1/claims/{ids['claim_id']}/disclosure-inventory?workspace_id={ws}&case_id={case}",
+            headers=A,
+        )
+        assert inventory.status_code == 200, inventory.text
+        field = next(
+            f
+            for f in inventory.json()["fields"]
+            if f["redactable"] and "engineer@example.com" in f["value"]
+        )
+        proposed = client.post(
+            f"/api/v1/cases/{case}/redactions/custom?workspace_id={ws}",
+            json={
+                "target_type": "field",
+                "target_id": field["field_id"],
+                "literal": "engineer@example.com",
+                "reason": "Protect the engineer contact",
+            },
+            headers=A,
+        )
+        assert proposed.status_code == 201, proposed.text
+        proposals = [proposed.json()]
+    for proposal in proposals:
         approved = client.post(
             f"/api/v1/redactions/{proposal['id']}/approve?workspace_id={ws}&case_id={case}",
+            json={"reason": "Reviewed irreversible removal of the contact field"},
             headers=C,
         )
         assert approved.status_code == 200, approved.text
@@ -506,9 +668,22 @@ def test_redaction_workflow_end_to_end(client, store_dir):  # type: ignore[no-un
     snapshot = json.loads(archive.read("snapshot.json"))
     blob = json.dumps(snapshot, ensure_ascii=False)
     assert "engineer@example.com" not in blob
-    assert "██" in blob
-    assert any("██" in t["text"] for t in snapshot["targets"].values())
-    assert any(r["pattern"] == "email" for r in snapshot["redactions"])
+    assert "[REDACTED]" in blob
+    redacted_targets = [
+        t
+        for t in snapshot["targets"].values()
+        if t["source_version_id"] == contact["version_id"] and t["text"] == "[REDACTED]"
+    ]
+    assert redacted_targets, "the complete protected field must be replaced"
+    assert any(
+        r["pattern"] == ("email" if mode == "detect" else "custom") for r in snapshot["redactions"]
+    )
+    assert "engineer@example.com" not in archive.read("report.html").decode()
+    from civictrace.infrastructure.report_renderer import inspect_report_pdf
+
+    inspection = inspect_report_pdf(archive.read("report.pdf"))
+    assert "engineer@example.com" not in inspection["text"]
+    assert "[REDACTED]" in inspection["text"]
     # Originals unchanged in the database.
     pages = client.get(
         f"/api/v1/sources/versions/{contact['version_id']}/pages?workspace_id={ws}",
@@ -520,7 +695,7 @@ def test_redaction_workflow_end_to_end(client, store_dir):  # type: ignore[no-un
     assert any("engineer@example.com" in r["normalized_text"] for r in regions)
 
 
-def test_open_redaction_blocks_build(client, store_dir):  # type: ignore[no-untyped-def]
+def test_open_redaction_blocks_package_approval(client, store_dir):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _users(client, ws, case)
     ids = _approved(client, ws, case)
@@ -547,12 +722,30 @@ def test_open_redaction_blocks_build(client, store_dir):  # type: ignore[no-unty
     )
     client.post(f"/api/v1/cases/{case}/redactions/detect?workspace_id={ws}", headers=A)
     _renew_review(client, ws, case, ids["claim_id"])
-    pkg_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
+    requested = client.post(
+        f"/api/v1/claims/{ids['claim_id']}/exports/request?workspace_id={ws}&case_id={case}",
+        json={},
+        headers=A,
+    )
+    assert requested.status_code == 201, requested.text
+    pkg_id = requested.json()["id"]
+    approval = client.post(
+        f"/api/v1/exports/{pkg_id}/approve?workspace_id={ws}&case_id={case}",
+        json={"reason": "Attempt approval with an unresolved contact redaction"},
+        headers=C,
+    )
+    assert approval.status_code == 422, approval.text
+    assert approval.json()["code"] == "pending_redaction"
     built = client.post(
         f"/api/v1/exports/{pkg_id}/build?workspace_id={ws}&case_id={case}", headers=A
-    ).json()
-    assert built["status"] == "failed"
-    assert built["error_code"] == "readiness_blocked"
+    )
+    assert built.status_code == 422, built.text
+    assert built.json()["code"] == "not_approved"
+    packages = client.get(f"/api/v1/cases/{case}/exports?workspace_id={ws}", headers=A).json()
+    package = next(p for p in packages["items"] if p["id"] == pkg_id)
+    assert package["status"] == "requested" and package["approved_by"] == ""
+    assert package["disclosure_blocked"] is True
+    assert package["disclosure_problems"] == ["disclosure_approver_ineligible"]
 
 
 def test_stale_review_blocks_build(client, store_dir):  # type: ignore[no-untyped-def]
@@ -579,21 +772,40 @@ def test_stale_review_blocks_build(client, store_dir):  # type: ignore[no-untype
     assert built["error_code"] == "readiness_blocked"
 
 
-def test_failed_processing_blocks_build(client, store_dir):  # type: ignore[no-untyped-def]
+@pytest.mark.parametrize("failure", ["processing", "renderer"])
+def test_failed_required_stage_blocks_build(client, store_dir, monkeypatch, failure):  # type: ignore[no-untyped-def]
     from civictrace.infrastructure.models_corpus import SourceVersion
 
     ws, case = _bootstrap(client, A)
     _users(client, ws, case)
     ids = _approved(client, ws, case)
     pkg_id = _request_approve(client, ws, case, A, C, ids["claim_id"])
-    with TestingSession() as db:
-        version = db.query(SourceVersion).filter_by(id=ids["amend"]["version_id"]).one()
-        version.processing_status = "failed"
-        db.commit()
+    if failure == "processing":
+        with TestingSession() as db:
+            version = db.query(SourceVersion).filter_by(id=ids["amend"]["version_id"]).one()
+            version.processing_status = "failed"
+            db.commit()
+    else:
+        from civictrace.application import export
+        from civictrace.infrastructure.report_renderer import ReportRenderError
+
+        def unavailable(html: str, title: str) -> tuple[bytes, str]:
+            raise ReportRenderError("renderer_unavailable")
+
+        monkeypatch.setattr(export, "render_report_pdf", unavailable)
     built = client.post(
         f"/api/v1/exports/{pkg_id}/build?workspace_id={ws}&case_id={case}", headers=A
     ).json()
     assert built["status"] == "failed"
+    assert built["error_code"] == (
+        "readiness_blocked" if failure == "processing" else "renderer_unavailable"
+    )
+    assert not built["package_hash"]
+    download = client.get(
+        f"/api/v1/exports/{pkg_id}/download?workspace_id={ws}&case_id={case}",
+        headers=A,
+    )
+    assert download.status_code == 404, download.text
 
 
 def test_correction_export_links_backward(client, store_dir):  # type: ignore[no-untyped-def]
@@ -646,12 +858,12 @@ def test_retract_export_and_expiry(client, store_dir):  # type: ignore[no-untype
     _build(client, ws, case, A, pkg_id)
     with TestingSession() as db:
         package = db.query(EP).filter_by(id=pkg_id).one()
-        package.expires_at = datetime.now(UTC) + timedelta(minutes=30)  # type: ignore[assignment]
+        package.expires_at = datetime.now(UTC) + timedelta(minutes=30)
         db.commit()
     assert _download(client, ws, case, A, pkg_id)
     with TestingSession() as db:
         package = db.query(EP).filter_by(id=pkg_id).one()
-        package.expires_at = datetime.now(UTC) - timedelta(minutes=1)  # type: ignore[assignment]
+        package.expires_at = datetime.now(UTC) - timedelta(minutes=1)
         db.commit()
     expired = client.get(
         f"/api/v1/exports/{pkg_id}/download?workspace_id={ws}&case_id={case}", headers=A
@@ -659,7 +871,7 @@ def test_retract_export_and_expiry(client, store_dir):  # type: ignore[no-untype
     assert expired.status_code == 410
     with TestingSession() as db:
         package = db.query(EP).filter_by(id=pkg_id).one()
-        package.expires_at = datetime.now(UTC) + timedelta(minutes=30)  # type: ignore[assignment]
+        package.expires_at = datetime.now(UTC) + timedelta(minutes=30)
         db.commit()
     retracted = client.post(
         f"/api/v1/exports/{pkg_id}/retract?workspace_id={ws}&case_id={case}",
@@ -718,7 +930,7 @@ def test_separation_of_duties_and_auth(client, store_dir):  # type: ignore[no-un
     )
 
 
-def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[no-untyped-def]
+def test_cli_verifier_round_trip(client, store_dir, tmp_path, export_signing_key):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _users(client, ws, case)
     ids = _approved(client, ws, case)
@@ -733,9 +945,31 @@ def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[n
         text=True,
         cwd=REPO,
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "VERIFIED" in result.stdout
-    assert "never claim truth" in result.stdout
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "cryptographically_consistent" in result.stdout
+    assert "VERIFIED" not in result.stdout
+    assert "not factual truth" in result.stdout
+    policy = tmp_path / "external-trust.json"
+    policy.write_text(json.dumps(_trust_policy(export_signing_key, ws)), encoding="utf-8")
+    trusted = subprocess.run(  # noqa: S603 — pinned local verifier and external test policy
+        [
+            sys.executable,
+            "scripts/verify_package.py",
+            "--package",
+            str(good),
+            "--trust-policy",
+            str(policy),
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        cwd=REPO,
+        timeout=20,
+    )
+    assert trusted.returncode == 0, trusted.stdout + trusted.stderr
+    verdict = json.loads(trusted.stdout)
+    assert verdict["ok"] is True and verdict["trusted"] is True
+    assert verdict["status"] == "trusted_signer"
     bad = tmp_path / "bad.zip"
     mutated = bytearray(content)
     mutated[500] ^= 1
@@ -747,14 +981,15 @@ def test_cli_verifier_round_trip(client, store_dir, tmp_path):  # type: ignore[n
         cwd=REPO,
     )
     assert failed.returncode == 1
-    assert "FAILED" in failed.stdout
+    assert "invalid" in failed.stdout
     missing = subprocess.run(  # noqa: S603 — pinned local verifier script
         [sys.executable, "scripts/verify_package.py", "--package", str(tmp_path / "no.zip")],
         capture_output=True,
         text=True,
         cwd=REPO,
     )
-    assert missing.returncode == 2
+    assert missing.returncode == 1
+    assert "input_unreadable" in missing.stdout
 
 
 def test_report_labels_and_audit(client, store_dir):  # type: ignore[no-untyped-def]

@@ -73,3 +73,30 @@ Local tests establish SQLite/fake-auth behavior. PostgreSQL trigger/runtime
 concurrency and RLS, production OIDC, comprehensive audit hardening, worker
 isolation, redaction/signature correctness and external security scanner gates
 remain separate verification requirements.
+
+## Secure disclosure/export v2 (ADR 024)
+
+The v2 builder uses a closed disclosure projection, exact approved raw/public
+snapshots, current ADR023 review/quorum/control gates, reasoned content-bound
+redactions and final-artifact inspection. Unknown fields are not serialized;
+original binaries/images, raw assertion/audit/engine payloads and private keys are
+excluded. Whole-field redaction preserves typed identities/math or blocks release.
+The complete content policy is in `docs/disclosure-content-inventory-v2.md`.
+
+Ed25519 authenticates a canonical domain-separated manifest covering all content
+members. Fixed envelope members, safe bounded streaming ZIP/JSON parsing and
+external signer trust are distinct from factual truth. V1/unsigned/weak signatures
+cannot satisfy v2 verification. Downloads compare actual signed snapshot bytes
+with the immutable disclosure approval, not mutable storage metadata alone.
+
+Critical GPT self-review found and repaired JSON escaped-slash leakage, hidden
+compressed PDF comments/orphan streams, operational phone-field leakage, revoked
+key re-registration and mutable-status retraction resurrection. PDF parsing now
+accepts only bounded canonical generated text streams; key identity/revocation and
+withdrawal/supersession history have database-level guards. Regression evidence
+and remaining limitations are recorded in the secure-disclosure verification log.
+
+This is not independent-model certification. Windows child-process boundaries
+are not kernel/network/memory sandboxes; production confinement, PostgreSQL/RLS
+runtime verification, operator key/trust-store management and broader deployment
+security remain separate requirements. The existing Next.js advisory is unresolved.

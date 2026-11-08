@@ -1,4 +1,8 @@
-"""Phase 11 domain: evidence-package schema, redaction patterns, constants."""
+"""Historical v1 constants and finding heuristics.
+
+Current disclosure uses package_contract/package_integrity v2. These legacy
+constants and string helpers never establish current disclosure or signer trust.
+"""
 
 from __future__ import annotations
 
