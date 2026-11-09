@@ -154,6 +154,8 @@ def _contract() -> Any:
 
 
 def _native() -> Any:
+    if not getattr(sys, "_civictrace_processor", False):
+        raise RuntimeError("in_process_parser_forbidden")
     import pymupdf
 
     return pymupdf

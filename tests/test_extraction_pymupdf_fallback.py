@@ -1,22 +1,23 @@
-"""Layered PDF extraction: PyMuPDF preferred, deterministic heuristic fallback.
+"""Pinned synthetic extraction compatibility behind the new processor boundary.
 
 The canonical demo fixtures are hand-built PDFs that PyMuPDF parses as
 zero-page/zero-span documents. Without layered fallback, installing PyMuPDF
 (a main dependency) silently empties extraction output and breaks LI-042
 retrieval — while environments without PyMuPDF keep working. These tests pin
-the invariant: the same canonical bytes produce the same spans/tables with
-and without PyMuPDF, and the LI-042 identifier survives both paths.
+repeatability and LI-042 retention. Native code is no longer toggled/imported by
+the privileged parent, and optional OCR cannot download or run in that parent.
 """
 
 from __future__ import annotations
 
 import importlib.util
+import struct
 import subprocess
 import sys
 import types
+import zlib
 from pathlib import Path
 
-from civictrace.domain.processing import PROFILE
 from civictrace.infrastructure import extract as X
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "scripts" / "canonical_fixtures.py"
@@ -40,6 +41,25 @@ DOC_BUILDERS = {
 }
 
 
+def scan_fixture() -> bytes:
+    """Valid tiny generated PNG, not a zero-dimension malformed decoder input."""
+
+    def chunk(kind: bytes, value: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(value))
+            + kind
+            + value
+            + struct.pack(">I", zlib.crc32(kind + value))
+        )
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress((b"\x00" + b"\x00" * 48) * 16))
+        + chunk(b"IEND", b"")
+    )
+
+
 def _extract(content: bytes) -> tuple[list[str], list[list[str]]]:
     pages = X.render_pages(content, "application/pdf")
     spans = X.native_text_spans(content, pages)
@@ -50,11 +70,10 @@ def _extract(content: bytes) -> tuple[list[str], list[list[str]]]:
     )
 
 
-def test_canonical_docs_identical_with_and_without_pymupdf(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+def test_canonical_synthetic_docs_repeatable_across_processor_requests() -> None:
     for alias in PDF_ALIASES:
         content = DOC_BUILDERS[alias]()
         with_fitz = _extract(content)
-        monkeypatch.setattr(X, "_HAS_PYMUPDF", False)
         without_fitz = _extract(content)
         assert with_fitz == without_fitz, alias
 
@@ -97,13 +116,8 @@ def test_api_import_does_not_initialize_paddleocr() -> None:
     assert result.stdout.strip().splitlines()[-1] == "False False"
 
 
-def test_ocr_path_still_uses_paddleocr_when_invoked(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """The OCR execution path imports and drives PaddleOCR (faked, no models).
-
-    PaddleOCR instantiation downloads models on first real use, so the test
-    injects a recording fake module: proves ocr_spans() still routes PNG
-    content through PaddleOCR with the established arguments and shape.
-    """
+def test_parent_module_injection_cannot_enable_ocr(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Parent model/module configuration cannot escape the offline appliance profile."""
     calls: dict[str, object] = {}
 
     class FakePaddleOCR:
@@ -125,14 +139,10 @@ def test_ocr_path_still_uses_paddleocr_when_invoked(monkeypatch) -> None:  # typ
     # Declare the auto (production-default) profile explicitly: this test
     # proves real OCR is still used when the heuristic profile is off.
     monkeypatch.delenv("CIVICTRACE_OCR", raising=False)
-    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
-    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
-    assert calls["kwargs"] == {"use_angle_cls": True, "lang": "en", "show_log": False}
-    assert len(spans) == 1
-    assert spans[0]["normalized"] == "Scanned 1260 m"
-    assert spans[0]["bbox"] == [10.0, 20.0, 110.0, 36.0]
-    assert spans[0]["confidence"] == 0.88
-    assert spans[0]["ocr_engine"] == PROFILE["parsers"]["ocr_primary"]
+    pages = X.render_pages(scan_fixture(), "image/png")
+    spans, _ = X.ocr_spans(scan_fixture(), pages)
+    assert calls == {}
+    assert spans and all(not span["normalized"] for span in spans)
 
 
 def test_heuristic_ocr_profile_skips_real_ocr(monkeypatch) -> None:  # type: ignore[no-untyped-def]
@@ -155,18 +165,14 @@ def test_heuristic_ocr_profile_skips_real_ocr(monkeypatch) -> None:  # type: ign
     fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
     monkeypatch.setenv("CIVICTRACE_OCR", "heuristic")
-    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
-    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
+    pages = X.render_pages(scan_fixture(), "image/png")
+    spans, _ = X.ocr_spans(scan_fixture(), pages)
     assert invoked == []
     assert spans and all(s["normalized"] == "" for s in spans)
 
 
-def test_auto_ocr_profile_still_uses_real_ocr(monkeypatch) -> None:  # type: ignore[no-untyped-def]
-    """Without the heuristic profile, an installed PaddleOCR is still used.
-
-    Guards the production default: the deterministic evaluation profile
-    must not silently disable real OCR everywhere.
-    """
+def test_unknown_ocr_setting_never_loads_a_parent_plugin(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    """Unsupported OCR is unavailable; no implicit model install/native fallback."""
     invoked: list[dict[str, object]] = []
 
     class FakePaddleOCR:
@@ -180,8 +186,8 @@ def test_auto_ocr_profile_still_uses_real_ocr(monkeypatch) -> None:  # type: ign
     fake_module = types.ModuleType("paddleocr")
     fake_module.PaddleOCR = FakePaddleOCR  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "paddleocr", fake_module)
-    monkeypatch.delenv("CIVICTRACE_OCR", raising=False)
-    pages = X.render_pages(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, "image/png")
-    spans, _ = X.ocr_spans(b"\x89PNG\r\n\x1a\n" + b"\x00" * 64, pages)
-    assert len(invoked) == 1
-    assert spans[0]["normalized"] == "Scanned"
+    monkeypatch.setenv("CIVICTRACE_OCR", "unknown-plugin")
+    pages = X.render_pages(scan_fixture(), "image/png")
+    spans, _ = X.ocr_spans(scan_fixture(), pages)
+    assert invoked == []
+    assert spans and all(not span["normalized"] for span in spans)

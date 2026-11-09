@@ -46,6 +46,7 @@ from civictrace.infrastructure.models_corpus import (
     UploadSession,
 )
 from civictrace.infrastructure.models_identity import Case
+from civictrace.infrastructure.processing_contract import MAX_INPUT, BoundaryError
 from civictrace.infrastructure.safety import check_pdf, inspect_zip, scan_bytes
 from civictrace.infrastructure.storage import ObjectStore, StoreError
 
@@ -83,7 +84,7 @@ class IngestError(DomainError):
 
 def _limits() -> IngestLimits:
     return IngestLimits(
-        max_bytes=int(os.environ.get("CIVICTRACE_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024)))
+        max_bytes=min(MAX_INPUT, int(os.environ.get("CIVICTRACE_MAX_UPLOAD_BYTES", str(MAX_INPUT))))
     )
 
 
@@ -224,12 +225,27 @@ def finalize_upload(
     expected_category = CATEGORY_FOR_MIME[us.declared_mime]
     actual_category = sniffed.category
     if actual_category == "zip":
-        report = inspect_zip(
-            content,
-            limits.max_archive_entries,
-            limits.max_archive_uncompressed,
-            limits.max_archive_ratio,
-        )
+        if expected_category != "xlsx":
+            return _reject(
+                session,
+                ctx,
+                us,
+                "mime_mismatch",
+                "Archive is not the declared format.",
+                store,
+            )
+        try:
+            report = inspect_zip(
+                content,
+                limits.max_archive_entries,
+                limits.max_archive_uncompressed,
+                limits.max_archive_ratio,
+                job_id=us.id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id or "",
+            )
+        except BoundaryError as error:
+            raise IngestError(error.code) from None
         if not report.safe:
             return _reject(session, ctx, us, report.code, report.detail, store)
         actual_category = "xlsx"  # inspected zip that is a spreadsheet
@@ -247,7 +263,10 @@ def finalize_upload(
         if not pdf.ok:
             return _reject(session, ctx, us, pdf.code, pdf.detail, store)
 
-    verdict = scan_bytes(content, host=os.environ.get("CIVICTRACE_CLAMAV_HOST"))
+    try:
+        verdict = scan_bytes(content, host=os.environ.get("CIVICTRACE_CLAMAV_HOST"))
+    except BoundaryError as error:
+        raise IngestError(error.code) from None
     if not verdict.clean:
         return _reject(session, ctx, us, "malware", verdict.detail, store)
 

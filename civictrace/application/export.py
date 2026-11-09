@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import io
 import json
 import os
-import zipfile
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from functools import wraps
@@ -258,12 +256,14 @@ def _prevent_signing_secret_echo(public: dict[str, Any]) -> None:
 def verify_package_bytes(
     data: bytes, *, trust_policy: dict[str, Any] | None = None
 ) -> dict[str, Any]:
+    from civictrace.infrastructure.processing_runner import package_inflate
+
     try:
         if trust_policy is None and os.environ.get("CIVICTRACE_EXPORT_TRUST_POLICY_FILE"):
             trust_policy = load_trust_policy(os.environ["CIVICTRACE_EXPORT_TRUST_POLICY_FILE"])
     except (ValueError, OSError):
         return verify_signed(data, trust_policy={"invalid_policy": True})
-    return verify_signed(data, trust_policy=trust_policy)
+    return verify_signed(data, trust_policy=trust_policy, inflate=package_inflate)
 
 
 def detect_case_redactions(session: Session, ctx: ActorContext) -> list[RedactionProposal]:
@@ -773,9 +773,12 @@ def download_export(
     payload = _approved_payload(session, ctx, package)
     expected_snapshot = hashlib.sha256(canonical_bytes(payload["public"])).hexdigest()
     # The defensive verifier above has already bounded and validated this ZIP.
-    with zipfile.ZipFile(io.BytesIO(content)) as archive:
-        manifest = parse_json(archive.read("manifest.json"), canonical=True, floats=False)
-        signature = parse_json(archive.read("signature.json"), canonical=True, floats=False)
+    from civictrace.domain.package_integrity import _read_contents
+
+    # Builder emits ZIP_STORED; bounded six-entry framing needs no archive decoder.
+    envelope = _read_contents(content)
+    manifest = parse_json(envelope["manifest.json"], canonical=True, floats=False)
+    signature = parse_json(envelope["signature.json"], canonical=True, floats=False)
     if (
         manifest["snapshot_digest"] != expected_snapshot
         or package.snapshot_digest != expected_snapshot

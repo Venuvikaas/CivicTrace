@@ -1,7 +1,8 @@
-"""Portable passive report boundary (ADR 024).
+"""Passive report contract (ADR024), dispatched through the ADR027 boundary.
 
 Only a strict, escaped HTML subset is parsed; it is never given to an HTML or
-resource loader. Native PDF work occurs in a bounded, secret-free child. There
+resource loader. Native PDF work requires the strict processing appliance, or
+explicitly pinned unsafe synthetic compatibility; there is no implicit fallback. There
 is no WeasyPrint path and no title-only fallback. The supported body charset is
 printable ASCII and Latin-1 U+00A1..U+00FF except soft hyphen (no shaping).
 Whitespace, including NBSP, is normalized. Unsupported glyphs fail explicitly.
@@ -14,9 +15,9 @@ unknown operators, compressed trailing data and noncanonical hidden payload fail
 This generated-artifact profile intentionally rejects rewrites by other producers
 or incompatible PyMuPDF serialization versions rather than normalizing them.
 
-Timeout, pipe, input, page, text and PDF limits are portable. Optional POSIX
-rlimits add defense; this is NOT a strong Windows kernel/network/memory sandbox.
-Deployment still needs container/kernel isolation against native parser exploits.
+Timeout, pipe, input, page, text and PDF limits are portable. Windows strict mode
+fails closed; unsafe compatibility is NOT kernel/network/memory containment.
+Actual Linux enforcement requires its separately executed OS attack gate.
 Fetching is denied by construction: no document-controlled file/network API or
 HTML loader is used. No uploaded binary is rendered or embedded.
 """
@@ -29,14 +30,10 @@ import hashlib
 import json
 import os
 import re
-import subprocess
-import sys
-import threading
 import unicodedata
 from html.entities import html5
 from html.parser import HTMLParser
-from pathlib import Path
-from typing import Any, BinaryIO, TypedDict, cast
+from typing import Any, TypedDict, cast
 
 RENDERER = "pymupdf-passive-v2"
 MAX_HTML_BYTES = 256 * 1024
@@ -68,6 +65,8 @@ ERROR_CODES = frozenset(
         "pdf_invalid",
         "pdf_unsafe",
         "pdf_text_mismatch",
+        "sandbox_unavailable",
+        "unsafe_processing_denied",
     }
 )
 PDF_METADATA = {
@@ -401,84 +400,26 @@ def _worker_request(request: dict[str, Any]) -> dict[str, Any]:
     data = _json_bytes(request)
     if len(data) > MAX_PROTOCOL_INPUT_BYTES:
         raise ReportRenderError("worker_protocol_invalid")
-    worker = Path(__file__).resolve().with_name("report_worker.py")
+    from civictrace.infrastructure.processing_contract import BoundaryError
+    from civictrace.infrastructure.processing_runner import invoke, make_request
+
     try:
-        process = subprocess.Popen(  # noqa: S603 -- fixed executable/isolated absolute worker
-            [sys.executable, "-I", str(worker)],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            env=_child_environment(),
-            cwd=str(worker.parent),
-            shell=False,
-            close_fds=True,
+        response, _ = invoke(
+            make_request("report", data, "application/json"),
+            timeout=WORKER_TIMEOUT_SECONDS,
+            max_output_bytes=MAX_PROTOCOL_OUTPUT_BYTES,
         )
-    except OSError:
-        raise ReportRenderError("renderer_unavailable") from None
-    output = bytearray()
-    overflow = threading.Event()
-    io_failed = threading.Event()
-
-    def kill() -> None:
-        try:
-            process.kill()
-        except OSError:
-            pass
-
-    def write_input(pipe: BinaryIO) -> None:
-        try:
-            pipe.write(data)
-            pipe.flush()
-        except OSError:
-            # A failing child may close stdin before consuming it. Its bounded
-            # response/exit status remains authoritative, never the pipe error.
-            pass
-        finally:
-            try:
-                pipe.close()
-            except OSError:
-                pass
-
-    def read_output(pipe: BinaryIO) -> None:
-        try:
-            while chunk := pipe.read(64 * 1024):
-                if len(output) + len(chunk) > MAX_PROTOCOL_OUTPUT_BYTES:
-                    overflow.set()
-                    kill()
-                    return
-                output.extend(chunk)
-        except OSError:
-            io_failed.set()
-        finally:
-            try:
-                pipe.close()
-            except OSError:
-                io_failed.set()
-
-    assert process.stdin is not None and process.stdout is not None  # noqa: S101
-    threads = [
-        threading.Thread(target=write_input, args=(process.stdin,), daemon=True),
-        threading.Thread(target=read_output, args=(process.stdout,), daemon=True),
-    ]
-    try:
-        for thread in threads:
-            thread.start()
-        try:
-            process.wait(timeout=WORKER_TIMEOUT_SECONDS)
-        except subprocess.TimeoutExpired:
-            kill()
-            raise ReportRenderError("renderer_timeout") from None
-    finally:
-        if process.poll() is None:
-            kill()
-        process.wait()
-        for thread in threads:
-            thread.join(timeout=1)
-    if overflow.is_set():
-        raise ReportRenderError("worker_output_limit")
-    if process.returncode or io_failed.is_set() or any(thread.is_alive() for thread in threads):
-        raise ReportRenderError("renderer_failed")
-    result = _json_object(bytes(output))
+        result = response.payload
+    except BoundaryError as error:
+        codes = {
+            "sandbox_timeout": "renderer_timeout",
+            "sandbox_output_limit": "worker_output_limit",
+            "sandbox_runtime_failed": "renderer_unavailable",
+            "sandbox_failed": "renderer_failed",
+            "sandbox_output_invalid": "worker_protocol_invalid",
+            "sandbox_result_mismatch": "worker_protocol_invalid",
+        }
+        raise ReportRenderError(codes.get(error.code, error.code)) from None
     if result.get("ok") is False:
         code = result.get("code")
         if set(result) != {"ok", "code"} or not isinstance(code, str) or code not in ERROR_CODES:

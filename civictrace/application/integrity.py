@@ -47,6 +47,7 @@ from civictrace.infrastructure.models_integrity import (
 )
 from civictrace.infrastructure.models_processing import (
     CorrectionAnnotation,
+    DerivedRepresentation,
     ImageRegion,
     Page,
     ProcessingProfile,
@@ -288,10 +289,23 @@ def target(
     value = getattr(row, "normalized_text", getattr(row, "normalized_value", "")) or ""
     raw = getattr(row, "raw_text", getattr(row, "raw_value", "")) or ""
     confidence = getattr(row, "confidence", 0.0)
+    processing_origin = (
+        session.query(DerivedRepresentation)
+        .filter_by(
+            run_id=run.id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+            kind="normalized_json",
+        )
+        .first()
+    )
     low = (
         not math.isfinite(confidence)
         or confidence < 0.8
         or bool(getattr(row, "needs_visual_verification", False))
+        or bool(
+            processing_origin and processing_origin.processor_versions.get("isolation_protocol")
+        )
     )
     identity = {
         "source_version": facts(version, exclude=("processing_status",)),

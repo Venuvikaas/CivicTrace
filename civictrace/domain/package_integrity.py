@@ -3,6 +3,8 @@
 The caller owns authorization, frozen approval, redaction and artifact inspection.
 The verifier authenticates bytes and replays disclosed arithmetic, not truth or
 human judgment. A package's public key never establishes external trust.
+Compressed members require an explicit decoder port; the pure default never
+executes an untrusted native decompressor in the caller's process.
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import stat
 import struct
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal, DecimalException
@@ -88,6 +91,7 @@ SAFE_ERROR_CODES = frozenset(
         "zip_stream_limit",
         "zip_compression_tail",
         "zip_compression_stream",
+        "zip_processing_required",
         "json_limits",
         "json_key",
         "json_string",
@@ -483,7 +487,11 @@ def _preflight(data: bytes) -> list[tuple[str, int, int, int, int, int]]:
     return members
 
 
-def _read_contents(data: bytes) -> dict[str, bytes]:
+def _read_contents(
+    data: bytes,
+    *,
+    inflate: Callable[[bytes], bytes] | None = None,
+) -> dict[str, bytes]:
     members = _preflight(data)
     contents: dict[str, bytes] = {}
     total = 0
@@ -507,24 +515,15 @@ def _read_contents(data: bytes) -> dict[str, bytes]:
             crc = zlib.crc32(chunk, crc)
             out.extend(chunk)
 
-        decoder = zlib.decompressobj(-15) if method == zipfile.ZIP_DEFLATED else None
-        for cursor in range(begin, begin + compressed, CHUNK_BYTES):
-            pending: bytes | memoryview = view[
-                cursor : min(cursor + CHUNK_BYTES, begin + compressed)
-            ]
-            if decoder is None:
-                accept(pending)
-            else:
-                while pending:
-                    accept(decoder.decompress(pending, CHUNK_BYTES))
-                    if decoder.unused_data:
-                        raise ValueError("zip_compression_tail")
-                    pending = decoder.unconsumed_tail
-        if decoder is not None:
-            while chunk := decoder.decompress(b"", CHUNK_BYTES):
-                accept(chunk)
-            if not decoder.eof or decoder.unused_data:
-                raise ValueError("zip_compression_stream")
+        if method == zipfile.ZIP_DEFLATED:
+            if inflate is None:
+                raise ValueError("zip_processing_required")
+            # Only an explicit trusted adapter can decode complex compressed bytes.
+            # Length/CRC, signed digest, signature and external trust stay here.
+            accept(inflate(bytes(view[begin : begin + compressed])))
+        else:
+            for cursor in range(begin, begin + compressed, CHUNK_BYTES):
+                accept(view[cursor : min(cursor + CHUNK_BYTES, begin + compressed)])
         if len(output) != size or crc != expected_crc:
             raise ValueError("zip_declaration")
         contents[name] = bytes(output)
@@ -713,6 +712,7 @@ def verify_package_bytes(
     data: bytes,
     *,
     trust_policy: dict[str, Any] | None = None,
+    inflate: Callable[[bytes], bytes] | None = None,
 ) -> dict[str, Any]:
     result: dict[str, Any] = {
         "ok": False,
@@ -728,7 +728,7 @@ def verify_package_bytes(
     try:
         policy = parse_trust_policy(trust_policy) if trust_policy is not None else None
         stage = "zip_safety"
-        contents = _read_contents(data)
+        contents = _read_contents(data, inflate=inflate)
         result["checks"].append({"name": stage, "pass": True})
         stage = "envelope"
         manifest = parse_json(contents["manifest.json"], canonical=True, floats=False)

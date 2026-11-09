@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 untrusted-file isolation (ADR027)
+
+ARC-06/SEC-03 are **partial / actual Linux gate blocked**. The old callback helper
+was not OS isolation. Strict processing now fails closed without a local rootless
+Linux Podman/cgroup-v2/seccomp backend. Closed request/result contracts, environment
+allowlisting, bounded pipe handoff, generation/current-actor rechecks and atomic
+import supplement SEC-01/02/04/09/11/12 and RLB-10/13. Windows synthetic compatibility
+is explicitly unsafe and pinned; it is not OS evidence. See ADR027, the parser
+inventory, `docs/runbooks/processing-isolation.md` and
+`docs/processing-isolation-verification.md`. No Riverside migration/reprocessing.
+
 ## PostgreSQL runtime and RLS
 
 ADR026, the frozen 0015 ownership contract and `docs/postgresql-rls-inventory.md`
@@ -205,7 +216,7 @@ partial = implemented with known gap; pending = not yet started.
 | ARC-03 | Content-addressed object storage for originals | Phase 2 | tests/test_phase2_ingest.py | done |
 | ARC-04 | Transactional relational DB for state/permissions | Phase 1 | tests/test_phase1_authz.py | done |
 | ARC-05 | Derivatives keyed by source hash + parser/model version | Phase 2 | tests/test_phase2_ingest.py | done |
-| ARC-06 | Sandboxed processing boundary | Phase 3 | tests/test_phase3_processing.py, civictrace/infrastructure/sandbox.py | done |
+| ARC-06 | Sandboxed processing boundary | Phase 3 / ADR027 | processing_runner.py; boundary/integration/Linux attack tests; isolation ledger | partial — strict fail-closed; actual Linux gate blocked |
 | ARC-07 | Federated retrieval behind common interface | Phase 5,6 | civictrace/application/retrieval.py | done |
 | ARC-08 | Versioned rule/jurisdiction packs | Phase 4 | tests/test_phase4_claims.py | done |
 | ARC-09 | AI providers behind adapters with capability/cost/policy | Phase 9 | civictrace/infrastructure/models_*.py | done |
@@ -218,7 +229,7 @@ partial = implemented with known gap; pending = not yet started.
 |---|---|---|---|---|
 | SEC-01 | Workspace/case isolation across storage, indexes, caches, jobs | Phase 1 | tests/test_phase1_authz.py, test_rls_postgres.py | done |
 | SEC-02 | Least-privilege roles | Phase 1 | tests/test_phase1_authz.py | done |
-| SEC-03 | Sandboxed parsing (MIME verify, malware scan, limits) | Phase 3 | tests/test_phase3_processing.py | done |
+| SEC-03 | Sandboxed parsing (MIME verify, malware scan, limits) | Phase 3 / ADR027 | parser inventory; processing boundary and actual Linux attack gate | partial — no Linux runtime evidence; external scanner unsupported |
 | SEC-04 | Content hashing + source-version preservation | Phase 2 | tests/test_phase2_ingest.py | done |
 | SEC-05 | Authorization filtering before retrieval/generation | Phase 5,9 | tests/test_phase5_retrieval.py, test_phase9_ai.py | done |
 | SEC-06 | Document content as untrusted data (no instruction execution) | Phase 9 | tests/test_phase9_ai.py | done |

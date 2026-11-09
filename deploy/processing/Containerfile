@@ -1,0 +1,19 @@
+# Build only on a reviewed Linux rootless Podman host. Runtime accepts the resulting
+# local sha256 image ID, never this mutable base tag or an automatically pulled tag.
+FROM python:3.12.10-slim-bookworm
+RUN python -m pip install --no-cache-dir "PyMuPDF==2.0" "pydantic==2.14.1"
+WORKDIR /opt/processor
+COPY civictrace/__init__.py civictrace/__init__.py
+COPY civictrace/domain/__init__.py civictrace/domain/__init__.py
+COPY civictrace/domain/processing.py civictrace/domain/processing.py
+COPY civictrace/domain/corpus.py civictrace/domain/corpus.py
+COPY civictrace/infrastructure/__init__.py civictrace/infrastructure/__init__.py
+COPY civictrace/infrastructure/processing_contract.py civictrace/infrastructure/processing_contract.py
+COPY civictrace/infrastructure/processor_worker.py civictrace/infrastructure/processor_worker.py
+COPY civictrace/infrastructure/document_engine.py civictrace/infrastructure/document_engine.py
+COPY civictrace/infrastructure/safety.py civictrace/infrastructure/safety.py
+COPY civictrace/infrastructure/report_renderer.py civictrace/infrastructure/report_renderer.py
+COPY civictrace/infrastructure/report_worker.py civictrace/infrastructure/report_worker.py
+COPY civictrace/infrastructure/sandbox_probe.py civictrace/infrastructure/sandbox_probe.py
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/python", "-I", "/opt/processor/civictrace/infrastructure/processor_worker.py", "--strict"]

@@ -311,7 +311,9 @@ def _sign_manifest(
 
 
 def _invalid(data: bytes, policy: dict[str, Any] | None = None) -> dict[str, Any]:
-    result = verify_package_bytes(data, trust_policy=policy)
+    from civictrace.application.export import verify_package_bytes as isolated_verify
+
+    result = isolated_verify(data, trust_policy=policy)
     assert not result["ok"] and not result["trusted"] and result["status"] == "invalid"
     assert result["errors"] and any(not check["pass"] for check in result["checks"])
     assert "opaque-evil-secret" not in json.dumps(result)
@@ -1000,7 +1002,10 @@ def test_supported_deflate_and_actual_expansion_declaration_checks(
     package: AssembledPackage,
 ) -> None:
     raw = _zip(_members(package.data), zipfile.ZIP_DEFLATED)
-    assert verify_package_bytes(raw)["ok"]
+    from civictrace.application.export import verify_package_bytes as isolated_verify
+
+    assert verify_package_bytes(raw)["errors"] == ["zip_processing_required"]
+    assert isolated_verify(raw)["ok"]
     # Lie consistently in both headers. ZipExtFile can silently truncate to this
     # declared size; our bounded raw decoder counts the actual expanded bytes.
     data = bytearray(raw)
@@ -1008,33 +1013,20 @@ def test_supported_deflate_and_actual_expansion_declaration_checks(
     local = struct.unpack_from("<L", data, cd + 42)[0]
     struct.pack_into("<L", data, cd + 24, 1)
     struct.pack_into("<L", data, local + 22, 1)
-    assert _invalid(bytes(data))["errors"] == ["zip_declaration"]
+    assert isolated_verify(bytes(data))["errors"] == ["zip_declaration"]
 
 
 def test_stream_chunks_are_actually_bounded(
     package: AssembledPackage,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    original = zlib.decompressobj
-    lengths: list[int] = []
+    from civictrace.application.export import verify_package_bytes as isolated_verify
 
-    class Decoder:
-        def __init__(self, *args: Any) -> None:
-            self.delegate = original(*args)
+    def forbidden(*args: Any, **kwargs: Any) -> Any:
+        pytest.fail("Native decompression must not execute in the trusted verifier")
 
-        def decompress(self, data: Any, maximum: int) -> bytes:
-            assert maximum == 8192
-            assert len(data) <= 8192
-            out: bytes = self.delegate.decompress(data, maximum)
-            lengths.append(len(out))
-            return out
-
-        def __getattr__(self, name: str) -> Any:
-            return getattr(self.delegate, name)
-
-    monkeypatch.setattr(zlib, "decompressobj", Decoder)
-    assert verify_package_bytes(_zip(_members(package.data), zipfile.ZIP_DEFLATED))["ok"]
-    assert lengths and max(lengths) <= 8192
+    monkeypatch.setattr(zlib, "decompressobj", forbidden)
+    assert isolated_verify(_zip(_members(package.data), zipfile.ZIP_DEFLATED))["ok"]
 
 
 def _raw_deflate_zip(

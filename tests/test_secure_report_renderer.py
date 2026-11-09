@@ -276,11 +276,14 @@ def substitute_child(monkeypatch: pytest.MonkeyPatch, code: str) -> list[subproc
     processes: list[subprocess.Popen[bytes]] = []
 
     def launch(args: list[str], **kwargs: Any) -> subprocess.Popen[bytes]:
-        assert args == [sys.executable, "-I", str(Path(worker.__file__).resolve())]
-        assert kwargs["shell"] is False and kwargs["stderr"] == subprocess.DEVNULL
+        entry = Path(worker.__file__).resolve().with_name("processor_worker.py")
+        assert args == [sys.executable, "-I", "-B", str(entry), "--unsafe-synthetic"]
+        assert kwargs["shell"] is False and kwargs["stderr"] == subprocess.PIPE
         assert kwargs["close_fds"] is True
         assert set(kwargs["env"]) <= {"LANG", "LC_ALL", "SystemRoot", "WINDIR"}
-        process = original([sys.executable, "-I", "-c", code], **kwargs)  # noqa: S603
+        program = code.replace(repr(str(Path(worker.__file__).resolve())), repr(str(entry)))
+        program = f"import sys; sys.argv=[{str(entry)!r}, '--unsafe-synthetic']; " + program
+        process = original([sys.executable, "-I", "-c", program], **kwargs)  # noqa: S603
         processes.append(process)
         return process
 
@@ -299,9 +302,11 @@ def test_fixed_child_and_scrubbed_private_environment(monkeypatch: pytest.Monkey
         monkeypatch.setenv(name, "private-evidence-not-in-worker")
     processes = substitute_child(
         monkeypatch,
-        "import os,sys,json; sys.stdin.buffer.read(); "
+        "import os,sys,json; request=json.loads(sys.stdin.buffer.read()); "
         "assert not any('private-evidence' in v for v in os.environ.values()); "
-        "print(json.dumps({'ok':False,'code':'renderer_unavailable'}))",
+        "print(json.dumps({'protocol':request['protocol'],'operation':request['operation'],"
+        "'binding':request['binding'],'status':'ok','code':'',"
+        "'payload':{'ok':False,'code':'renderer_unavailable'}}))",
     )
     with pytest.raises(ReportRenderError, match="^renderer_unavailable$") as caught:
         render_report_pdf(document("<p>synthetic</p>"), "T")

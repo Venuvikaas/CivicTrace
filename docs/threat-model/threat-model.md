@@ -4,6 +4,31 @@ Trust boundaries: browser→API (OIDC, case authz), API→object storage
 (pre-signed short-TTL), artifact→sandbox (no net/secrets), retrieval/model
 (authz-filtered candidates), export (approved snapshot + disclosure review).
 
+## Untrusted-file processing boundary (ADR027)
+
+- Native PDF/image/CSV/archive/report parsing uses the processing supervisor and
+  a closed, size/hash/job/profile/nonce-bound result contract. The old in-process
+  callable helper is forbidden. No app credentials, DB handles, signing keys,
+  object-store roots or caller-selected paths/argv enter the appliance.
+- Strict target: local rootless Linux Podman, non-root/no capabilities, private
+  namespaces/no network, read-only root, private bounded tmpfs and cgroup/PID/CPU/
+  deadline controls. These are configured, **not runtime-verified on this Windows
+  host**; Docker/Podman are unavailable and WSL is not installed. The strict gate
+  exits blocked. Unit tests/mocked refusal/synthetic subprocesses are not OS proof.
+- Windows strict processing fails closed. Unsafe synthetic compatibility requires
+  explicit non-production selection, acknowledgement and operator-pinned request
+  hashes. It has no filesystem/network/memory/descendant containment claim.
+- Native DEFLATE uses an explicit isolated decoder; trusted code retains bounded
+  ZIP framing, CRC/declarations, signatures and external trust. Result confidence
+  does not waive new observations' human visual-verification requirement.
+- Generation/nonce/current-actor checks and atomic import reject stale/malformed
+  results, including cancellation before import. Existing originals/history and
+  ADR023–026 authority remain. External ClamAV is unsupported pending a reviewed
+  isolated service; signature screening is not antivirus certification.
+- Kernel/runtime/image/control credentials, deployment prerequisites, multi-host
+  broker/revocation/crash recovery and browser PDF.js security remain explicit
+  boundaries. See inventory/runbook/verification ledger for each control's status.
+
 ## PostgreSQL runtime boundary (ADR026)
 
 - Ordinary connections use a real non-owner, non-superuser, non-BYPASSRLS login.
@@ -85,7 +110,8 @@ chain. Each gets abuse case + control + test in its phase (§10.2).
 
 * Malicious uploads: EICAR quarantine test, MIME-spoof/polyglot rejection,
   oversized (413), zip-bomb ratio/entry limits, truncated-PDF detection,
-  qpdf-or-fallback provenance (`civictrace/infrastructure/safety.py`).
+  bounded envelope provenance (`civictrace/infrastructure/safety.py`). Native
+  archive/PDF handling now requires ADR027; no API-side qpdf execution remains.
 * Storage: content-addressed `originals/sha256/..` conditional create, never
   mutated; quarantine records keep rejected bytes out of the corpus;
   cross-case byte sharing invisible in finalize responses (no leak signal).

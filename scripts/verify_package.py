@@ -15,6 +15,7 @@ from civictrace.domain.package_integrity import (
     read_package,
     verify_package_bytes,
 )
+from civictrace.infrastructure.processing_runner import package_inflate
 
 
 def main() -> int:
@@ -25,7 +26,9 @@ def main() -> int:
     args = ap.parse_args()
     try:
         policy = load_trust_policy(args.trust_policy) if args.trust_policy else None
-        result = verify_package_bytes(read_package(args.package), trust_policy=policy)
+        result = verify_package_bytes(
+            read_package(args.package), trust_policy=policy, inflate=package_inflate
+        )
     except ValueError as exc:
         result = {
             "ok": False,

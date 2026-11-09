@@ -113,9 +113,20 @@ async def put_session_bytes(
     case_id: str = Query(...),
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
-    content = await request.body()
     try:
         get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        from civictrace.application.authz import require_case_capability
+        from civictrace.infrastructure.processing_contract import MAX_INPUT
+
+        require_case_capability(session, _ctx(principal, workspace_id, case_id), "source_write")
+        content_bytes = bytearray()
+        async for chunk in request.stream():
+            if len(content_bytes) + len(chunk) > MAX_INPUT:
+                return problem(
+                    413, "oversized", "Upload exceeds the processing input limit.", _cid(request)
+                )
+            content_bytes.extend(chunk)
+        content = bytes(content_bytes)
         us = store_session_bytes(
             session, _ctx(principal, workspace_id, case_id), session_id, content, default_store()
         )

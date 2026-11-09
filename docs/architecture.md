@@ -28,12 +28,12 @@ flowchart TB
     end
     subgraph INFRA["civictrace/infrastructure"]
         direction TB
-        Extract[extract.py: PyMuPDF +\nheuristic fallback]
-        OCR2[OCR: PaddleOCR, lazy import only]
+        Extract[extract.py: isolated parser facade]
+        OCR2[processor appliance: native PDF/image/CSV\nexplicit unavailable model OCR]
         SEM[semantic_providers: fake /\nreal embedding + rerank adapters]
         OIDC[oidc.py fake issuer /\noidc_real.py Keycloak + JWKS]
         STORE[storage.py: fs driver /\nS3 driver]
-        SB[sandbox.py: stage isolation]
+        SB[processing_runner.py: trusted supervisor\nrootless Linux OCI / fail closed]
         DBM[(SQLAlchemy models)]
     end
     subgraph DATA["persistence"]
@@ -137,6 +137,20 @@ Export request → approval (disclosure role) → package build (manifest + per-
 `evals/datasets/canonical/v1` (hash-pinned JSONL + splits + `test_split_runs.json` ledger) → `evals/runner.py` (drives the real API over HTTP with throwaway stores) → per-task reports + summary → `evals/gates.yaml` floors (recall, MRR, nDCG, route F1, abstention, slice floors). Dev split runs in CI; the locked test split allows one recorded run per release tag (`make eval-release`), enforced fail-closed by the ledger — currently unexecuted by design. Retrieval uses a deterministic extraction profile (`CIVICTRACE_OCR=heuristic`, recorded per report); ranking ties resolve by stable corpus order, never random IDs.
 
 ## Trust model — why this architecture avoids blindly trusting an LLM
+
+### Untrusted files (ADR027)
+
+The trusted API/worker keeps identity, RLS context, store access, audit and signing.
+It passes only an authorized, size/hash-bound request over pipes to a separately
+restricted rootless Linux Podman appliance. No DB/store/signing adapter, host mount,
+runtime socket, app environment or caller-selected path/command enters the parser.
+Closed, bounded observations are revalidated and imported under fresh authorization
+and active-generation checks; observations cannot confirm evidence or review.
+
+Windows strict mode fails closed. The explicitly pinned unsafe synthetic profile
+is compatibility-only, not a sandbox. Actual Linux containment is blocked/unverified
+on this development host. See the processing inventory, runbook and verification
+ledger; historical Phase 3 descriptions are not OS-enforcement evidence.
 
 1. **Advisory-only AI placement.** Model output enters exclusively as proposals through validated commands; there is no code path from model output to authoritative state.
 2. **Deterministic core.** Money, dates, units, tolerances, hashes, access control, and export verification are computed by pure, tested domain functions — never by a model call.
