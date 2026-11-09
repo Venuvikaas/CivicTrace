@@ -1,5 +1,9 @@
 # P1 processing isolation — execution ledger
 
+The original Windows build/verification history below is retained. The later
+[checkpoint and Linux acceptance follow-up](#checkpoint-and-linux-acceptance-follow-up)
+records the pushed implementation SHA and the fresh host/gate assessment.
+
 ## Status and checkpoint
 
 **Partial implementation with the required actual Linux OS gate BLOCKED.** The
@@ -291,3 +295,99 @@ in `.env.example` are not newly introduced secrets.
 
 Until the actual Linux gate runs, full mission acceptance remains **BLOCKED** even
 though the recorded application, P1, cryptographic and PostgreSQL regressions pass.
+
+## Checkpoint and Linux acceptance follow-up
+
+### Auditable implementation checkpoint
+
+- Commit: **`a39719aad010a38cf2dc69f43d9127744d2a6ca8`**.
+- Message: `feat(security): isolate untrusted file processing`.
+- Parent: `031bc40e249df82cacac08b8f33be299a05fedbb`.
+- Branch pushed: `origin/p1/untrusted-file-isolation`.
+- Exactly the 37 manifest paths above, 3518 insertions / 924 deletions; reviewed
+  staged tree `c9dfb9da9b108d2bbd5407f02ed98408bd761fd7`.
+- Local HEAD, explicitly fetched remote-tracking ref and `git ls-remote` branch
+  all matched the full commit SHA. Working tree/index were clean after push.
+- Complete staged diff and credentials/artifact paths reviewed;
+  `git diff --cached --check` passed. No new password-bearing URL/private key/token,
+  local DB, runtime log, generated screenshot/report or environment was included.
+  The old `.env.example` development-placeholder URL was verified against the parent.
+  Git text EOL normalization was the only byte difference from the verified source.
+- The existing commit author identity was supplied through command-local environment
+  variables and restored afterwards; no Git configuration/history rewrite.
+
+This checkpoints implementation, **not Linux containment acceptance**. All earlier
+"uncommitted"/"no push" statements are the preserved pre-checkpoint build record.
+The previously reported Windows/P1/crypto/PostgreSQL tests were not relabelled as
+new executions, rerun unnecessarily or treated as OS-isolation evidence.
+
+### Read-only host capabilities
+
+| Probe | Actual observation |
+|---|---|
+| `Get-CimInstance Win32_OperatingSystem` | Microsoft Windows 11 Home Single Language, 10.0.26200, 64-bit |
+| Processor / address width | Intel Core 7 240H, 64-bit |
+| Processor virtualization flags | VirtualizationFirmwareEnabled, VMMonitorModeExtensions and SecondLevelAddressTranslationExtensions all reported false |
+| Hypervisor / DeviceGuard | HypervisorPresent **true**; VirtualizationBasedSecurityStatus **2 (running)**; SecurityServicesRunning `[2]` |
+| Optional feature state | VirtualMachinePlatform, HypervisorPlatform and Microsoft-Windows-Subsystem-Linux each report InstallState **2 (disabled)** |
+| `Get-Command` runtime/VM tools | Only `wsl.exe` and `ssh.exe` found among WSL/Docker/Podman/SSH/Multipass/Lima/Vagrant/QEMU/VirtualBox/VMware commands |
+| Runtime services | No matching Docker/Podman/WSL/vmcompute service returned; no VM/SSH execution endpoint established |
+| `wsl.exe --status` | Exit **50**: "The Windows Subsystem for Linux is not installed" |
+| `wsl.exe --list --verbose` | Exit **1**, same not-installed diagnostic; no usable distribution |
+| Endpoint environment (presence only, no secret values dumped) | SSH connection/agent, WSL distribution, container/Docker host/connection, CivicTrace Linux/sandbox host and pinned processing-image variables absent |
+| GitHub CLI | `gh auth status`: not logged into any GitHub host; Git push authentication is not an interactive Linux execution session |
+| Existing repository CI | `ubuntu-latest` jobs exist, but no strict appliance build/pinned image/`CIVICTRACE_LINUX_SANDBOX_TESTS=1` gate is configured; ordinary CI pytest skips are not containment proof |
+| Existing appliance build path | `deploy/processing/Containerfile` and strict supervisor/gate present at the checkpoint |
+
+The false processor flags are **not a conclusive statement that hardware lacks
+virtualization or BIOS virtualization is disabled**: a hypervisor and VBS are already
+running and may mask those flags. The decisive blocker is the absence of a usable
+Linux/rootless Podman session, not an inferred BIOS repair. An SSH client alone is
+not an accessible Linux host. No authorized target was supplied/discovered in the
+selected runtime/environment/repository probes; no LAN scan, private-key access or
+unsolicited remote connection was performed. Existing CI configuration was inspected,
+not changed or dispatched as a substitute strict gate.
+
+### Fresh gate attempt and exact outcome
+
+From repository root using the project Python 3.12.10 environment:
+
+```powershell
+& ".venv-local\Scripts\python.exe" -B scripts/verify_processing_isolation.py
+# Exit 1: BLOCKED: sandbox_unavailable; no actual Linux containment result
+
+& ".venv-local\Scripts\python.exe" -B -m pytest -q tests/test_linux_processing_isolation.py --tb=short --show-capture=no --junitxml "C:\Users\VENUVI~1\AppData\Local\Temp\opencode\isolation-checkpoint-linux-attempt-e2f726.xml" --basetemp "C:\Users\VENUVI~1\AppData\Local\Temp\opencode\isolation-checkpoint-linux-attempt-e2f726-tmp"
+# 27 skipped; 0 passed, 0 failed/errors. These probes did not execute against Linux.
+```
+
+No appliance image was built: image identity/digest and actual Linux/Podman/kernel
+versions remain **unavailable / unverified**. No new OS-enforcement control is proven
+by this attempt; the earlier application-validation classifications remain intact.
+No source repair, weaker assertion, privileged container, unsafe fallback, mocked
+Linux result or new database migration was introduced.
+
+No WSL/runtime installation, optional-feature enablement, BIOS/UEFI edit, host reboot,
+system-wide virtualization change, paid resource, merge or deployment was performed.
+Installing/configuring such a facility requires explicit authorization first.
+
+### Follow-up state and exact next action
+
+Follow-up branch: `p1/processing-isolation-linux-acceptance`, at the checkpoint SHA.
+Only this ledger and `docs/runbooks/processing-isolation.md` are amended, uncommitted
+and unstaged, to record the assessment and reproducible handoff. The implementation
+branch remains pushed at the matching SHA; no post-checkpoint security repair exists.
+
+All 30 protected Riverside files again match their four recorded inventory digests;
+no SQLite journal/WAL companions, migration, PDF reprocessing, review approval/export
+or provisional computation change. Checks use hashing only and disposable synthetic
+test fixtures. The index remains empty and the two documentation paths are the only
+follow-up working-tree changes.
+
+**Required next action:** provide a reviewed non-root Linux session with local
+rootless Podman 5.x, delegated cgroup v2 CPU/memory/PID/swap controls, subordinate
+UID/GID ranges and seccomp. Then execute the runbook's
+[checkpoint acceptance handoff](runbooks/processing-isolation.md#reproducible-checkpoint-acceptance-handoff),
+record the actual image ID/runtime versions and require **27 passed, zero skipped**.
+If it finds defects, fix them on this follow-up branch and rerun relevant regressions;
+do not silently loosen required controls. Until then Linux acceptance remains
+**BLOCKED**, and implementation/self-review is not independent security certification.

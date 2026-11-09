@@ -125,3 +125,65 @@ Use `docs/processing-isolation-verification.md` for exact commands/results. It m
 separate actual OS-tested controls, application-tested controls, configured but
 unverified controls, unsupported capabilities and failures. No independent security
 certification, production deployment or model-quality benchmark is implied.
+
+## Reproducible checkpoint acceptance handoff
+
+Implementation checkpoint: `a39719aad010a38cf2dc69f43d9127744d2a6ca8`, pushed on
+`p1/untrusted-file-isolation`. Its Windows reassessment found WSL/VMP features
+disabled, no usable WSL distribution, no Docker/Podman command/runtime and no
+provided authorized Linux endpoint. Windows VBS/hypervisor presence is not a Linux
+runtime and the masked processor flags do not establish a BIOS deficiency.
+No host feature/software installation or reboot has been authorized/performed.
+
+**First provide an existing reviewed Linux host/session meeting the prerequisites
+above.** If Windows WSL2/VM/runtime installation is desired instead, obtain explicit
+authorization for the necessary system changes before executing them. WSL2 alone
+does not satisfy the rootless runtime/security requirements. Do not use a rootful
+daemon, host namespace or privileged-container fallback to make the test run.
+
+On that Linux host, as a normal non-root user with Python 3.12 and the configured
+local Podman 5.x runtime, use a new disposable checkout (no private case data,
+Riverside files, app `.env`, DB credentials or signing keys need to be transferred):
+
+```sh
+git clone --branch p1/untrusted-file-isolation https://github.com/Venuvikaas/CivicTrace.git CivicTrace-isolation-check
+cd CivicTrace-isolation-check
+git checkout --detach a39719aad010a38cf2dc69f43d9127744d2a6ca8
+test "$(id -u)" -ne 0
+
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[dev]'
+
+podman --remote=false version
+podman --remote=false info --format=json
+# Require rootless=true, seccompEnabled=true, cgroupVersion=v2, usable delegation
+# and subordinate UID/GID ranges. Refusals are blockers, not optional warnings.
+podman --remote=false build --file deploy/processing/Containerfile --tag localhost/civictrace-processor:p1 .
+image_id=$(podman --remote=false image inspect --format '{{.Id}}' localhost/civictrace-processor:p1)
+test -n "$image_id"
+export CIVICTRACE_PROCESSING_IMAGE="sha256:${image_id#sha256:}"
+export CIVICTRACE_PROCESSING_ISOLATION=strict
+export CIVICTRACE_ENV=test
+export AUTH_MODE=fake
+unset CIVICTRACE_UNSAFE_PROCESSING_ACK CIVICTRACE_PROCESSING_FIXTURE_SHA256
+
+python -B scripts/verify_processing_isolation.py
+# Require exit 0 and 27 actual passing probes; no skipped containment control.
+
+evidence_dir=$(mktemp -d)
+CIVICTRACE_LINUX_SANDBOX_TESTS=1 python -B -m pytest -q tests/test_linux_processing_isolation.py --tb=short --show-capture=no --junitxml "$evidence_dir/linux-containment.xml" --basetemp "$evidence_dir/pytest"
+# Preserve actual logs/JUnit, image identity, runtime/kernel versions and outcomes.
+```
+
+The primary gate already invokes the suite after real runtime preflight; the direct
+invocation supplies a separate auditable JUnit capture. Either run with skipped probes
+is a verification gap. Image build/dependency access is trusted setup work; processing
+jobs still have no network, implicit pull, host mount, inherited app secret or runtime
+socket. The pinned base/library compatibility, full image review/SBOM and actual Linux
+enforcement must be measured on this host, not inferred from the Windows history.
+
+Keep any resulting implementation repairs uncommitted on the dedicated acceptance
+follow-up branch until reviewed/explicitly authorized for another checkpoint. Record
+the failure first, add a regression and rerun only affected application/P1 paths; do
+not weaken an assertion or rerun every historical suite without a reason.
