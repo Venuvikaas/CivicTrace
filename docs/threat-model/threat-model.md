@@ -4,6 +4,26 @@ Trust boundaries: browser→API (OIDC, case authz), API→object storage
 (pre-signed short-TTL), artifact→sandbox (no net/secrets), retrieval/model
 (authz-filtered candidates), export (approved snapshot + disclosure review).
 
+## PostgreSQL runtime boundary (ADR026)
+
+- Ordinary connections use a real non-owner, non-superuser, non-BYPASSRLS login.
+  ENABLE/FORCE RLS covers public data tables, including indirect job/audit/outbox
+  and shared-artifact ownership. Private security tables use owner ACLs.
+- Runtime cannot choose authority through custom workspace/user settings. A separate
+  control credential issues opaque grants bound to backend PID, transaction ID,
+  actual actor/membership and a finite lifetime. Forged, old or cross-backend tokens
+  do not authorize rows. Control/owner/process compromise is a privileged boundary.
+- Parent/target/array checks and immutable ownership reject cross-tenant poisoning.
+  History/revocation guards and deferred atomic-audit requirements apply at SQL level.
+  Runtime has no DELETE/TRUNCATE, policy/trigger DDL or owner/control role inheritance.
+- Real disposable PostgreSQL migration, runtime-role SQL, pool/savepoint and API/
+  signed-export/worker evidence is recorded in the PostgreSQL verification ledger.
+  Owner connections are setup/migration only, not evidence of runtime isolation.
+- This is not an absolute no-inference/covert-channel guarantee: global uniqueness/
+  FK errors, database catalogue metadata and timing require an explicit threat
+  model. RLS is not every domain/state-machine rule for arbitrary own-tenant SQL.
+  Production TLS/secrets, broker ACLs, wider concurrency and file isolation remain.
+
 ## P1 identity and workspace isolation (ADR025)
 
 - **Fake-identity spoofing:** production is the default and requires explicit real
@@ -37,8 +57,9 @@ uses populated persisted workspaces/cases and actual grants, with negative reque
 state comparisons. The verification ledger records exact results and earlier failures.
 These are local tests and critical self-review, not independent-model certification
 or a live production SSO/RLS assessment. In-flight read/revocation races, staged
-legacy commits, direct SQL/RLS, DNS latency, rate limiting, production browser
-sessions and file-processing isolation remain explicit deployment/separate-task limits.
+legacy commits, broader SQL/state-machine enforcement, DNS latency, rate limiting,
+production browser sessions and file-processing isolation remain explicit
+deployment/separate-task limits.
 
 Top risks carried forward: cross-case leak via cache/index/model context;
 insecure object links; parser/archive bombs; prompt injection via document
@@ -47,10 +68,11 @@ chain. Each gets abuse case + control + test in its phase (§10.2).
 
 ## Phase 1 evidence
 
-* IDOR/RLS: `tests/test_phase1_cases_api.py` (cross-case reads/writes/audit
-  return 404, enumeration returns empty); PostgreSQL RLS policies in
-  `migrations/versions/0002_phase1_identity.py` with direct-SQL test in
-  `tests/test_rls_postgres.py` (integration, `TEST_POSTGRES=1`).
+* IDOR/RLS: `tests/test_phase1_cases_api.py` and the persisted ADR025 authorization
+  matrix; ADR026's forward `0015_postgres_tenant_security` replaces the historical
+  policies. Actual restricted-role SQL/API/worker gates use
+  `scripts/run_postgres_tests.py --state <owned-disposable-state>`; the old
+  `TEST_POSTGRES=1` path is not accepted as a runtime security gate.
 * Auth: Keycloak OIDC Authorization Code + PKCE in production
   (`civictrace/infrastructure/oidc_real.py`, JWKS, allowlisted issuer
   schemes); deterministic fake issuer only when `AUTH_MODE=fake` (dev/test).

@@ -34,6 +34,7 @@ from civictrace.infrastructure.models_identity import (
     Workspace,
     WorkspaceMembership,
 )
+from civictrace.infrastructure.postgres_context import is_postgres, set_scope
 
 
 def _audit(
@@ -59,7 +60,15 @@ def _audit(
         .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
         .first()
     )
-    prev = last.hash if last else audit_domain.genesis_hash(workspace_id)
+    if is_postgres(session):
+        from sqlalchemy import text
+
+        previous = session.execute(
+            text("SELECT ct_security.audit_head(:w)"), {"w": workspace_id}
+        ).scalar_one_or_none()
+        prev = previous or audit_domain.genesis_hash(workspace_id)
+    else:
+        prev = last.hash if last else audit_domain.genesis_hash(workspace_id)
     ts = utcnow()
     h = audit_domain.event_hash(
         prev,
@@ -91,7 +100,15 @@ def _audit(
     session.add(event)
     session.add(
         OutboxEvent(
-            id=new_id(), aggregate=object_type, payload={"action": action, "object_id": object_id}
+            id=new_id(),
+            aggregate=object_type,
+            payload={
+                "action": action,
+                "object_id": object_id,
+                "workspace_id": workspace_id,
+                "case_id": case_id,
+                "audit_event_id": event.id,
+            },
         )
     )
     return event
@@ -103,6 +120,7 @@ def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
     if not name.strip():
         raise DomainError("workspace name is required")
     ws = Workspace(id=new_id(), name=name.strip(), created_by=user_id, created_at=utcnow())
+    set_scope(session, user_id, ws.id, bootstrap=True)
     session.add(ws)
     session.add(
         WorkspaceMembership(
@@ -238,8 +256,11 @@ def set_membership(
         "workspace_admin",
     ):
         raise DomainError(f"unknown role {role}")
-    if session.query(User.id).filter_by(id=target_user_id, status="active").first() is None:
-        raise DomainError("user not found")
+    from civictrace.infrastructure.postgres_context import authorization_session
+
+    with authorization_session(session) as metadata:
+        if metadata.query(User.id).filter_by(id=target_user_id, status="active").first() is None:
+            raise DomainError("user not found")
     m = (
         session.query(CaseMembership)
         .filter_by(workspace_id=ctx.workspace_id, case_id=case_id, user_id=target_user_id)

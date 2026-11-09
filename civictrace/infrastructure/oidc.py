@@ -19,6 +19,7 @@ from civictrace.domain import new_id
 from civictrace.domain.identity import utcnow
 from civictrace.infrastructure.auth_config import AuthConfigurationError, auth_settings
 from civictrace.infrastructure.models_identity import User
+from civictrace.infrastructure.postgres_context import authorization_session
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,11 @@ class Principal:
 
 
 def _get_or_create_user(session: Session, issuer: str, subject: str) -> User:
+    with authorization_session(session) as metadata:
+        return _resolve_user(metadata, issuer, subject)
+
+
+def _resolve_user(session: Session, issuer: str, subject: str) -> User:
     matches = session.query(User).filter_by(issuer=issuer, subject=subject).limit(2).all()
     if len(matches) > 1:
         raise HTTPException(status_code=503, detail="Identity mapping unavailable")

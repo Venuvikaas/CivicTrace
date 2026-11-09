@@ -11,9 +11,8 @@ from collections.abc import Generator
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, Header, Query
+from fastapi import Depends, Header, Query, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import (
@@ -34,6 +33,7 @@ def get_session() -> Generator[Session, None, None]:
 
 
 def get_principal(
+    request: Request,
     session: Annotated[Session, Depends(get_session)],
     authorization: Annotated[str | None, Header()] = None,
     x_test_issuer: Annotated[str | None, Header()] = None,
@@ -42,7 +42,24 @@ def get_principal(
         HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
     ] = None,
 ) -> Principal:
-    return resolve_principal(session, authorization, x_test_issuer, x_test_subject)
+    principal = resolve_principal(session, authorization, x_test_issuer, x_test_subject)
+    from civictrace.infrastructure.postgres_context import is_postgres, set_scope
+
+    if is_postgres(session):
+        session.info["ct_request_actor"] = principal.user_id
+        set_scope(session, principal.user_id)
+        workspace = request.path_params.get("workspace_id") or request.query_params.get(
+            "workspace_id"
+        )
+        if workspace:
+            from civictrace.domain.identity import DomainError
+            from civictrace.domain.integrity import IntegrityError
+
+            try:
+                require_workspace_access(session, ActorContext(principal.user_id, str(workspace)))
+            except DomainError:
+                raise IntegrityError("not_found", "Not found.", 404) from None
+    return principal
 
 
 @dataclass(frozen=True)
@@ -92,10 +109,6 @@ def set_rls_context(session: Session, workspace_id: str, user_id: str, case_id: 
     bind = session.bind
     if bind is None or getattr(bind.dialect, "name", "") != "postgresql":
         return
-    session.execute(
-        text(
-            "SELECT set_config('app.workspace_id', :w, true), "
-            "set_config('app.user_id', :u, true), set_config('app.case_id', :c, true)"
-        ),
-        {"w": workspace_id, "u": user_id, "c": case_id},
-    )
+    from civictrace.infrastructure.postgres_context import set_scope
+
+    set_scope(session, user_id, workspace_id, case_id)

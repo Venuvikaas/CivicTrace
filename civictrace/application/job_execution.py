@@ -59,6 +59,23 @@ def execute_persisted_job(
 ) -> ProcessingRun:
     if not isinstance(service, ProcessingService) or service.service_id != "processing-worker":
         raise DomainError("lacks processing service capability")
+    from sqlalchemy import text
+
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres, set_scope
+
+    if is_postgres(session):
+        with control_session() as metadata:
+            record = metadata.execute(
+                text("SELECT ct_security.job_binding(:j)"), {"j": job_id}
+            ).scalar_one_or_none()
+        if not record or not isinstance(record.get("authorization"), dict):
+            raise DomainError("job authority not found")
+        set_scope(
+            session,
+            str(record["authorization"].get("actor_id", "")),
+            record["workspace_id"],
+            record["case_id"],
+        )
     job = session.query(ProcessingJob).filter_by(id=job_id).one_or_none()
     if job is None:
         raise DomainError("job not found")
@@ -99,4 +116,15 @@ def execute_persisted_job(
     require_case_capability(session, ctx, "source_write")
     from civictrace.application.processing import run_job
 
-    return run_job(session, ctx, job.id, store)
+    previous = session.info.get("ct_execution_actor")
+    if is_postgres(session):
+        session.info["ct_execution_actor"] = ctx.user_id
+    try:
+        return run_job(session, ctx, job.id, store)
+    finally:
+        if previous is None:
+            session.info.pop("ct_execution_actor", None)
+            if not session.info.get("ct_request_actor"):
+                session.info.pop("ct_scope", None)
+        else:
+            session.info["ct_execution_actor"] = previous

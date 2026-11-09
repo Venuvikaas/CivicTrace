@@ -1,0 +1,2678 @@
+{
+  "source_checkpoint": "b5192e854506f5cc98abd4bb27c45d1017723743",
+  "tables": {
+    "acquisition_assertions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_id",
+        "artifact_id",
+        "kind",
+        "detail",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_id",
+        "artifact_id",
+        "kind",
+        "detail",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "artifact_id": "original_artifacts",
+        "case_id": "cases",
+        "source_id": "sources",
+        "workspace_id": "workspaces"
+      }
+    },
+    "ai_proposals": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "operation",
+        "input_handles",
+        "input_hashes",
+        "candidate_ids",
+        "routes",
+        "prompt_version",
+        "prompt_hash",
+        "model",
+        "model_revision",
+        "runtime",
+        "schema_version",
+        "output",
+        "uncertainty",
+        "abstention_reason",
+        "tokens",
+        "cost_estimate",
+        "latency_ms",
+        "status",
+        "failure_reasons",
+        "reviewer",
+        "disposition_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "operation",
+        "input_handles",
+        "input_hashes",
+        "candidate_ids",
+        "routes",
+        "prompt_version",
+        "prompt_hash",
+        "model",
+        "model_revision",
+        "runtime",
+        "schema_version",
+        "output",
+        "uncertainty",
+        "abstention_reason",
+        "tokens",
+        "cost_estimate",
+        "latency_ms",
+        "status",
+        "failure_reasons",
+        "reviewer",
+        "disposition_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "alternative_explanations": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "text",
+        "category",
+        "supporting_links",
+        "contradicting_links",
+        "status",
+        "decided_by",
+        "decision_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "text",
+        "category",
+        "supporting_links",
+        "contradicting_links",
+        "status",
+        "decided_by",
+        "decision_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "approval_policies": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "policy",
+        "updated_by",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "policy",
+        "updated_by",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "assignments": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "assignee",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "assignee",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "audit_events": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "actor",
+        "action",
+        "object_type",
+        "object_id",
+        "reason",
+        "before",
+        "after",
+        "request_id",
+        "trace_id",
+        "timestamp",
+        "prev_hash",
+        "hash"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "actor",
+        "action",
+        "object_type",
+        "object_id",
+        "reason",
+        "before",
+        "after",
+        "request_id",
+        "trace_id",
+        "timestamp",
+        "prev_hash",
+        "hash"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "case_memberships": {
+      "columns": [
+        "id",
+        "case_id",
+        "workspace_id",
+        "user_id",
+        "role",
+        "status",
+        "can_export",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "case_id",
+        "workspace_id",
+        "user_id",
+        "role",
+        "status",
+        "can_export",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "user_id": "users",
+        "workspace_id": "workspaces"
+      }
+    },
+    "cases": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "project_id",
+        "title",
+        "purpose",
+        "period_start",
+        "period_end",
+        "jurisdiction_pack",
+        "jurisdiction_pack_version",
+        "access_basis",
+        "disclosure_status",
+        "status",
+        "version_no",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "title",
+        "purpose",
+        "period_start",
+        "period_end",
+        "jurisdiction_pack",
+        "jurisdiction_pack_version",
+        "access_basis",
+        "disclosure_status",
+        "status",
+        "version_no",
+        "created_at",
+        "created_by",
+        "updated_at",
+        "updated_by"
+      ],
+      "parents": {
+        "project_id": "projects",
+        "workspace_id": "workspaces"
+      }
+    },
+    "challenge_snapshots": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "version_no",
+        "link_ids",
+        "coverage",
+        "corpus_snapshot",
+        "computation_digests",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "version_no",
+        "link_ids",
+        "coverage",
+        "corpus_snapshot",
+        "computation_digests",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "claim_version_id": "claim_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "claim_comments": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "author",
+        "body",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "author",
+        "body",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "claim_templates": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "pack_id",
+        "template_key",
+        "version",
+        "claim_type",
+        "assertion_schema",
+        "evidence_classes",
+        "valid_roles",
+        "controlling_source_needs",
+        "recipe_refs",
+        "review_policy",
+        "wording_rules",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "pack_id",
+        "template_key",
+        "version",
+        "claim_type",
+        "assertion_schema",
+        "evidence_classes",
+        "valid_roles",
+        "controlling_source_needs",
+        "recipe_refs",
+        "review_policy",
+        "wording_rules",
+        "created_at"
+      ],
+      "parents": {
+        "pack_id": "policy_packs",
+        "workspace_id": "workspaces"
+      }
+    },
+    "claim_versions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "version_no",
+        "wording",
+        "structured_assertion",
+        "scope",
+        "template_version",
+        "reason",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "version_no",
+        "wording",
+        "structured_assertion",
+        "scope",
+        "template_version",
+        "reason",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "claims": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "template_id",
+        "title",
+        "state",
+        "owner",
+        "consequence_level",
+        "version_no",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "template_id",
+        "title",
+        "state",
+        "owner",
+        "consequence_level",
+        "version_no",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "template_id": "claim_templates",
+        "workspace_id": "workspaces"
+      }
+    },
+    "clause_assertions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "contract_id",
+        "source_version_id",
+        "clause_ref",
+        "line_item_ref",
+        "asserted_value",
+        "milestone",
+        "period_start",
+        "period_end",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "contract_id",
+        "source_version_id",
+        "clause_ref",
+        "line_item_ref",
+        "asserted_value",
+        "milestone",
+        "period_start",
+        "period_end",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "contract_id": "contracts",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "computations": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "recipe_id",
+        "state",
+        "inputs",
+        "assumptions",
+        "tolerance",
+        "outputs",
+        "warnings",
+        "provisional_reasons",
+        "result_digest",
+        "code_version",
+        "supersedes_id",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "recipe_id",
+        "state",
+        "inputs",
+        "assumptions",
+        "tolerance",
+        "outputs",
+        "warnings",
+        "provisional_reasons",
+        "result_digest",
+        "code_version",
+        "supersedes_id",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "claim_version_id": "claim_versions",
+        "recipe_id": "recipes",
+        "supersedes_id": "computations",
+        "workspace_id": "workspaces"
+      }
+    },
+    "contract_document_assertions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "contract_id",
+        "source_version_id",
+        "role",
+        "asserted_effective_date",
+        "asserted_identifier",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "contract_id",
+        "source_version_id",
+        "role",
+        "asserted_effective_date",
+        "asserted_identifier",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "contract_id": "contracts",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "contracts": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "identifier",
+        "title",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "identifier",
+        "title",
+        "status",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "controlling_source_decisions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "input_role",
+        "scope_label",
+        "candidate_version_ids",
+        "selected_version_id",
+        "selected_target",
+        "rejected",
+        "rule_version",
+        "status",
+        "reviewer",
+        "reason",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "input_role",
+        "scope_label",
+        "candidate_version_ids",
+        "selected_version_id",
+        "selected_target",
+        "rejected",
+        "rule_version",
+        "status",
+        "reviewer",
+        "reason",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "selected_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "correction_annotations": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "region_id",
+        "proposed_text",
+        "status",
+        "proposed_by",
+        "reviewed_by",
+        "reason",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "region_id",
+        "proposed_text",
+        "status",
+        "proposed_by",
+        "reviewed_by",
+        "reason",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "region_id": "regions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "corrections": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "prior_version_id",
+        "new_version_id",
+        "reason",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "prior_version_id",
+        "new_version_id",
+        "reason",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "new_version_id": "claim_versions",
+        "prior_version_id": "claim_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "coverage_entries": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_id",
+        "state",
+        "notes",
+        "search_scope",
+        "searched_at",
+        "request_id",
+        "updated_by",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_id",
+        "state",
+        "notes",
+        "search_scope",
+        "searched_at",
+        "request_id",
+        "updated_by",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "request_id": "records_requests",
+        "requirement_id": "evidence_requirements",
+        "workspace_id": "workspaces"
+      }
+    },
+    "coverage_history": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "entry_id",
+        "from_state",
+        "to_state",
+        "actor",
+        "reason",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "entry_id",
+        "from_state",
+        "to_state",
+        "actor",
+        "reason",
+        "created_at"
+      ],
+      "parents": {
+        "entry_id": "coverage_entries",
+        "workspace_id": "workspaces"
+      }
+    },
+    "dependency_records": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "dependent_type",
+        "dependent_id",
+        "status",
+        "reason",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "dependent_type",
+        "dependent_id",
+        "status",
+        "reason",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "derived_representations": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "kind",
+        "source_hash",
+        "processor_versions",
+        "object_hash",
+        "object_key",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "kind",
+        "source_hash",
+        "processor_versions",
+        "object_hash",
+        "object_key",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "diagnostics": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "page_index",
+        "code",
+        "detail",
+        "acknowledged_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "code",
+        "detail",
+        "acknowledged_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "disclosure_bindings": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "kind",
+        "target_id",
+        "content_digest",
+        "payload",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "kind",
+        "target_id",
+        "content_digest",
+        "payload",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "created_by": "users",
+        "workspace_id": "workspaces"
+      }
+    },
+    "disputes": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "statement",
+        "status",
+        "raised_by",
+        "resolution",
+        "resolved_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "statement",
+        "status",
+        "raised_by",
+        "resolution",
+        "resolved_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "embedding_builds": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "model_id",
+        "status",
+        "targets_total",
+        "targets_embedded",
+        "targets_quarantined",
+        "error_code",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "model_id",
+        "status",
+        "targets_total",
+        "targets_embedded",
+        "targets_quarantined",
+        "error_code",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "model_id": "embedding_models",
+        "workspace_id": "workspaces"
+      }
+    },
+    "embedding_indexes": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "model_id",
+        "strategy",
+        "params",
+        "corpus_snapshot",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "model_id",
+        "strategy",
+        "params",
+        "corpus_snapshot",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "model_id": "embedding_models",
+        "workspace_id": "workspaces"
+      }
+    },
+    "embedding_models": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "name",
+        "revision",
+        "dimensions",
+        "instruction",
+        "modality",
+        "provider",
+        "egress_class",
+        "status",
+        "max_query_tokens",
+        "max_targets_per_build",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "name",
+        "revision",
+        "dimensions",
+        "instruction",
+        "modality",
+        "provider",
+        "egress_class",
+        "status",
+        "max_query_tokens",
+        "max_targets_per_build",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "embeddings": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "content_hash",
+        "embedding_key",
+        "model_id",
+        "instruction",
+        "normalization",
+        "dimensions",
+        "vector",
+        "context",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "content_hash",
+        "embedding_key",
+        "model_id",
+        "instruction",
+        "normalization",
+        "dimensions",
+        "vector",
+        "context",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "model_id": "embedding_models",
+        "workspace_id": "workspaces"
+      }
+    },
+    "evidence_links": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "role",
+        "status",
+        "visual_verified",
+        "reviewer",
+        "review_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "role",
+        "status",
+        "visual_verified",
+        "reviewer",
+        "review_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "claim_version_id": "claim_versions",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "evidence_requirements": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_key",
+        "expected_class",
+        "cardinality",
+        "rationale",
+        "required",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_key",
+        "expected_class",
+        "cardinality",
+        "rationale",
+        "required",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "evidence_summaries": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_version_id",
+        "proposal_id",
+        "sentences",
+        "limitations",
+        "status",
+        "reviewer",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_version_id",
+        "proposal_id",
+        "sentences",
+        "limitations",
+        "status",
+        "reviewer",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_version_id": "claim_versions",
+        "proposal_id": "ai_proposals",
+        "workspace_id": "workspaces"
+      }
+    },
+    "evidence_value_verifications": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "processing_run_id",
+        "source_sha256",
+        "target_digest",
+        "raw_extracted_value",
+        "original_value",
+        "confirmed_value",
+        "correction_annotation_id",
+        "visually_verified",
+        "reviewer_id",
+        "reason",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "processing_run_id",
+        "source_sha256",
+        "target_digest",
+        "raw_extracted_value",
+        "original_value",
+        "confirmed_value",
+        "correction_annotation_id",
+        "visually_verified",
+        "reviewer_id",
+        "reason",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "processing_run_id": "processing_runs",
+        "reviewer_id": "users",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "export_keys": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "key_id",
+        "public_key_hex",
+        "algorithm",
+        "active",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "key_id",
+        "public_key_hex",
+        "algorithm",
+        "active",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "export_packages": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "profile",
+        "status",
+        "error_code",
+        "requested_by",
+        "approved_by",
+        "approval_freeze",
+        "snapshot_digest",
+        "manifest_digest",
+        "package_hash",
+        "signature",
+        "object_key",
+        "supersedes_package_id",
+        "expires_at",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "profile",
+        "status",
+        "error_code",
+        "requested_by",
+        "approved_by",
+        "approval_freeze",
+        "snapshot_digest",
+        "manifest_digest",
+        "package_hash",
+        "signature",
+        "object_key",
+        "supersedes_package_id",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "supersedes_package_id": "export_packages",
+        "workspace_id": "workspaces"
+      }
+    },
+    "extracted_tables": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "n_rows",
+        "n_cols",
+        "confidence",
+        "caption",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "n_rows",
+        "n_cols",
+        "confidence",
+        "caption",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "page_id": "pages",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "gold_queries": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "query_text",
+        "filters",
+        "required_route",
+        "predicates",
+        "top_k",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "query_text",
+        "filters",
+        "required_route",
+        "predicates",
+        "top_k",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "image_regions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "perceptual_hash",
+        "width_px",
+        "height_px",
+        "derivative_id",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "perceptual_hash",
+        "width_px",
+        "height_px",
+        "derivative_id",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "page_id": "pages",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "integrity_bindings": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "kind",
+        "target_id",
+        "material_digest",
+        "payload",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "claim_version_id",
+        "kind",
+        "target_id",
+        "material_digest",
+        "payload",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "claim_version_id": "claim_versions",
+        "created_by": "users",
+        "workspace_id": "workspaces"
+      }
+    },
+    "model_events": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "model_kind",
+        "model_id",
+        "action",
+        "actor",
+        "detail",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "model_kind",
+        "model_id",
+        "action",
+        "actor",
+        "detail",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "original_artifacts": {
+      "columns": [
+        "id",
+        "sha256",
+        "size_bytes",
+        "detected_mime",
+        "declared_mime",
+        "object_key",
+        "scan_status",
+        "scan_provenance",
+        "created_at"
+      ],
+      "kind": "shared_artifact",
+      "not_null": [
+        "id",
+        "sha256",
+        "size_bytes",
+        "detected_mime",
+        "declared_mime",
+        "object_key",
+        "scan_status",
+        "scan_provenance",
+        "created_at"
+      ],
+      "parents": {}
+    },
+    "outbox_events": {
+      "columns": [
+        "id",
+        "aggregate",
+        "payload",
+        "created_at",
+        "published_at"
+      ],
+      "kind": "outbox",
+      "not_null": [
+        "id",
+        "aggregate",
+        "payload",
+        "created_at"
+      ],
+      "parents": {}
+    },
+    "pages": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "page_index",
+        "label",
+        "width_pt",
+        "height_pt",
+        "rotation_deg",
+        "readability",
+        "render_derivative_id",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "run_id",
+        "page_index",
+        "label",
+        "width_pt",
+        "height_pt",
+        "rotation_deg",
+        "readability",
+        "render_derivative_id",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "policy_pack_references": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "pack_name",
+        "pack_version",
+        "status",
+        "activated_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "pack_name",
+        "pack_version",
+        "status",
+        "activated_by",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "policy_packs": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "pack_id",
+        "version",
+        "authority",
+        "limitations",
+        "status",
+        "signature_status",
+        "spec",
+        "activated_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "pack_id",
+        "version",
+        "authority",
+        "limitations",
+        "status",
+        "signature_status",
+        "spec",
+        "activated_by",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "processing_jobs": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "state",
+        "attempts",
+        "max_attempts",
+        "error_code",
+        "error_detail",
+        "progress",
+        "lease_owner",
+        "lease_expires_at",
+        "idempotency_key",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_version_id",
+        "state",
+        "attempts",
+        "max_attempts",
+        "error_code",
+        "error_detail",
+        "progress",
+        "lease_owner",
+        "idempotency_key",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "processing_profiles": {
+      "columns": [
+        "id",
+        "profile_version",
+        "schema_version",
+        "spec",
+        "created_at"
+      ],
+      "kind": "global_readonly",
+      "not_null": [
+        "id",
+        "profile_version",
+        "schema_version",
+        "spec",
+        "created_at"
+      ],
+      "parents": {}
+    },
+    "processing_runs": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "job_id",
+        "source_version_id",
+        "profile_id",
+        "run_key",
+        "state",
+        "unavailable_capabilities",
+        "result_digest",
+        "error_code",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "job_id",
+        "source_version_id",
+        "profile_id",
+        "run_key",
+        "state",
+        "unavailable_capabilities",
+        "result_digest",
+        "error_code",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "job_id": "processing_jobs",
+        "profile_id": "processing_profiles",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "processing_stages": {
+      "columns": [
+        "id",
+        "job_id",
+        "name",
+        "state",
+        "error_code",
+        "detail",
+        "updated_at"
+      ],
+      "kind": "job_child",
+      "not_null": [
+        "id",
+        "job_id",
+        "name",
+        "state",
+        "error_code",
+        "detail",
+        "updated_at"
+      ],
+      "parents": {
+        "job_id": "processing_jobs"
+      }
+    },
+    "projects": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "title",
+        "project_type",
+        "declared_jurisdiction",
+        "identifiers",
+        "created_at",
+        "created_by"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "title",
+        "project_type",
+        "declared_jurisdiction",
+        "identifiers",
+        "created_at",
+        "created_by"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "quarantine_records": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "session_id",
+        "reason_code",
+        "detail",
+        "staging_key",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "session_id",
+        "reason_code",
+        "detail",
+        "staging_key",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "recipes": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "recipe_key",
+        "version",
+        "schema",
+        "code_version",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "recipe_key",
+        "version",
+        "schema",
+        "code_version",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "records_requests": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_id",
+        "title",
+        "assignee",
+        "status",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "requirement_id",
+        "title",
+        "assignee",
+        "status",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "requirement_id": "evidence_requirements",
+        "workspace_id": "workspaces"
+      }
+    },
+    "redaction_proposals": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "pattern",
+        "literal",
+        "status",
+        "proposed_by",
+        "approved_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "target_type",
+        "target_id",
+        "pattern",
+        "literal",
+        "status",
+        "proposed_by",
+        "approved_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "regions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "kind",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "reading_order",
+        "raw_text",
+        "normalized_text",
+        "confidence",
+        "derivative_id",
+        "needs_visual_verification",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "kind",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "reading_order",
+        "raw_text",
+        "normalized_text",
+        "confidence",
+        "derivative_id",
+        "needs_visual_verification",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "page_id": "pages",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "rerank_records": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "run_id",
+        "model_id",
+        "model_revision",
+        "input_candidate_ids",
+        "scores",
+        "truncation",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "run_id",
+        "model_id",
+        "model_revision",
+        "input_candidate_ids",
+        "scores",
+        "truncation",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "model_id": "reranker_models",
+        "run_id": "retrieval_runs",
+        "workspace_id": "workspaces"
+      }
+    },
+    "reranker_models": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "name",
+        "revision",
+        "provider",
+        "egress_class",
+        "status",
+        "max_query_tokens",
+        "max_candidates_per_call",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "name",
+        "revision",
+        "provider",
+        "egress_class",
+        "status",
+        "max_query_tokens",
+        "max_candidates_per_call",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "retractions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "target_type",
+        "target_id",
+        "reason",
+        "authority",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "target_type",
+        "target_id",
+        "reason",
+        "authority",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "workspace_id": "workspaces"
+      }
+    },
+    "retrieval_candidates": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "run_id",
+        "route",
+        "source_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "processing_run_id",
+        "route_rank",
+        "route_score",
+        "fused_rank",
+        "fused_score",
+        "reason",
+        "matched_text",
+        "superseded_warning",
+        "selected",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "run_id",
+        "route",
+        "source_id",
+        "source_version_id",
+        "target_type",
+        "target_id",
+        "processing_run_id",
+        "route_rank",
+        "route_score",
+        "fused_rank",
+        "fused_score",
+        "reason",
+        "matched_text",
+        "superseded_warning",
+        "selected",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "processing_run_id": "processing_runs",
+        "run_id": "retrieval_runs",
+        "source_id": "sources",
+        "source_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "retrieval_runs": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "query_hash",
+        "query_text",
+        "filters",
+        "routes",
+        "parsed_intent",
+        "router_version",
+        "index_version",
+        "auth_scope_hash",
+        "corpus_snapshot",
+        "timings_ms",
+        "errors",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "query_hash",
+        "query_text",
+        "filters",
+        "routes",
+        "parsed_intent",
+        "router_version",
+        "index_version",
+        "auth_scope_hash",
+        "corpus_snapshot",
+        "timings_ms",
+        "errors",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "review_decisions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "snapshot_id",
+        "review_type",
+        "target_version_id",
+        "decision",
+        "reasons",
+        "reviewer",
+        "conflict_declared",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "claim_id",
+        "snapshot_id",
+        "review_type",
+        "target_version_id",
+        "decision",
+        "reasons",
+        "reviewer",
+        "conflict_declared",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "claim_id": "claims",
+        "snapshot_id": "challenge_snapshots",
+        "target_version_id": "claim_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "saved_filters": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "name",
+        "filters",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "name",
+        "filters",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "semantic_evals": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "report",
+        "gates",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "report",
+        "gates",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "source_version_links": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "earlier_version_id",
+        "later_version_id",
+        "kind",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "earlier_version_id",
+        "later_version_id",
+        "kind",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "earlier_version_id": "source_versions",
+        "later_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "source_versions": {
+      "columns": [
+        "id",
+        "source_id",
+        "workspace_id",
+        "case_id",
+        "artifact_id",
+        "version_no",
+        "acquired_at",
+        "asserted_publisher_date",
+        "asserted_effective_date",
+        "status",
+        "processing_status"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "source_id",
+        "workspace_id",
+        "case_id",
+        "artifact_id",
+        "version_no",
+        "acquired_at",
+        "asserted_publisher_date",
+        "asserted_effective_date",
+        "status",
+        "processing_status"
+      ],
+      "parents": {
+        "artifact_id": "original_artifacts",
+        "case_id": "cases",
+        "source_id": "sources",
+        "workspace_id": "workspaces"
+      }
+    },
+    "sources": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_type",
+        "access_basis",
+        "original_filename",
+        "publisher_uri",
+        "duplicate_of_artifact_id",
+        "created_by",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "source_type",
+        "access_basis",
+        "original_filename",
+        "publisher_uri",
+        "created_by",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "supersession_relationships": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "earlier_version_id",
+        "later_version_id",
+        "applicability",
+        "basis_earlier",
+        "basis_later",
+        "rule_version",
+        "confidence",
+        "status",
+        "reviewer",
+        "review_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "earlier_version_id",
+        "later_version_id",
+        "applicability",
+        "basis_earlier",
+        "basis_later",
+        "rule_version",
+        "confidence",
+        "status",
+        "reviewer",
+        "review_reason",
+        "created_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "earlier_version_id": "source_versions",
+        "later_version_id": "source_versions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "table_cells": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "table_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "row",
+        "col",
+        "row_span",
+        "col_span",
+        "raw_value",
+        "normalized_value",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "confidence",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "table_id",
+        "page_id",
+        "source_version_id",
+        "run_id",
+        "row",
+        "col",
+        "row_span",
+        "col_span",
+        "raw_value",
+        "normalized_value",
+        "x0",
+        "y0",
+        "x1",
+        "y1",
+        "confidence",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "page_id": "pages",
+        "run_id": "processing_runs",
+        "source_version_id": "source_versions",
+        "table_id": "extracted_tables",
+        "workspace_id": "workspaces"
+      }
+    },
+    "unit_conversions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "from_unit",
+        "to_unit",
+        "factor",
+        "dimension",
+        "authority",
+        "rule_version",
+        "reviewer",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "from_unit",
+        "to_unit",
+        "factor",
+        "dimension",
+        "authority",
+        "rule_version",
+        "reviewer",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "upload_sessions": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "created_by",
+        "filename",
+        "declared_mime",
+        "declared_size",
+        "source_type",
+        "access_basis",
+        "idempotency_key",
+        "status",
+        "staging_key",
+        "error_code",
+        "result_source_id",
+        "result_version_id",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "created_by",
+        "filename",
+        "declared_mime",
+        "declared_size",
+        "source_type",
+        "access_basis",
+        "idempotency_key",
+        "status",
+        "staging_key",
+        "error_code",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "workspace_id": "workspaces"
+      }
+    },
+    "users": {
+      "columns": [
+        "id",
+        "issuer",
+        "subject",
+        "display_name",
+        "status",
+        "created_at"
+      ],
+      "kind": "directory",
+      "not_null": [
+        "id",
+        "issuer",
+        "subject",
+        "display_name",
+        "status",
+        "created_at"
+      ],
+      "parents": {}
+    },
+    "visual_annotations": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "image_region_id",
+        "proposal_id",
+        "attributes",
+        "uncertainty",
+        "status",
+        "reviewer",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "image_region_id",
+        "proposal_id",
+        "attributes",
+        "uncertainty",
+        "status",
+        "reviewer",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "image_region_id": "image_regions",
+        "proposal_id": "ai_proposals",
+        "workspace_id": "workspaces"
+      }
+    },
+    "visual_embeddings": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "image_region_id",
+        "content_hash",
+        "model",
+        "model_revision",
+        "dimensions",
+        "vector",
+        "meta",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "case_id",
+        "image_region_id",
+        "content_hash",
+        "model",
+        "model_revision",
+        "dimensions",
+        "vector",
+        "meta",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "case_id": "cases",
+        "image_region_id": "image_regions",
+        "workspace_id": "workspaces"
+      }
+    },
+    "visual_gates": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "gate",
+        "passed",
+        "report",
+        "decided_by",
+        "created_at",
+        "updated_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "gate",
+        "passed",
+        "report",
+        "decided_by",
+        "created_at",
+        "updated_at"
+      ],
+      "parents": {
+        "workspace_id": "workspaces"
+      }
+    },
+    "workspace_memberships": {
+      "columns": [
+        "id",
+        "workspace_id",
+        "user_id",
+        "role",
+        "status",
+        "created_at"
+      ],
+      "kind": "workspace",
+      "not_null": [
+        "id",
+        "workspace_id",
+        "user_id",
+        "role",
+        "status",
+        "created_at"
+      ],
+      "parents": {
+        "user_id": "users",
+        "workspace_id": "workspaces"
+      }
+    },
+    "workspaces": {
+      "columns": [
+        "id",
+        "name",
+        "status",
+        "retention_policy",
+        "egress_policy",
+        "created_at",
+        "created_by"
+      ],
+      "kind": "root",
+      "not_null": [
+        "id",
+        "name",
+        "status",
+        "retention_policy",
+        "egress_policy",
+        "created_at",
+        "created_by"
+      ],
+      "parents": {}
+    }
+  }
+}

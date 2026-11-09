@@ -259,7 +259,7 @@ def finalize_upload(
         raise IngestError("store_failure", str(e)) from e
     artifact = session.query(OriginalArtifact).filter_by(sha256=digest).one_or_none()
     if artifact is None:
-        artifact = OriginalArtifact(
+        values = dict(
             id=new_id(),
             sha256=digest,
             size_bytes=len(content),
@@ -270,8 +270,15 @@ def finalize_upload(
             scan_provenance={"checker": verdict.checker, "detail": verdict.detail},
             created_at=utcnow(),
         )
-        session.add(artifact)
-        session.flush()
+        from civictrace.infrastructure.postgres_context import artifact_registration, is_postgres
+
+        if is_postgres(session):
+            artifact_id = artifact_registration(session, ctx, values)
+            artifact = session.query(OriginalArtifact).filter_by(id=artifact_id).one()
+        else:
+            artifact = OriginalArtifact(**values)
+            session.add(artifact)
+            session.flush()
 
     # Duplicate behavior: same bytes in this case -> new Source record pointing at
     # the shared artifact + duplicate acquisition assertion (never a silent merge).
@@ -507,6 +514,23 @@ def recover_stale_leases(
 ) -> int:
     """Sweeper: requeue running jobs whose lease expired (Redis loss safe)."""
     require_operations(session, operator, "leases")
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres
+
+    if is_postgres(session):
+        from sqlalchemy import update
+
+        with control_session(maintenance=True) as maintenance:
+            rows = maintenance.execute(
+                update(ProcessingJob)
+                .where(
+                    ProcessingJob.state == "running",
+                    ProcessingJob.lease_expires_at < (now or utcnow()),
+                )
+                .values(state="queued", lease_owner="", lease_expires_at=None, updated_at=utcnow())
+                .returning(ProcessingJob.id)
+            ).all()
+            maintenance.commit()
+            return len(rows)
     from datetime import UTC
     from datetime import datetime as _dt
 
@@ -534,6 +558,13 @@ def dispatch_pending_outbox(
 ) -> int:
     """Publish unpublished outbox rows; Redis outage delays, never loses."""
     require_operations(session, operator, "outbox")
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres
+
+    if is_postgres(session) and not session.info.get("ct_metadata"):
+        with control_session(maintenance=True) as maintenance:
+            return dispatch_pending_outbox(
+                maintenance, publish, operator=MaintenanceService("outbox")
+            )
     from civictrace.infrastructure.models_identity import OutboxEvent
 
     pending = session.query(OutboxEvent).filter(OutboxEvent.published_at.is_(None)).all()

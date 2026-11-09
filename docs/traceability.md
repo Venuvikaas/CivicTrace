@@ -1,5 +1,17 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## PostgreSQL runtime and RLS
+
+ADR026, the frozen 0015 ownership contract and `docs/postgresql-rls-inventory.md`
+account for all persistence tables. SEC-01/02/05/09/11/12 and P1 evidence/review/
+disclosure boundaries have actual PostgreSQL 17 restricted-role SQL, migration,
+pool/savepoint, API/signed-export and worker evidence in `test_postgres_runtime.py`
+and the corrected `test_rls_postgres.py`. See `docs/postgresql-runtime-verification.md`
+for exact execution, migration states and residual risks; the runbook is
+`docs/runbooks/disposable-postgresql.md`. Production rollout, database covert-channel
+elimination, full domain enforcement for arbitrary SQL and external certification
+are not implied. Riverside remains unmigrated local SQLite.
+
 ## P1 authentication and workspace isolation
 
 ADR025 and `docs/runbooks/authentication-profiles.md` cover the focused SEC-01/02/05/

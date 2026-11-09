@@ -20,6 +20,7 @@ from civictrace.infrastructure.models_identity import (
     Workspace,
     WorkspaceMembership,
 )
+from civictrace.infrastructure.postgres_context import authorization_session, set_scope
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,11 @@ class ActorContext:
 
 
 def workspace_role(session: Session, user_id: str, workspace_id: str) -> str | None:
+    with authorization_session(session) as metadata:
+        return _workspace_role(metadata, user_id, workspace_id)
+
+
+def _workspace_role(session: Session, user_id: str, workspace_id: str) -> str | None:
     m = (
         session.query(WorkspaceMembership)
         .join(Workspace, Workspace.id == WorkspaceMembership.workspace_id)
@@ -49,6 +55,13 @@ def workspace_role(session: Session, user_id: str, workspace_id: str) -> str | N
 
 def case_role(
     session: Session, user_id: str, case_id: str, workspace_id: str | None = None
+) -> str | None:
+    with authorization_session(session) as metadata:
+        return _case_role(metadata, user_id, case_id, workspace_id)
+
+
+def _case_role(
+    session: Session, user_id: str, case_id: str, workspace_id: str | None
 ) -> str | None:
     m = (
         session.query(CaseMembership)
@@ -91,6 +104,7 @@ def require_workspace_capability(session: Session, ctx: ActorContext, capability
         raise DomainError("no workspace membership")
     if capability not in ROLE_CAPABILITIES.get(role, frozenset()):
         raise DomainError(f"role {role} lacks workspace capability {capability}")
+    set_scope(session, ctx.user_id, ctx.workspace_id)
     return role
 
 
@@ -104,20 +118,24 @@ def require_case_capability(session: Session, ctx: ActorContext, capability: str
         raise DomainError("no case membership")
     if capability not in ROLE_CAPABILITIES.get(role, frozenset()):
         raise DomainError(f"role {role} lacks case capability {capability}")
+    set_scope(session, ctx.user_id, ctx.workspace_id, ctx.case_id)
     return role
 
 
 def require_workspace_access(session: Session, ctx: ActorContext) -> None:
     """Workspace catalog access, including explicit case-only invited members."""
     if workspace_role(session, ctx.user_id, ctx.workspace_id) is not None:
+        set_scope(session, ctx.user_id, ctx.workspace_id)
         return
-    cases = (
-        session.query(CaseMembership.case_id)
-        .filter_by(workspace_id=ctx.workspace_id, user_id=ctx.user_id, status="active")
-        .all()
-    )
+    with authorization_session(session) as metadata:
+        cases = (
+            metadata.query(CaseMembership.case_id)
+            .filter_by(workspace_id=ctx.workspace_id, user_id=ctx.user_id, status="active")
+            .all()
+        )
     if not any(case_role(session, ctx.user_id, item.case_id, ctx.workspace_id) for item in cases):
         raise DomainError("workspace not found")
+    set_scope(session, ctx.user_id, ctx.workspace_id)
 
 
 def scoped_resource[Resource: Base](
