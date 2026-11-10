@@ -42,9 +42,17 @@ removed. Actual Redis outage and deployment acceptance remain unexecuted.
 
 ## Backup and recovery (`make backup-restore-drill`)
 
-Local drill backs up `build/canonical.zip` (+ filesystem store when
-present), deletes the live artifact, restores byte-identical bytes and
-re-verifies; writes `build/restore.json`.
+The portable drill restores a verified package and an explicitly selected store
+into fresh targets; it preserves its source files. Omitting the store yields only
+export-artifact evidence. It no longer selects a runtime/default store or deletes
+the input package. On Windows, synthetic demo rebuilding requires explicit
+`--unsafe-synthetic-fixtures`; strict processing does not fall back automatically.
+
+The separate guarded PostgreSQL drill actually restores synthetic rows and
+objects, verifies audit chains and signed exports, and checks the restored runtime
+RLS/command boundary. See [restore procedures](restore-drills.md), ADR033 and the
+operational restore verification ledger. Same-cluster logical recovery does not
+establish production PITR/S3/KMS readiness.
 
 Production procedure (operator):
 

@@ -68,6 +68,7 @@ def test_backup_restore_roundtrip(tmp_path, monkeypatch) -> None:  # type: ignor
             "--offline",
             "--profile",
             "core",
+            "--unsafe-synthetic-fixtures",
             "--package",
             str(package),
         ],
@@ -88,6 +89,9 @@ def test_backup_restore_roundtrip(tmp_path, monkeypatch) -> None:  # type: ignor
         )
     )
     assert store.is_dir()
-    monkeypatch.setenv("CIVICTRACE_STORE_PATH", str(store))
-    summary = drill.run(package)
+    before = package.read_bytes()
+    summary = drill.run(package, store=store)
+    assert package.read_bytes() == before
+    assert summary["steps"]["restored_store_identical"]["pass"]
+    assert summary["steps"]["source_store_unchanged"]["pass"]
     assert summary["pass"] is True, summary

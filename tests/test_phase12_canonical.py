@@ -238,6 +238,46 @@ def _confirmed_input(
     )
 
 
+def _verify_target(
+    client: TestClient,
+    ws: str,
+    case: str,
+    headers: dict[str, str],
+    version_id: str,
+    target_type: str,
+    target_id: str,
+) -> str:
+    if target_type == "region":
+        resolved = client.get(
+            f"/api/v1/regions/{target_id}?workspace_id={ws}", headers=headers
+        ).json()
+        raw = resolved["normalized_text"]
+    else:
+        tables = client.get(
+            f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws}", headers=headers
+        ).json()["items"]
+        raw = next(
+            cell["normalized_value"]
+            for table in tables
+            for cell in table["cells"]
+            if cell["id"] == target_id
+        )
+    proof = verify_input(
+        client,
+        ws,
+        case,
+        headers,
+        {
+            "raw": raw,
+            "source_version_id": version_id,
+            "target_type": target_type,
+            "target_id": target_id,
+        },
+        visually_verified=True,
+    )
+    return cast(str, proof["verification_id"])
+
+
 def _confirm_link(
     client: TestClient,
     ws: str,
@@ -251,6 +291,10 @@ def _confirm_link(
     verification_id: str = "",
     reviewer_headers: dict[str, str] | None = None,
 ) -> str:
+    if not verification_id:
+        verification_id = _verify_target(
+            client, ws, case, reviewer_headers or A, version_id, target_type, target_id
+        )
     link = client.post(
         f"/api/v1/claim-versions/{vid}/links?workspace_id={ws}&case_id={case}",
         json={
@@ -356,10 +400,13 @@ def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no
             "earlier_version_id": aliases["01_original_contract"],
             "later_version_id": amend_v,
             "applicability": {"line_item": "LI-042"},
-            "basis_earlier": {
-                "target_type": "table_cell",
-                "target_id": _cell(client, ws, aliases["01_original_contract"], A, "1000 m")["id"],
-            },
+            "basis_earlier": _confirmed_input(
+                client,
+                ws,
+                case,
+                aliases["01_original_contract"],
+                _cell(client, ws, aliases["01_original_contract"], A, "1000 m"),
+            ),
             "basis_later": permitted,
         },
         headers=A,
@@ -561,9 +608,20 @@ def test_canonical_ai_flow(client, store_dir, monkeypatch):  # type: ignore[no-u
     ).json()
     assert accepted["created"]["evidence_link_ids"]
     link_id = accepted["created"]["evidence_link_ids"][0]
+    existing_links = client.get(
+        f"/api/v1/claim-versions/{vid}/links?workspace_id={ws}&case_id={case}", headers=A
+    ).json()["items"]
+    linked = next(item for item in existing_links if item["id"] == link_id)
+    verification_id = _verify_target(
+        client, ws, case, A, linked["source_version_id"], linked["target_type"], linked["target_id"]
+    )
     confirmed = client.post(
         f"/api/v1/links/{link_id}/confirm?workspace_id={ws}&case_id={case}",
-        json={"reason": "human review"},
+        json={
+            "reason": "human review",
+            "visual_verified": True,
+            "verification_id": verification_id,
+        },
         headers=A,
     )
     assert confirmed.json()["status"] == "confirmed"

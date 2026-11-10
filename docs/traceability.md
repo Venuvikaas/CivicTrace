@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P2 operational restore evidence
+
+ADR033 adds actual guarded PostgreSQL logical restore, public-row fingerprints,
+row/object hashes, all workspace audit chains, signed-export verification and
+restored restricted-runtime RLS/new-append acceptance. The portable drill now
+preserves sources and restores an explicitly supplied store. See
+[operational restore verification](operational-restore-verification.md). This is
+local synthetic logical recovery, not production PITR/S3/KMS or cluster-loss
+acceptance; Riverside remains untouched. Canonical fixture proof repairs preserve
+the product's provenance, review and strict-processing gates.
+
 ## P2 durable delivery and bounded crash recovery
 
 ADR032 supplements Phase 2 transactional outbox and RLB-09/10/13 with event-bound

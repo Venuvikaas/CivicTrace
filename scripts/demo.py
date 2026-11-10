@@ -20,6 +20,7 @@ import os
 import sys
 import tempfile
 import zipfile
+from contextlib import ExitStack
 from pathlib import Path
 from typing import Any, cast
 from unittest.mock import patch
@@ -32,7 +33,6 @@ os.environ["AUTH_MODE"] = "fake"
 os.environ["CIVICTRACE_ENV"] = "test"
 os.environ["DATABASE_URL"] = "sqlite://"
 
-import canonical_fixtures as fixtures  # noqa: E402
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402
@@ -52,6 +52,7 @@ import civictrace.infrastructure.models_semantic  # noqa: E402,F401
 from apps.api.deps import get_session  # noqa: E402
 from apps.api.main import app  # noqa: E402
 from civictrace.infrastructure.models_identity import Base, User  # noqa: E402
+from scripts import canonical_fixtures as fixtures  # noqa: E402
 
 WORDING = (
     "The invoiced quantity exceeds the controlling amended schedule by 60 m "
@@ -74,10 +75,31 @@ def main() -> None:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--profile", default="core", choices=["core", "ai"])
     parser.add_argument("--package", type=Path, default=ROOT / "build" / "canonical.zip")
+    parser.add_argument(
+        "--unsafe-synthetic-fixtures",
+        action="store_true",
+        help="Explicit unconfined mode for this frozen corpus; no OS isolation proof",
+    )
     args = parser.parse_args()
 
     workdir = Path(tempfile.mkdtemp(prefix="civictrace-demo-"))
     private = Ed25519PrivateKey.generate()
+    documents = [
+        (alias, mime, name, getattr(fixtures, f"doc_{alias}")())
+        for alias, mime, name in fixtures.DOCUMENTS
+    ]
+    fixture_settings = {}
+    if args.unsafe_synthetic_fixtures:
+        from civictrace.infrastructure.processing_runner import UNSAFE_ACK
+
+        fixture_settings = {
+            "CIVICTRACE_PROCESSING_ISOLATION": "unsafe-synthetic",
+            "CIVICTRACE_UNSAFE_PROCESSING_ACK": UNSAFE_ACK,
+            "CIVICTRACE_PROCESSING_FIXTURE_SHA256": json.dumps(
+                [hashlib.sha256(content).hexdigest() for _, _, _, content in documents]
+            ),
+        }
+        print("demo processing=unsafe-synthetic, fixture-pinned; no OS containment evidence")
     # This isolated synthetic demo never consumes an operator's private key.
     # Restore process configuration even if a workflow check fails.
     with patch.dict(
@@ -85,13 +107,39 @@ def main() -> None:
         {
             "CIVICTRACE_STORE_PATH": str(workdir / "store"),
             "CIVICTRACE_EXPORT_PRIVATE_KEY": private.private_bytes_raw().hex(),
+            **fixture_settings,
         },
     ):
         os.environ.pop("CIVICTRACE_EXPORT_TRUST_POLICY_FILE", None)
-        _run(args, workdir, private)
+        with ExitStack() as fixture_scope:
+            if args.unsafe_synthetic_fixtures:
+                from civictrace.infrastructure import processing_runner as runner
+                from civictrace.infrastructure.processing_contract import Request
+
+                original_profile = runner.profile
+
+                def generated_report_profile(request: Request) -> str:
+                    # These reports are generated inside this TestClient-only
+                    # workflow from the frozen corpus, never caller uploads.
+                    if request.operation == "report":
+                        pins = json.loads(os.environ["CIVICTRACE_PROCESSING_FIXTURE_SHA256"])
+                        if request.binding.input_sha256 not in pins:
+                            pins.append(request.binding.input_sha256)
+                        os.environ["CIVICTRACE_PROCESSING_FIXTURE_SHA256"] = json.dumps(pins)
+                    return original_profile(request)
+
+                fixture_scope.enter_context(
+                    patch.object(runner, "profile", generated_report_profile)
+                )
+            _run(args, workdir, private, documents)
 
 
-def _run(args: argparse.Namespace, workdir: Path, private: Ed25519PrivateKey) -> None:
+def _run(
+    args: argparse.Namespace,
+    workdir: Path,
+    private: Ed25519PrivateKey,
+    documents: list[tuple[str, str, str, bytes]],
+) -> None:
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
@@ -159,8 +207,7 @@ def _run(args: argparse.Namespace, workdir: Path, private: Ed25519PrivateKey) ->
     check("users/roles", True, "alice=case_lead bob=reviewer carol=disclosure_reviewer")
 
     uploads = {}
-    for alias, mime, name in fixtures.DOCUMENTS:
-        content = getattr(fixtures, f"doc_{alias}")()
+    for alias, mime, name, content in documents:
         created = client.post(
             f"/api/v1/cases/{case['id']}/upload-sessions?workspace_id={ws['id']}",
             json={
@@ -315,6 +362,25 @@ def _run(args: argparse.Namespace, workdir: Path, private: Ed25519PrivateKey) ->
             headers=alice,
         )
         check(f"confirm {role} link", confirmed.status_code == 200, confirmed.text[:120])
+    original_v = uploads["01_original_contract"]["version_id"]
+    original_cell = _cell(original_v, "1000 m")
+    original_verified = client.post(
+        f"/api/v1/cases/{case['id']}/evidence-verifications?workspace_id={ws['id']}",
+        json={
+            "source_version_id": original_v,
+            "target_type": "table_cell",
+            "target_id": original_cell["id"],
+            "confirmed_value": original_cell["normalized_value"],
+            "reason": "Inspected the exact earlier synthetic schedule cell",
+            "visually_verified": True,
+        },
+        headers=alice,
+    )
+    check(
+        "verify supersession earlier basis",
+        original_verified.status_code == 201,
+        original_verified.text[:120],
+    )
     rel = client.post(
         f"/api/v1/supersession/propose?workspace_id={ws['id']}&case_id={case['id']}",
         json={
@@ -323,7 +389,8 @@ def _run(args: argparse.Namespace, workdir: Path, private: Ed25519PrivateKey) ->
             "applicability": {"line_item": "LI-042"},
             "basis_earlier": {
                 "target_type": "table_cell",
-                "target_id": _cell(uploads["01_original_contract"]["version_id"], "1000 m")["id"],
+                "target_id": original_cell["id"],
+                "verification_id": original_verified.json()["id"],
             },
             "basis_later": inputs["permitted"],
         },

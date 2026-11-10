@@ -1,115 +1,146 @@
-"""Phase 12 backup/restore drill (EXECUTION.md §12.3, §12.7).
+"""Portable export/filesystem restore drill using fresh targets and read-only sources.
 
-Proves a backed-up canonical export package restores with byte-identical
-content and still passes offline verification, and that the row-to-object
-hash chain (store manifest) round-trips through backup and restore.
-
-Production PostgreSQL PITR / object versioning / KMS key backup are
-operator procedures documented in docs/runbooks/operations.md; this drill
-covers the portable local equivalent and fails loudly if anything drifts.
-
-Usage:
-  python scripts/backup_restore_drill.py [--package build/canonical.zip]
-                                         [--json-out build/restore.json]
+This does not restore a database or prove row-to-object links. Use the guarded
+PostgreSQL drill for those checks. Stores must be passed explicitly; no runtime
+environment or default store is selected for backup.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import os
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from civictrace.application.export import verify_package_bytes  # noqa: E402
+from civictrace.infrastructure.recovery_files import (  # noqa: E402
+    copy_objects,
+    file_hash,
+    inventory,
+)
 
 
-def _sha256(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def run(package: Path) -> dict:
-    steps: dict[str, dict] = {}
-    exists = package.exists()
-    steps["package_present"] = {"pass": exists, "detail": str(package) if exists else "missing"}
-    if not exists:
+def run(package: Path, *, store: Path | None = None) -> dict[str, Any]:
+    if not package.is_file():
         return {
-            "steps": steps,
             "pass": False,
-            "hint": "run `make demo` first to build build/canonical.zip",
+            "steps": {"package_present": {"pass": False}},
+            "hint": "Build a disposable canonical export first.",
         }
+    if not verify_package_bytes(package.read_bytes())["ok"]:
+        return {"pass": False, "steps": {"verify_before_backup": {"pass": False}}}
+    original_hash = file_hash(package)
+    original_store = inventory(store) if store is not None else None
+    evidence = Path(tempfile.mkdtemp(prefix="civictrace-portable-restore-"))
+    backup = evidence / "backup"
+    backup.mkdir()
+    import shutil
 
-    original_hash = _sha256(package)
-    before = verify_package_bytes(package.read_bytes())
-    steps["verify_before_backup"] = {
-        "pass": bool(before["ok"]),
-        "detail": "; ".join(before.get("errors", [])),
-    }
-
-    # Backup: copy package + filesystem store (if present) to a backup dir.
-    backup_dir = Path(tempfile.mkdtemp(prefix="civictrace-backup-"))
-    backed_package = backup_dir / "canonical.zip.bak"
+    backed_package = backup / "canonical.zip"
     shutil.copyfile(package, backed_package)
-    store_src = Path(os.environ.get("CIVICTRACE_STORE_PATH", ROOT / "var" / "store"))
-    backed_store = backup_dir / "store"
-    if store_src.exists():
-        shutil.copytree(store_src, backed_store, dirs_exist_ok=True)
-    steps["backup"] = {
-        "pass": backed_package.exists(),
-        "detail": f"backup_dir={backup_dir} store_backed_up={backed_store.exists()}",
+    if original_store is not None and store is not None:
+        copy_objects(store, backup / "store", original_store)
+    restored = evidence / "restored"
+    restored.mkdir()  # Fresh empty target, never delete the source to simulate loss.
+    restored_package = restored / "canonical.zip"
+    shutil.copyfile(backed_package, restored_package)
+    if original_store is not None:
+        copy_objects(backup / "store", restored / "store", original_store)
+    restored_hash = file_hash(restored_package)
+    steps = {
+        "package_present": {"pass": True},
+        "verify_before_backup": {"pass": True},
+        "restore_byte_identical": {"pass": restored_hash == original_hash},
+        "verify_after_restore": {
+            "pass": bool(verify_package_bytes(restored_package.read_bytes())["ok"])
+        },
+        "source_package_unchanged": {"pass": file_hash(package) == original_hash},
     }
-
-    # Simulate loss of the live artifact, then restore from backup.
-    package.unlink()
-    steps["simulated_loss"] = {"pass": not package.exists(), "detail": "live deleted"}
-    shutil.copyfile(backed_package, package)
-    restored_hash = _sha256(package)
-    steps["restore_byte_identical"] = {
-        "pass": restored_hash == original_hash,
-        "detail": f"sha256={restored_hash[:16]}…",
-    }
-
-    after = verify_package_bytes(package.read_bytes())
-    steps["verify_after_restore"] = {
-        "pass": bool(after["ok"]),
-        "detail": "; ".join(after.get("errors", [])),
-    }
-    summary = {
+    if original_store is not None and store is not None:
+        steps["restored_store_identical"] = {
+            "pass": inventory(restored / "store") == original_store
+        }
+        steps["source_store_unchanged"] = {"pass": inventory(store) == original_store}
+    result = {
         "steps": steps,
+        "pass": all(step["pass"] for step in steps.values()),
+        "mode": "export_and_explicit_filesystem" if store is not None else "export_only",
         "package_sha256": restored_hash,
-        "pass": all(v["pass"] for v in steps.values()),
+        "restored_package": str(restored_package),
+        "objects": len(original_store) if original_store is not None else 0,
+        "evidence": str(evidence),
+        "limitations": [
+            "no database restore or row-to-object proof",
+            "not production PITR/S3/KMS acceptance",
+            "signature consistency does not establish external signer trust",
+        ],
     }
-    return summary
+    (evidence / "report.json").write_text(json.dumps(result, indent=2), encoding="utf8")
+    return result
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--package", default="build/canonical.zip")
-    parser.add_argument("--json-out", default="build/restore.json")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--package", type=Path, default=ROOT / "build/canonical.zip")
     parser.add_argument(
-        "--rebuild-demo",
+        "--store", type=Path, help="Explicit source store; source remains read-only"
+    )
+    parser.add_argument("--json-out", type=Path, default=ROOT / "build/restore.json")
+    parser.add_argument("--rebuild-demo", action="store_true")
+    parser.add_argument(
+        "--unsafe-synthetic-fixtures",
         action="store_true",
-        help="run scripts/demo.py first if package is missing",
+        help="Explicitly opt into the demo's frozen unconfined fixture profile",
     )
     args = parser.parse_args()
-    package = ROOT / args.package
-    if not package.exists() and args.rebuild_demo:
-        subprocess.run(
-            [sys.executable, "scripts/demo.py", "--offline", "--profile", "core"],
-            cwd=ROOT,
-            check=False,
-        )
-    summary = run(package)
-    out = ROOT / args.json_out
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    report_path = args.json_out.resolve()
+    source_store = args.store.resolve() if args.store is not None else None
+    if report_path == args.package.resolve() or (
+        source_store is not None
+        and (report_path == source_store or source_store in report_path.parents)
+    ):
+        print(json.dumps({"pass": False, "detail": "Report must be separate from source files."}))
+        return 1
+    try:
+        if not args.package.exists() and args.rebuild_demo:
+            built = subprocess.run(  # noqa: S603 -- fixed local demo and literal arguments, no shell
+                [
+                    sys.executable,
+                    str(ROOT / "scripts/demo.py"),
+                    "--offline",
+                    "--profile",
+                    "core",
+                    "--package",
+                    str(args.package),
+                    *(["--unsafe-synthetic-fixtures"] if args.unsafe_synthetic_fixtures else []),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=180,
+            )
+            if built.returncode:
+                raise ValueError("disposable_demo_failed")
+            if args.store is None:
+                args.store = Path(
+                    next(
+                        line.removeprefix("demo store=")
+                        for line in built.stdout.splitlines()
+                        if line.startswith("demo store=")
+                    )
+                )
+        summary = run(args.package, store=args.store)
+    except Exception:
+        summary = {"pass": False, "detail": "Portable restore refused; source files retained."}
+    args.json_out.parent.mkdir(parents=True, exist_ok=True)
+    args.json_out.write_text(json.dumps(summary, indent=2), encoding="utf8")
     print(json.dumps(summary, indent=2))
     return 0 if summary["pass"] else 1
 

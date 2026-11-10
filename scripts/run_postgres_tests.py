@@ -37,6 +37,7 @@ def main() -> int:
             "tests/test_nested_commands.py",
             "tests/test_queue_delivery.py",
             "tests/test_delivery_broker.py",
+            "tests/test_postgres_restore.py",
             "-k",
             "not sqlite",
             "--tb=short",
