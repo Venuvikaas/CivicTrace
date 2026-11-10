@@ -1,22 +1,11 @@
 /** Fixed-origin API transport. Authentication/authorization remain backend decisions. */
+import { browserAuthEnabled } from "./auth/config";
+import { configuredApiOrigin } from "./auth/api-origin";
+export { configuredApiOrigin } from "./auth/api-origin";
 const requestHeaders = new Set([
   "accept", "accept-language", "authorization", "content-type", "if-match",
   "if-none-match", "range", "if-range", "x-correlation-id",
 ]);
-
-export function configuredApiOrigin(): string {
-  try {
-    const configured = new URL(process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1");
-    if (!['http:', 'https:'].includes(configured.protocol)
-      || configured.pathname.replace(/\/+$/, "") !== "/api/v1"
-      || configured.username || configured.password || configured.search || configured.hash) {
-      throw new Error("invalid API base");
-    }
-    return configured.origin;
-  } catch {
-    throw new Error("NEXT_PUBLIC_API_BASE_URL must be an absolute http(s) URL ending in /api/v1, without credentials, a query, or a fragment.");
-  }
-}
 
 function unavailable(): Response {
   return Response.json({ type: "https://civictrace.example/problems/api_unavailable",
@@ -38,6 +27,15 @@ export async function forwardApiRequest(request: Request): Promise<Response> {
     }
     if (process.env.NODE_ENV === "production"
       && /^Bearer\s+fake:/i.test(headers.get("authorization") ?? "")) headers.delete("authorization");
+    let browserAuth: import("./auth/browser").BrowserAuth | undefined;
+    if (browserAuthEnabled()) {
+      const { runtimeAuth } = await import("./auth/browser");
+      browserAuth = await runtimeAuth();
+      const token = await browserAuth.authorizeApi(request);
+      if (token instanceof Response) return token;
+      // The browser cannot select another identity by supplying an Authorization header.
+      headers.set("authorization", `Bearer ${token}`);
+    }
     const init: RequestInit & { duplex?: "half" } = {
       method: request.method, headers, redirect: "manual", cache: "no-store",
       signal: AbortSignal.any([request.signal, AbortSignal.timeout(120_000)]),
@@ -53,7 +51,9 @@ export async function forwardApiRequest(request: Request): Promise<Response> {
       responseHeaders.delete(name);
     }
     responseHeaders.set("cache-control", "private, no-store");
-    return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+    const response = new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+    if (browserAuth && upstream.status === 401) await browserAuth.upstreamDenied(request, response);
+    return response;
   } catch {
     return unavailable(); // No URL, token, raw exception, or sensitive claims in errors/logs.
   }

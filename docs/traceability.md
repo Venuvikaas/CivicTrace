@@ -1,5 +1,17 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 provider-neutral browser identity
+
+ADR031 supplements SEC-01/02/05/09/12 with a confidential OIDC BFF, cryptographically
+verified ID/API tokens, shared encrypted opaque sessions, CSRF, logout/replay denial,
+private token transport and a validated production startup artifact. Local evidence:
+343 unit/contract tests and 21 production browser journeys, with the one existing
+model-weight skip explicit. Actual provider/Redis/TLS/container and independent
+acceptance remain open; no Riverside identity/data conversion occurs. See
+[browser identity verification](browser-identity-verification.md) and the operator
+runbook. This supersedes the older absence of a browser login implementation,
+without turning historical demo/CI/deployment rows into production claims.
+
 ## P1 composed command transactions and current workflow fixtures
 
 ADR030 closes nested command commits during AI acceptance and other guarded

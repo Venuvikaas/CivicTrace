@@ -8,6 +8,7 @@
  */
 
 import { Button } from "../components/ui/ledger";
+import Link from "next/link";
 import { ApiError, isForbidden, isUnauthorized } from "./api";
 
 export function LoadingState({ message = "Loading…" }: { message?: string }): React.JSX.Element {
@@ -65,6 +66,7 @@ export function UnauthorizedPrompt({ error }: { error?: ApiError | null }): Reac
       <p className="mt-3 max-w-xl text-sm leading-6 text-ink-soft">
         {error?.detail ?? "Authentication is required."}
       </p>
+      <Link href="/login" className="mt-4 inline-block text-sm font-semibold text-accent underline underline-offset-4">Sign in</Link>
     </section>
   );
 }
@@ -116,7 +118,7 @@ export function ApiErrorView({
         <p data-testid="api-startup-help" className="mt-3 text-sm text-ink-soft">
           The API or its proxy is unavailable or unhealthy. Check the API terminal and run
           <code> .venv-local\Scripts\python.exe scripts/local_dev.py doctor</code> from the repository root.
-          Health details: <a href="/api/v1/health/ready" className="underline">API readiness</a>.
+          Health details: <Link prefetch={false} href="/api/v1/health/ready" className="underline">API readiness</Link>.
         </p>
       ) : null}
       {error.correlationId ? (

@@ -101,14 +101,24 @@ def main() -> int:
     environment.update(
         NODE_ENV="production",
         NEXT_TELEMETRY_DISABLED="1",
+        HOSTNAME="127.0.0.1",
+        PORT="3000",
+        CIVICTRACE_BROWSER_AUTH="disabled",
+        CIVICTRACE_API_BASE_URL="http://127.0.0.1:8000/api/v1",
         NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8000/api/v1",
     )
     report: dict[str, Any] = {"mode": "production-transport/local-upstream", "checks": []}
     process = None
     try:
         with (run / "next.log").open("xb") as output:
-            process = subprocess.Popen(  # noqa: S603 -- fixed installed Next command
-                [node, str(cli), "start", "--hostname", "127.0.0.1", "--port", "3000"],
+            packaged = web / ".next/standalone/start.cjs"
+            command = (
+                [node, str(packaged)]
+                if packaged.is_file()
+                else [node, str(cli), "start", "--hostname", "127.0.0.1", "--port", "3000"]
+            )
+            process = subprocess.Popen(  # noqa: S603 -- fixed installed or packaged Next command
+                command,
                 cwd=web,
                 env=environment,
                 stdout=output,

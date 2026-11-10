@@ -21,6 +21,8 @@
  * the same error type so pages never duplicate fetch/error logic.
  */
 
+import { csrfForRequest } from "./browser-csrf";
+
 export interface ProblemDetails {
   type?: string;
   title?: string;
@@ -206,6 +208,8 @@ export async function apiFetch<T = unknown>(
   const url = joinUrl(resolveBaseUrl(baseUrl), path);
 
   const finalHeaders: Record<string, string> = { ...headers };
+  const csrf = csrfForRequest(url, method);
+  if (csrf) finalHeaders["x-civictrace-csrf"] = csrf;
   let finalBody: BodyInit | undefined;
   if (body !== undefined) {
     if (isRawBody(body)) {

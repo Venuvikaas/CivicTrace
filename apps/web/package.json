@@ -4,16 +4,19 @@
   "private": true,
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
-    "build": "next build",
+    "build": "next build && node scripts/prepare-standalone.mjs",
     "test": "vitest run",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "jose": "6.2.17",
     "next": "16.4.6",
+    "openid-client": "6.8.9",
     "pdfjs-dist": "^6.3.289",
     "react": "19.0.0",
-    "react-dom": "19.0.0"
+    "react-dom": "19.0.0",
+    "redis": "6.3.1"
   },
   "devDependencies": {
     "@playwright/test": "1.63.0",

@@ -38,12 +38,14 @@ types, claims, bounds, rotation/cache behavior and 401 versus 503 errors. A vali
 token creates/maps a local user only; all workspace/case grants are application
 data. A five-minute key cache is not immediate upstream token/key revocation.
 
-The repository does not yet supply a verified production browser login/session.
-Configure an actual provider/client, allowed redirect URIs and PKCE, API audience,
-TLS, token/session/CSRF policy and server/browser transport before deploying.
-Supplying these variable names alone is not proof of SSO integration. Do not put
-tokens in localStorage. The frontend can accept an in-memory bearer callback;
-production transport strips development headers and refuses fake bearer tokens.
+The provider-neutral browser login/session implementation is described in
+[the browser identity runbook](browser-identity.md). It uses a confidential OIDC
+BFF, shared encrypted opaque sessions, PKCE/state/nonce and CSRF protection. Actual
+provider/client, Redis, ingress and TLS integration still require execution in the
+chosen environment; variable names or controlled tests are not SSO proof. Do not
+put tokens in localStorage. Session mode uses only its server-held API token;
+the older in-memory bearer callback remains a separate manual/integration profile.
+Production transport still strips development headers and refuses fake bearers.
 The explicit Next API route is the same-origin transport; do not restore the old
 external rewrite ahead of it. Streaming uploads/downloads and upstream denial
 statuses are preserved. Cookies are not forwarded, and responses are private/
