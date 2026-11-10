@@ -17,6 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, case_role
+from civictrace.application.transactions import lock_workspace
 from civictrace.domain import new_id
 from civictrace.domain.identity import ROLE_CAPABILITIES
 from civictrace.domain.integrity import MATERIAL_SCHEMA, IntegrityError, canonical_value, digest
@@ -39,7 +40,7 @@ from civictrace.infrastructure.models_corpus import (
     Source,
     SourceVersion,
 )
-from civictrace.infrastructure.models_identity import Case, Workspace
+from civictrace.infrastructure.models_identity import Case
 from civictrace.infrastructure.models_integrity import (
     INTEGRITY_TABLES,
     EvidenceValueVerification,
@@ -100,9 +101,7 @@ def lock_scope(session: Session, ctx: ActorContext, capability: str = "source_wr
     require_scope(session, ctx, capability)
     # A real no-op UPDATE locks on SQLite and PostgreSQL. All P1 material writers
     # share this workspace guard; PostgreSQL retains it to transaction end.
-    session.execute(
-        update(Workspace).where(Workspace.id == ctx.workspace_id).values(status=Workspace.status)
-    )
+    lock_workspace(session, ctx.workspace_id)
     session.execute(
         update(Case)
         .where(

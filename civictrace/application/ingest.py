@@ -88,6 +88,7 @@ def _limits() -> IngestLimits:
     )
 
 
+@guarded("source_write")
 def create_upload_session(
     session: Session,
     ctx: ActorContext,
@@ -155,6 +156,7 @@ def create_upload_session(
     return us
 
 
+@guarded("source_write")
 def store_session_bytes(
     session: Session, ctx: ActorContext, session_id: str, content: bytes, store: ObjectStore
 ) -> UploadSession:
@@ -472,6 +474,7 @@ def _reject(
     raise IngestError(code, detail)
 
 
+@guarded("source_write")
 def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
     cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
     require_case_capability(session, cctx, "source_write")
@@ -503,6 +506,7 @@ def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob
     return job
 
 
+@guarded("source_write")
 def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
     cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
     require_case_capability(session, cctx, "source_write")

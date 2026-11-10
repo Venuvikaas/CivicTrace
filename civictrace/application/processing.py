@@ -666,6 +666,7 @@ def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun
     return run_job(session, ctx, job.id, default_store())
 
 
+@guarded("source_write")
 def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
@@ -695,6 +696,7 @@ def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRu
     return run
 
 
+@guarded("source_write")
 def acknowledge_diagnostic(session: Session, ctx: ActorContext, diagnostic_id: str) -> Diagnostic:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"

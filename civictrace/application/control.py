@@ -101,6 +101,7 @@ def extract_facts(session: Session, ctx: ActorContext, version_id: str) -> dict[
     }
 
 
+@guarded("source_write")
 def create_contract(
     session: Session,
     ctx: ActorContext,
@@ -146,6 +147,7 @@ def create_contract(
     return contract
 
 
+@guarded("source_write")
 def assert_document(
     session: Session,
     ctx: ActorContext,
@@ -199,6 +201,7 @@ def assert_document(
     return row
 
 
+@guarded("source_write")
 def assert_clause(
     session: Session,
     ctx: ActorContext,

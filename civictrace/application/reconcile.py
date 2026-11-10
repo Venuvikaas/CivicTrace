@@ -27,6 +27,7 @@ from civictrace.application.integrity import (
     schema_available,
     target,
 )
+from civictrace.application.transactions import workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import METADATA_FIELDS
 from civictrace.domain.identity import DomainError, utcnow
@@ -108,6 +109,7 @@ class ComputationError(DomainError):
         self.code = code
 
 
+@workspace_guarded("membership_manage")
 def seed_recipes(session: Session, ctx: ActorContext) -> list[Recipe]:
     from civictrace.application.authz import require_workspace_capability
 

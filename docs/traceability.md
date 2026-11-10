@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 command transaction and revocation ordering
+
+ADR028 repairs the reproduced stale case/claim and caught-audit-failure defects.
+SEC-01/02/11/12 and Phase 1 optimistic-concurrency/atomic-outbox requirements have
+20 independent-session SQLite/PostgreSQL checks, including both revocation race
+orders. The shared guard refreshes cached write state and covered commands roll
+back failures. Actual PostgreSQL acceptance is retained in the standard runner.
+Ten pre-existing Phase 4/7/8 workflow tests fail identically at f8efe98; wider audit
+content integrity and release acceptance remain open. See
+[transaction verification](transaction-revocation-verification.md).
+
 ## P1 Next.js security upgrade
 
 SEC-10 framework remediation is verified locally with Next.js and the matching

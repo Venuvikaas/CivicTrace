@@ -22,6 +22,7 @@ from civictrace.application.cases import (
     update_case,
 )
 from civictrace.domain.identity import CaseScope, DomainError
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_identity import AuditEvent, Case, CaseMembership
 from civictrace.infrastructure.oidc import Principal
 
@@ -65,8 +66,10 @@ def _cid(request: Request) -> str:
     return getattr(request.state, "correlation_id", "")
 
 
-def _domain_error(request: Request, e: DomainError) -> JSONResponse:
+def _domain_error(request: Request, e: DomainError | IntegrityError) -> JSONResponse:
     msg = str(e)
+    if isinstance(e, IntegrityError):
+        return problem(e.status, e.code, msg, _cid(request))
     if isinstance(e, _Conflict):
         return problem(
             409,
@@ -108,7 +111,7 @@ def post_workspace(
 ) -> APIResult:
     try:
         ws = create_workspace(session, principal.user_id, body.name)
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     return {"id": ws.id, "name": ws.name, "status": ws.status}
 
@@ -126,7 +129,7 @@ def post_case(
         case = create_case(
             session, ActorContext(principal.user_id, workspace_id), CaseScope(**body.model_dump())
         )
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     return _case_dto(case)
 
@@ -168,7 +171,7 @@ def get_case(
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
         case = get_case_for_read(session, ActorContext(principal.user_id, workspace_id), case_id)
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     response.headers["ETag"] = f'"{case.version_no}"'
     return _case_dto(case)
@@ -205,7 +208,7 @@ def patch_case(
             expected,
             reason="api patch",
         )
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     response.headers["ETag"] = f'"{case.version_no}"'
     return _case_dto(case)
@@ -230,7 +233,7 @@ def post_member(
             body.role,
             body.status,
         )
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     return {"id": m.id, "user_id": m.user_id, "role": m.role, "status": m.status}
 
@@ -246,7 +249,7 @@ def get_audit(
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
         get_case_for_read(session, ActorContext(principal.user_id, workspace_id), case_id)
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     # Audit read requires reviewer-level capability (sensitive action history).
     from civictrace.application.authz import require_case_capability
@@ -255,7 +258,7 @@ def get_audit(
         require_case_capability(
             session, ActorContext(principal.user_id, workspace_id, case_id), "review"
         )
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     events = (
         session.query(AuditEvent)
@@ -292,7 +295,7 @@ def list_members(
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
         get_case_for_read(session, ActorContext(principal.user_id, workspace_id), case_id)
-    except DomainError as e:
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     rows = session.query(CaseMembership).filter_by(case_id=case_id).all()
     return {"items": [{"user_id": m.user_id, "role": m.role, "status": m.status} for m in rows]}

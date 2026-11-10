@@ -15,6 +15,7 @@ from civictrace.application.authz import (
     require_case_capability,
     require_workspace_capability,
 )
+from civictrace.application.transactions import rollback_on_error, workspace_guarded
 from civictrace.domain import audit as audit_domain
 from civictrace.domain import new_id
 from civictrace.domain.identity import (
@@ -114,6 +115,7 @@ def _audit(
     return event
 
 
+@rollback_on_error
 def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
     if session.query(User.id).filter_by(id=user_id, status="active").first() is None:
         raise DomainError("user not found")
@@ -137,6 +139,7 @@ def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
     return ws
 
 
+@workspace_guarded("case_create")
 def create_case(session: Session, ctx: ActorContext, scope: CaseScope) -> Case:
     scope.validate()
     require_workspace_capability(session, ctx, "case_create")
@@ -186,6 +189,7 @@ def create_case(session: Session, ctx: ActorContext, scope: CaseScope) -> Case:
     return case
 
 
+@rollback_on_error
 def update_case(
     session: Session,
     ctx: ActorContext,
@@ -195,7 +199,10 @@ def update_case(
     reason: str = "",
 ) -> Case:
     ctx_case = ActorContext(ctx.user_id, ctx.workspace_id, case_id)
+    from civictrace.application.integrity import lock_scope
+
     require_case_capability(session, ctx_case, "source_write")
+    lock_scope(session, ctx_case, "source_write")
     case = session.query(Case).filter_by(id=case_id, workspace_id=ctx.workspace_id).one_or_none()
     if case is None:
         raise DomainError("case not found")
@@ -233,6 +240,7 @@ def update_case(
     return case
 
 
+@rollback_on_error
 def set_membership(
     session: Session,
     ctx: ActorContext,
@@ -242,11 +250,10 @@ def set_membership(
     status: str,
 ) -> CaseMembership:
     ctx_case = ActorContext(ctx.user_id, ctx.workspace_id, case_id)
+    from civictrace.application.integrity import lock_scope
+
     require_case_capability(session, ctx_case, "membership_manage")
-    session.execute(
-        update(Workspace).where(Workspace.id == ctx.workspace_id).values(status=Workspace.status)
-    )
-    require_case_capability(session, ctx_case, "membership_manage")
+    lock_scope(session, ctx_case, "membership_manage")
     if role not in (
         "case_lead",
         "investigator",

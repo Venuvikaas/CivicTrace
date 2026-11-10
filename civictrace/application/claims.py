@@ -22,6 +22,7 @@ from civictrace.application.authz import (
 from civictrace.application.cases import _audit, _Conflict
 from civictrace.application.evidence_verification import verification_for_citation
 from civictrace.application.integrity import bind, current_version, guarded, require_scope, target
+from civictrace.application.transactions import workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import (
     CLAIM_TRANSITIONS,
@@ -62,6 +63,7 @@ def _read_ctx(ctx: ActorContext) -> ActorContext:
     return ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
 
 
+@workspace_guarded("membership_manage")
 def seed_pack(session: Session, ctx: ActorContext) -> PolicyPack:
     from civictrace.application.authz import require_workspace_capability
 
@@ -506,6 +508,7 @@ def set_coverage(
     return entry
 
 
+@guarded("source_write")
 def create_records_request(
     session: Session,
     ctx: ActorContext,
@@ -552,6 +555,7 @@ def create_records_request(
     return rr
 
 
+@guarded("source_write")
 def resolve_records_request(
     session: Session,
     ctx: ActorContext,
@@ -582,6 +586,7 @@ def resolve_records_request(
     return rr
 
 
+@guarded("source_write")
 def create_assignment(
     session: Session,
     ctx: ActorContext,
@@ -865,6 +870,7 @@ def reject_link(
     return link
 
 
+@guarded("source_write")
 def add_comment(
     session: Session,
     ctx: ActorContext,
