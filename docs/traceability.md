@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P3 actual local retrieval models and observed ordering
+
+ADR035 records hash-pinned offline GPU embedding/reranker development benchmarks,
+an isolated reproducible runtime, actual returned-order measurement and stable
+equal-score ordering. Nonfinite rerank scores fail closed to explicit fallback.
+Both the CLI and case-level semantic evaluator measure applied reranks. The real
+embedding underperformed the fused baseline; reranking matched recall with better
+MRR but met no recall-gain/confidence promotion threshold. Neither model is
+promoted. See [model verification](local-model-benchmark-verification.md) and its
+runbook for evidence and remaining release/production acceptance.
+
 ## P3 truthful evaluation baseline
 
 ADR034 repairs durable input/control setup, actual digest replay equality, typed
@@ -376,7 +387,7 @@ partial = implemented with known gap; pending = not yet started.
 | Finding | Blocker | Notes |
 |---|---|---|
 | F-05 | Real compose deployment | Load test needs live services for meaningful probe; deploy/helm is a self-described placeholder (Chart.yaml), images are dev-grade. A CI deploy job now exists (helm lint/template, compose config/boot, create_all schema init, liveness + DB-aware probe via scripts/deploy_probe.py) but has never executed in Actions, and the probe is validated only against a local SQLite-backed API — job existence is not deployment validation |
-| F-06 | Real embedding/visual models | Semantic/visual gates need real model adapters + promotion run |
+| F-06 | Real embedding/visual models | Real embedding/reranker dev runs measured and unpromoted; visual/generative and release/production acceptance remain open |
 | F-07 | Product UI epic | Frontend workbench (PDF.js viewer, overlay, claim board, challenge pane) |
 
 ## Release claims (demo-validated only)

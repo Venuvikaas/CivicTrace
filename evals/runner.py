@@ -241,10 +241,35 @@ def _build_handle_map(factory: Any, version_ids: dict[str, str]) -> dict[tuple[s
 def _candidates_to_handles(
     candidates: list[dict[str, Any]],
     handle_map: dict[tuple[str, str, str], str],
+    *,
+    rerank: dict[str, Any] | None = None,
 ) -> list[str]:
-    """Convert retrieval candidates to corpus handles (fused_rank order)."""
+    """Map the returned arm order, preserving the unscored fused tail.
+
+    An applied order may only reference the already-returned candidate IDs.
+    Missing, repeated or foreign IDs invalidate the observation rather than
+    silently measuring fusion as reranker quality. Unavailable arms keep their
+    explicit fused fallback and never receive applied-model credit.
+    """
+    ordered = sorted(candidates, key=lambda c: c.get("fused_rank", 0))
+    if rerank is not None and rerank.get("status") == "applied":
+        order = rerank.get("order")
+        by_id = {cand["id"]: cand for cand in candidates}
+        if (
+            not isinstance(order, list)
+            or not all(isinstance(cid, str) for cid in order)
+            or len(order) != len(set(order))
+            or len(by_id) != len(candidates)
+            or any(cid not in by_id for cid in order)
+            or (bool(candidates) and not order)
+        ):
+            raise ValueError("invalid applied rerank order")
+        ranked = set(order)
+        ordered = [by_id[cid] for cid in order] + [
+            cand for cand in ordered if cand["id"] not in ranked
+        ]
     handles: list[str] = []
-    for cand in sorted(candidates, key=lambda c: c.get("fused_rank", 0)):
+    for cand in ordered:
         key = (cand["source_version_id"], cand["target_type"], cand["target_id"])
         handle = handle_map.get(key)
         if handle is not None:
@@ -296,7 +321,11 @@ def _run_retrieval_queries(
     alice = {"x-test-issuer": "t", "x-test-subject": "eval-alice"}
     queries = [q for q in bundle.queries if q["split"] == split]
     results: list[dict[str, Any]] = []
-    diagnostics: dict[str, Any] = {"rerank_unavailable": False, "route_errors": []}
+    diagnostics: dict[str, Any] = {
+        "rerank_unavailable": False,
+        "rerank_applied_queries": 0,
+        "route_errors": [],
+    }
 
     for q in queries:
         query_text = str(q["query"])
@@ -324,7 +353,10 @@ def _run_retrieval_queries(
             ).json()
             latency_ms = (time.perf_counter() - start) * 1000.0
             candidates = resp.get("candidates", [])
-            handles = _candidates_to_handles(candidates, handle_map)
+            rerank_result = resp.get("rerank", {}) if use_rerank else None
+            handles = _candidates_to_handles(candidates, handle_map, rerank=rerank_result)
+            if use_rerank and rerank_result and rerank_result.get("status") == "applied":
+                diagnostics["rerank_applied_queries"] += 1
             routes_used = resp.get("routes", allowed)
             for err in resp.get("errors", []) or []:
                 if not isinstance(err, dict):
@@ -1260,14 +1292,15 @@ def _run(args: argparse.Namespace, documents: list[tuple[str, str, str, bytes]])
                 if task == "rerank":
                     # Never silently equal fusion: an unavailable reranker
                     # degrades to fused results, and the report says so.
+                    applied = arm_diagnostics["rerank_applied_queries"]
+                    result["extras"]["rerank_applied_queries"] = applied
                     result["extras"]["rerank_status"] = (
-                        "rerank_unavailable"
-                        if arm_diagnostics.get("rerank_unavailable")
-                        else "applied"
+                        "applied" if applied == len(task_rows) else "rerank_unavailable"
                     )
-                    if arm_diagnostics.get("rerank_unavailable"):
+                    if applied != len(task_rows):
                         result["extras"]["rerank_detail"] = (
-                            "fused results returned; no reranking applied"
+                            "not all queries have a valid applied rerank observation; "
+                            "unavailable queries preserve fused fallback"
                         )
                 # Route-level failures surface on EVERY arm: a degraded arm
                 # is never silently indistinguishable from a measured one.

@@ -178,3 +178,241 @@ def test_exact_output_metric_rejects_boolean_integer_coercion(evaluation):
     result = computation(evaluation, OutputFault())
     assert result["extras"]["exact_output_rate"] == 0.5
     assert result["per_example"][0]["exact"] is False
+
+
+def test_rerank_metrics_follow_the_actual_api_order(evaluation, monkeypatch):
+    from civictrace.application import semantic
+
+    runner, real, factory, bundle, _, handles, workspace, case = evaluation
+    runner._prepare_semantic_providers(
+        factory,
+        workspace,
+        case,
+        {
+            "embedding": None,
+            "reranker": {"provider": "fake", "name": "reverse-order-regression", "revision": "v1"},
+        },
+    )
+    resolve = semantic.resolve_reranker
+    authorize = semantic.authorized_rerank_candidates
+    ranks = {}
+
+    def capture_authorized(session, ctx, ids):
+        candidates = authorize(session, ctx, ids)
+        ranks.update({candidate.id: candidate.fused_rank for candidate in candidates})
+        return candidates
+
+    class ReverseScores:
+        def __init__(self, provider):
+            self.identity = provider.identity
+            self.availability = provider.availability
+
+        def score(self, query, documents):
+            return [float(ranks[cid]) for cid, _ in documents]
+
+    monkeypatch.setattr(semantic, "authorized_rerank_candidates", capture_authorized)
+    monkeypatch.setattr(semantic, "resolve_reranker", lambda row: ReverseScores(resolve(row)))
+    observed = []
+
+    class Capture:
+        def post(self, path, **kwargs):
+            response = real.post(path, **kwargs)
+            observed.append(response.json())
+            return response
+
+    gold = copy.deepcopy(bundle)
+    gold.queries[:] = [next(q for q in gold.queries if q["id"] == "q-exact-li042")]
+    rows, diagnostics = runner._run_retrieval_queries(
+        Capture(), gold, handles, workspace, case, "dev", "rerank"
+    )
+    body = observed[0]
+    fused = sorted(body["candidates"], key=lambda item: item["fused_rank"])
+    by_id = {item["id"]: item for item in fused}
+    order = body["rerank"]["order"]
+    assert len(order) > 1 and order[0] != fused[0]["id"]
+    ordered = [by_id[cid] for cid in order] + [item for item in fused if item["id"] not in order]
+    expected = [
+        handles[(item["source_version_id"], item["target_type"], item["target_id"])]
+        for item in ordered
+    ]
+    assert rows[0]["handles"] == expected
+    assert diagnostics["rerank_applied_queries"] == 1
+
+
+@pytest.mark.parametrize("order", [["foreign"], ["a", "a"], None])
+def test_applied_rerank_cannot_score_a_foreign_duplicate_or_missing_order(order):
+    runner = _runner_module_loaded()
+    candidates = [
+        {
+            "id": "a",
+            "source_version_id": "v",
+            "target_type": "chunk",
+            "target_id": "t",
+            "fused_rank": 1,
+        }
+    ]
+    with pytest.raises(ValueError, match="rerank"):
+        runner._candidates_to_handles(
+            candidates,
+            {("v", "chunk", "t"): "authorized#chunk:0"},
+            rerank={"status": "applied", "order": order},
+        )
+
+
+def test_unavailable_rerank_preserves_the_explicit_fused_fallback():
+    runner = _runner_module_loaded()
+    candidates = [
+        {
+            "id": "a",
+            "source_version_id": "v",
+            "target_type": "chunk",
+            "target_id": "t",
+            "fused_rank": 1,
+        }
+    ]
+    assert runner._candidates_to_handles(
+        candidates,
+        {("v", "chunk", "t"): "authorized#chunk:0"},
+        rerank={"status": "rerank_unavailable", "order": []},
+    ) == ["authorized#chunk:0"]
+
+
+def test_equal_rerank_scores_preserve_fused_order_across_fresh_runs(evaluation, monkeypatch):
+    from civictrace.application import semantic
+
+    runner, real, factory, _, _, _, workspace, case = evaluation
+    runner._prepare_semantic_providers(
+        factory,
+        workspace,
+        case,
+        {
+            "embedding": None,
+            "reranker": {"provider": "fake", "name": "equal-score-regression", "revision": "v1"},
+        },
+    )
+    resolve = semantic.resolve_reranker
+
+    class EqualScores:
+        def __init__(self, provider):
+            self.identity = provider.identity
+            self.availability = provider.availability
+
+        def score(self, query, documents):
+            return [1.0] * len(documents)
+
+    monkeypatch.setattr(semantic, "resolve_reranker", lambda row: EqualScores(resolve(row)))
+    for _ in range(2):
+        response = real.post(
+            f"/api/v1/cases/{case}/retrieval-runs?workspace_id={workspace}",
+            headers={"x-test-issuer": "t", "x-test-subject": "eval-alice"},
+            json={"query_text": "LI-042", "routes_requested": ["exact", "lexical"], "rerank": True},
+        )
+        assert response.status_code == 201
+        body = response.json()
+        scored = set(body["rerank"]["scores"])
+        fused = [
+            c["id"]
+            for c in sorted(body["candidates"], key=lambda c: c["fused_rank"])
+            if c["id"] in scored
+        ]
+        assert len(fused) > 1 and body["rerank"]["order"] == fused
+
+
+@pytest.mark.parametrize("score", [float("nan"), float("inf"), -float("inf")])
+def test_nonfinite_model_scores_preserve_explicit_fused_fallback(evaluation, monkeypatch, score):
+    from civictrace.application import semantic
+
+    runner, real, factory, _, _, _, workspace, case = evaluation
+    runner._prepare_semantic_providers(
+        factory,
+        workspace,
+        case,
+        {
+            "embedding": None,
+            "reranker": {
+                "provider": "fake",
+                "name": "nonfinite-score-regression",
+                "revision": "v1",
+            },
+        },
+    )
+    resolve = semantic.resolve_reranker
+
+    class InvalidScores:
+        def __init__(self, provider):
+            self.identity = provider.identity
+            self.availability = provider.availability
+
+        def score(self, query, documents):
+            return [score] * len(documents)
+
+    monkeypatch.setattr(semantic, "resolve_reranker", lambda row: InvalidScores(resolve(row)))
+    response = real.post(
+        f"/api/v1/cases/{case}/retrieval-runs?workspace_id={workspace}",
+        headers={"x-test-issuer": "t", "x-test-subject": "eval-alice"},
+        json={"query_text": "LI-042", "routes_requested": ["exact", "lexical"], "rerank": True},
+    )
+    assert response.status_code == 201
+    body = response.json()
+    assert body["candidates"] and body["rerank"]["status"] == "rerank_unavailable"
+    assert body["rerank"]["scores"] == {}
+
+
+def test_legacy_semantic_evaluation_measures_reranked_top_k(evaluation, monkeypatch):
+    from civictrace.application import retrieval, semantic
+    from civictrace.application.authz import ActorContext
+    from civictrace.domain.retrieval import normalize_identifier
+    from civictrace.infrastructure.models_identity import User
+    from civictrace.infrastructure.models_retrieval import RetrievalCandidate
+
+    runner, _, factory, _, _, _, workspace, case = evaluation
+    runner._prepare_semantic_providers(
+        factory,
+        workspace,
+        case,
+        {
+            "embedding": None,
+            "reranker": {"provider": "fake", "name": "legacy-order-regression", "revision": "v1"},
+        },
+    )
+    resolve = semantic.resolve_reranker
+    retrieve = retrieval.run_retrieval
+    gold = [{"query_text": "LI-042", "top_k": 1, "predicates": []}]
+    positive = []
+
+    def capture_fused_control(session, ctx, **kwargs):
+        run = retrieve(session, ctx, **kwargs)
+        if len(kwargs.get("routes_requested", [])) == 4 and not kwargs.get("rerank"):
+            first = (
+                session.query(RetrievalCandidate)
+                .filter_by(run_id=run.id)
+                .filter(RetrievalCandidate.fused_rank > 0)
+                .order_by(RetrievalCandidate.fused_rank)
+                .first()
+            )
+            assert first is not None and first.matched_text
+            positive[:] = [normalize_identifier(first.matched_text)]
+            gold[0]["predicates"][:] = [{"identifier": first.matched_text}]
+        return run
+
+    class PreferOtherDocument:
+        def __init__(self, provider):
+            self.identity = provider.identity
+            self.availability = provider.availability
+
+        def score(self, query, documents):
+            scores = [
+                0.0 if positive[0] in normalize_identifier(text) else 1.0 for _, text in documents
+            ]
+            assert 0.0 in scores and 1.0 in scores
+            return scores
+
+    monkeypatch.setattr(retrieval, "run_retrieval", capture_fused_control)
+    monkeypatch.setattr(semantic, "resolve_reranker", lambda row: PreferOtherDocument(resolve(row)))
+    monkeypatch.setattr(semantic, "PARAPHRASE_GOLD", gold)
+    with factory() as session:
+        user = session.query(User).filter_by(subject="eval-alice").one()
+        result = semantic.eval_semantic(session, ActorContext(user.id, workspace, case))
+    arms = result["report"]["arms"]["LI-042"]
+    assert arms["fusion"] == 1.0  # actual positive control, never a fixed source-order guess
+    assert arms["fusion_rerank"] == 0.0  # forced model moves that text below rank one

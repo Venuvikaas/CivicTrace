@@ -7,6 +7,7 @@ scores from different routes are never normalized into truth/confidence.
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from typing import Any
 
@@ -134,3 +135,17 @@ def rrf_fuse(ranked: dict[str, list[str]]) -> list[tuple[str, float, dict[str, i
     # nondeterministic per run).
     ordered = sorted(scores.items(), key=lambda kv: -kv[1])
     return [(cid, score, ranks[cid]) for cid, score in ordered]
+
+
+def rerank_order(fused_ids: list[str], scores: dict[str, float]) -> list[str]:
+    """Order scored candidates; equal scores preserve the stable fused order.
+
+    New candidate UUIDs must never decide an equal-score quality comparison.
+    Unscored candidates are left to the caller's existing fused tail.
+    """
+    positions = {cid: rank for rank, cid in enumerate(fused_ids)}
+    if len(positions) != len(fused_ids) or any(
+        cid not in positions or not math.isfinite(score) for cid, score in scores.items()
+    ):
+        raise ValueError("invalid rerank scores or candidate scope")
+    return sorted(scores, key=lambda cid: (-scores[cid], positions[cid]))

@@ -28,7 +28,7 @@ from civictrace.domain.modeling import (
     cosine,
     embedding_key,
 )
-from civictrace.domain.retrieval import tokenize
+from civictrace.domain.retrieval import rerank_order, tokenize
 from civictrace.domain.semantic_ports import ProviderUnavailable
 from civictrace.infrastructure.models_processing import Page, Region
 from civictrace.infrastructure.models_retrieval import RetrievalCandidate
@@ -935,6 +935,7 @@ def rerank_candidates(
         return None
     try:
         scores = {c.id: float(score) for c, score in zip(candidates, raw_scores, strict=True)}
+        rerank_order([c.id for c in candidates], scores)  # rejects NaN/infinity before persistence
     except (ValueError, TypeError, ArithmeticError) as e:  # noqa: BLE001 - malformed provider output
         # A provider that returns the wrong number of scores (or
         # non-numeric scores) violates its contract: degrade explicitly
@@ -1042,13 +1043,34 @@ def eval_semantic(session: Session, ctx: ActorContext) -> dict[str, Any]:
             if run is None:
                 arm_recalls[name] = 0.0
                 continue
-            top = (
+            fused = (
                 session.query(RetrievalCandidate)
-                .filter_by(run_id=run.id)
-                .filter(RetrievalCandidate.fused_rank.between(1, top_k))
+                .filter_by(run_id=run.id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+                .filter(RetrievalCandidate.fused_rank > 0)
+                .order_by(RetrievalCandidate.fused_rank)
                 .all()
             )
-            texts = [c.matched_text for c in top]
+            if name == "fusion_rerank":
+                record = (
+                    session.query(RerankRecord)
+                    .filter_by(
+                        run_id=run.id,
+                        workspace_id=ctx.workspace_id,
+                        case_id=ctx.case_id,
+                        status="applied",
+                    )
+                    .order_by(RerankRecord.created_at.desc())
+                    .first()
+                )
+                if record is not None:
+                    by_id = {candidate.id: candidate for candidate in fused}
+                    order = rerank_order(
+                        list(by_id),
+                        {cid: float(str(score)) for cid, score in record.scores.items()},
+                    )
+                    scored = set(order)
+                    fused = [by_id[cid] for cid in order] + [c for c in fused if c.id not in scored]
+            texts = [c.matched_text for c in fused[:top_k]]
             hits = sum(
                 1
                 for p in predicates
