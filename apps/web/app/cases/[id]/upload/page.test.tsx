@@ -41,7 +41,7 @@ function jsonResponse<T>(body: T, status = 200): Response {
 }
 
 function mockUpload(runResponse: () => Response | Promise<Response> = () => jsonResponse(succeededRun)) {
-  const fetchMock = vi.fn(async (rawUrl: string, _init?: RequestInit) => {
+  const fetchMock = vi.fn<typeof fetch>(async (rawUrl) => {
     const url = String(rawUrl);
     if (url === `/api/v1/cases/${caseContext.caseId}/upload-sessions?workspace_id=${caseContext.workspaceId}`) {
       return jsonResponse({ session_id: sessionId, upload_url: "https://uploads.example/session-1" });

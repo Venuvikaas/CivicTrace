@@ -26,7 +26,11 @@ type VersionRow = SourceVersionSummary & {
 };
 
 export default function SourceViewerPage() {
-  const { workspaceId: ws, caseId } = useCase();
+  const { workspaceId, caseId } = useCase();
+  return <SourceViewer key={`${workspaceId}:${caseId}`} ws={workspaceId} caseId={caseId} />;
+}
+
+function SourceViewer({ ws, caseId }: { ws: string; caseId: string }) {
   const [sources, setSources] = useState<SourceRow[]>([]);
   const [sourcesLoading, setSourcesLoading] = useState(true);
   const [sourcesError, setSourcesError] = useState<ApiError | null>(null);
@@ -51,8 +55,6 @@ export default function SourceViewerPage() {
 
   useEffect(() => {
     let cancelled = false;
-    setSourcesLoading(true);
-    setSourcesError(null);
     apiFetch<{ items: SourceRow[] }>(`/cases/${caseId}/sources?workspace_id=${ws}`)
       .then((body) => {
         if (!cancelled) setSources(body.items);

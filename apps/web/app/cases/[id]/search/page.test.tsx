@@ -20,7 +20,7 @@ afterEach(() => {
 
 describe("SearchPage", () => {
   test("shows candidates, source versions, ranks, and route failures separately", async () => {
-    const fetchMock = vi.fn(async (_rawUrl: string, _init?: RequestInit) =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({
         candidates: [
           {
@@ -89,7 +89,7 @@ describe("SearchPage", () => {
   });
 
   test("keeps the existing search failure message and error view", async () => {
-    const fetchMock = vi.fn(async (_rawUrl: string, _init?: RequestInit) =>
+    const fetchMock = vi.fn<typeof fetch>(async () =>
       jsonResponse({ code: "retrieval_unavailable", detail: "Index offline." }, 503),
     );
     vi.stubGlobal("fetch", fetchMock);

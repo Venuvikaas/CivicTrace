@@ -13,10 +13,11 @@
  * explicit setup state instead of silently using a fake id.
  */
 
-import { Fragment, createContext, useCallback, useContext, useEffect, useState } from "react";
+import { Fragment, createContext, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 
-export const WORKSPACE_STORAGE_KEY = "civictrace.workspaceId";
+import { createWorkspaceStore } from "./workspace-store";
+export { WORKSPACE_STORAGE_KEY } from "./workspace-store";
 
 type WorkspaceSelection =
   | { status: "initializing" | "setup"; workspaceId: null }
@@ -30,15 +31,6 @@ type WorkspaceState = WorkspaceSelection & {
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 const CaseContext = createContext<string | null>(null);
 
-function readStoredWorkspace(): string | null {
-  try {
-    const stored = window.localStorage.getItem(WORKSPACE_STORAGE_KEY);
-    return stored?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 export function WorkspaceProvider({
   initialWorkspaceId = null,
   children,
@@ -46,37 +38,14 @@ export function WorkspaceProvider({
   initialWorkspaceId?: string | null;
   children: ReactNode;
 }): React.JSX.Element {
-  // Server and first browser render agree; storage is read only after hydration.
-  const [selection, setSelection] = useState<WorkspaceSelection>({
-    status: "initializing",
-    workspaceId: null,
-  });
-  useEffect(() => {
-    const selected = readStoredWorkspace() ?? (initialWorkspaceId?.trim() || null);
-    setSelection(selected
+  const store = useMemo(() => createWorkspaceStore(initialWorkspaceId), [initialWorkspaceId]);
+  const selected = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
+  const selection: WorkspaceSelection = selected === undefined
+    ? { status: "initializing", workspaceId: null }
+    : selected
       ? { status: "ready", workspaceId: selected }
-      : { status: "setup", workspaceId: null });
-  }, [initialWorkspaceId]);
-
-  const setWorkspaceId = useCallback((id: string) => {
-    const value = id.trim();
-    if (!value) return;
-    try {
-      window.localStorage.setItem(WORKSPACE_STORAGE_KEY, value);
-    } catch {
-      /* storage unavailable: keep in-memory state only */
-    }
-    setSelection({ status: "ready", workspaceId: value });
-  }, []);
-
-  const clearWorkspace = useCallback(() => {
-    try {
-      window.localStorage.removeItem(WORKSPACE_STORAGE_KEY);
-    } catch {
-      /* ignore */
-    }
-    setSelection({ status: "setup", workspaceId: null });
-  }, []);
+      : { status: "setup", workspaceId: null };
+  const { setWorkspaceId, clearWorkspace } = store;
 
   return (
     <WorkspaceContext.Provider value={{ ...selection, setWorkspaceId, clearWorkspace }}>
@@ -103,7 +72,7 @@ export function WorkspaceGate({ children }: { children: ReactNode }): React.JSX.
         <h1 className="font-display text-3xl">Select a workspace</h1>
         <p className="mt-3 text-sm text-ink-soft">
           Enter a real workspace id in the workspace setup above. Create one through the
-          API at <a href="/api/v1/docs" className="underline">API docs</a> if needed,
+          API at <a href="/api/v1/docs" target="_blank" rel="noopener noreferrer" className="underline">API docs</a> if needed,
           using the same identity as this browser. Selecting an id does not grant access.
         </p>
       </section>

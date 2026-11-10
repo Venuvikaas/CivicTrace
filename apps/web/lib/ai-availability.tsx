@@ -29,14 +29,15 @@ interface OperationItem {
 
 export function AiAvailabilityBanner(): React.JSX.Element | null {
   const { workspaceId } = useWorkspace();
+  return workspaceId ? <WorkspaceAiBanner key={workspaceId} workspaceId={workspaceId} /> : null;
+}
+
+function WorkspaceAiBanner({ workspaceId }: { workspaceId: string }) {
   const [unavailable, setUnavailable] = useState(false);
   const [reason, setReason] = useState("");
 
   useEffect(() => {
     let cancelled = false;
-    setUnavailable(false);
-    setReason("");
-    if (!workspaceId) return;
     apiFetch<{ items: OperationItem[] }>(`/ai/operations?workspace_id=${workspaceId}`)
       .then((body) => {
         if (cancelled) return;

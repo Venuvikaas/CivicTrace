@@ -95,7 +95,7 @@ test("search produces actual corpus references and amendment timeline stays prop
   expect(response.status()).toBe(201);
   const result = await response.json();
   expect(result.candidates.length).toBeGreaterThan(0);
-  const allowed = Object.values(state.documents).map((document: any) => document.version_id);
+  const allowed = Object.values(state.documents as Record<string, { version_id: string }>).map((document) => document.version_id);
   for (const candidate of result.candidates) expect(allowed).toContain(candidate.source_version_id);
   await page.screenshot({ path: resolve(screenshots, "04-search-evidence.png"), fullPage: true });
   await page.goto(`${base}/timeline`);

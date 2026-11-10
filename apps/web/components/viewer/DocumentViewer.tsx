@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { ApiError, apiFetch } from "../../lib/api";
 import { ApiErrorView, LoadingState } from "../../lib/api-state";
 import { PdfPageCanvas } from "./PdfPageCanvas";
@@ -26,10 +27,12 @@ interface DocumentViewerProps {
 
 const FALLBACK_WIDTH_PX = 640;
 
-export function DocumentViewer({
-  versionId,
-  workspaceId,
-  onRegionSelect,
+export function DocumentViewer(props: DocumentViewerProps): React.JSX.Element {
+  return <DocumentReview key={`${props.workspaceId}:${props.versionId}`} {...props} />;
+}
+
+function DocumentReview({
+  versionId, workspaceId, onRegionSelect,
 }: DocumentViewerProps): React.JSX.Element {
   const [pages, setPages] = useState<ViewerPage[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true);
@@ -37,9 +40,6 @@ export function DocumentViewer({
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfError, setPdfError] = useState<ApiError | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
-  const [regions, setRegions] = useState<ViewerRegion[]>([]);
-  const [regionsLoading, setRegionsLoading] = useState(false);
-  const [regionsError, setRegionsError] = useState<ApiError | null>(null);
   const [selected, setSelected] = useState<SelectedRegion | null>(null);
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(FALLBACK_WIDTH_PX);
@@ -59,16 +59,7 @@ export function DocumentViewer({
   // Source-version change clears page/region/selection state and refetches.
   useEffect(() => {
     let cancelled = false;
-    setPages([]);
-    setPagesError(null);
-    setPdfData(null);
-    setPdfError(null);
-    setPageIndex(0);
-    setRegions([]);
-    setRegionsError(null);
-    setSelected(null);
     onRegionSelect?.(null);
-    setPagesLoading(true);
     apiFetch<{ items: ViewerPage[] }>(
       `/sources/versions/${versionId}/pages?workspace_id=${workspaceId}`,
     )
@@ -101,28 +92,6 @@ export function DocumentViewer({
 
   const page = pages[pageIndex] ?? null;
   const { pdf, numPages, loading: pdfLoading, error: pdfDocError } = usePdfDocument(pdfData);
-
-  // Regions belong to the current page only; cleared on every page change.
-  useEffect(() => {
-    let cancelled = false;
-    setRegions([]);
-    setRegionsError(null);
-    if (!page) return;
-    setRegionsLoading(true);
-    apiFetch<{ items: ViewerRegion[] }>(`/pages/${page.id}/regions?workspace_id=${workspaceId}`)
-      .then((body) => {
-        if (!cancelled) setRegions(body.items);
-      })
-      .catch((e) => {
-        if (!cancelled) setRegionsError(e as ApiError);
-      })
-      .finally(() => {
-        if (!cancelled) setRegionsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [page, workspaceId]);
 
   const handleSelect = useCallback(
     (region: ViewerRegion | null) => {
@@ -165,6 +134,8 @@ export function DocumentViewer({
     : null;
 
   return (
+    <PageRegions key={page?.id ?? "none"} pageId={page?.id ?? null} workspaceId={workspaceId}>
+      {({ regions, regionsLoading, regionsError }) => (
     <section ref={setContainer} data-testid="document-viewer" aria-label="Document viewer" style={{ width: "100%", minWidth: 0 }}>
       <div>
         <button onClick={() => goTo(pageIndex - 1)} disabled={pageIndex === 0} aria-label="previous page" data-testid="page-prev">
@@ -249,5 +220,42 @@ export function DocumentViewer({
         PDF pages: {numPages || "…"}; processed pages: {pages.length}
       </p>
     </section>
+      )}
+    </PageRegions>
   );
+}
+
+
+interface PageRegionState {
+  regions: ViewerRegion[];
+  regionsLoading: boolean;
+  regionsError: ApiError | null;
+}
+
+function PageRegions({ pageId, workspaceId, children }: {
+  pageId: string | null;
+  workspaceId: string;
+  children: (state: PageRegionState) => ReactNode;
+}) {
+  const [state, setState] = useState<PageRegionState>({
+    regions: [], regionsLoading: pageId !== null, regionsError: null,
+  });
+  useEffect(() => {
+    if (!pageId) return;
+    const controller = new AbortController();
+    apiFetch<{ items: ViewerRegion[] }>(`/pages/${pageId}/regions?workspace_id=${workspaceId}`,
+      { signal: controller.signal })
+      .then((body) => {
+        if (!controller.signal.aborted) setState({
+          regions: body.items, regionsLoading: false, regionsError: null,
+        });
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) setState({
+          regions: [], regionsLoading: false, regionsError: error as ApiError,
+        });
+      });
+    return () => controller.abort();
+  }, [pageId, workspaceId]);
+  return children(state);
 }

@@ -14,12 +14,14 @@ type CaseData = { case: Case; sources: Source[]; claims: Claim[]; computations: 
 
 export default function CaseOverview(): React.JSX.Element {
   const { workspaceId, caseId } = useCase();
+  return <CaseOverviewContent key={`${workspaceId}:${caseId}`} workspaceId={workspaceId} caseId={caseId} />;
+}
+
+function CaseOverviewContent({ workspaceId, caseId }: { workspaceId: string; caseId: string }) {
   const [data, setData] = useState<CaseData | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    setData(null);
-    setError(null);
     const options = { signal: controller.signal };
     Promise.all([
       apiFetch<Case>(`/cases/${caseId}?workspace_id=${workspaceId}`, options),
@@ -104,7 +106,7 @@ export default function CaseOverview(): React.JSX.Element {
       </LedgerPanel>
       {synthetic ? <section className="border border-danger/30 bg-danger/5 p-5" data-testid="demo-export-limitations">
         <h2 className="font-display text-xl">Not disclosure-ready</h2>
-        <p className="mt-2 text-sm leading-6">No human approval is implied. This demonstration leaves unverified inputs and unconfirmed control visible. The audit's redaction coverage and trusted-signature defects remain unresolved; packages must not be presented as secure, independently authenticated findings.</p>
+        <p className="mt-2 text-sm leading-6">No human approval is implied. This demonstration leaves unverified inputs and unconfirmed control visible. The audit&apos;s redaction coverage and trusted-signature defects remain unresolved; packages must not be presented as secure, independently authenticated findings.</p>
       </section> : null}
     </div>
   );

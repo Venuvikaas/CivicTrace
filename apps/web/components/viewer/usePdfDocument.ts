@@ -1,10 +1,6 @@
 "use client";
 
-/* Page-state separation (T2): document loading vs. page rendering.
- * Resets whenever the source bytes change (i.e. on source-version change).
- */
-
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { isPdfBytes, loadPdfjs } from "./pdfjs";
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 
@@ -15,51 +11,43 @@ export interface PdfDocumentState {
   error: string | null;
 }
 
+type DocumentResult = Omit<PdfDocumentState, "numPages"> & { data: ArrayBuffer | null };
+
+function initialResult(data: ArrayBuffer | null): DocumentResult {
+  const valid = data !== null && isPdfBytes(data);
+  return { data, pdf: null, loading: valid,
+    error: data && !valid ? "The original file is not a PDF document." : null };
+}
+
 export function usePdfDocument(data: ArrayBuffer | null): PdfDocumentState {
-  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const liveRef = useRef<PDFDocumentLoadingTask | null>(null);
+  const [result, setResult] = useState(() => initialResult(data));
+  // Guarded identity adjustment resets before commit, including A -> B -> A.
+  // A previously destroyed PDF proxy must never reappear while a new load waits.
+  if (result.data !== data) setResult(initialResult(data));
 
   useEffect(() => {
+    if (!data || !isPdfBytes(data)) return;
     let cancelled = false;
-    liveRef.current?.destroy().catch(() => {});
-    liveRef.current = null;
-    setPdf(null);
-    setError(null);
-    if (!data) return;
-    if (!isPdfBytes(data)) {
-      setError("The original file is not a PDF document.");
-      return;
-    }
-    setLoading(true);
-    loadPdfjs()
-      .then((lib) => {
-        const task = lib.getDocument({ data: data.slice(0) });
-        liveRef.current = task;
-        return task.promise;
-      })
-      .then((doc) => {
+    let task: PDFDocumentLoadingTask | null = null;
+    async function open() {
+      try {
+        const lib = await loadPdfjs();
         if (cancelled) return;
-        setPdf(doc);
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : "Failed to open the PDF document.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+        task = lib.getDocument({ data: data!.slice(0) });
+        const pdf = await task.promise;
+        if (!cancelled) setResult({ data, pdf, loading: false, error: null });
+      } catch (error: unknown) {
+        if (!cancelled) setResult({ data, pdf: null, loading: false,
+          error: error instanceof Error ? error.message : "Failed to open the PDF document." });
+      }
+    }
+    void open();
     return () => {
       cancelled = true;
+      void task?.destroy().catch(() => {});
     };
   }, [data]);
 
-  useEffect(() => {
-    return () => {
-      liveRef.current?.destroy().catch(() => {});
-      liveRef.current = null;
-    };
-  }, []);
-
-  return { pdf, numPages: pdf?.numPages ?? 0, loading, error };
+  return { pdf: result.pdf, numPages: result.pdf?.numPages ?? 0,
+    loading: result.loading, error: result.error };
 }

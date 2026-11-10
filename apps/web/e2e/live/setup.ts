@@ -74,7 +74,6 @@ async function globalSetup(): Promise<void> {
     IDS_PATH,
     JSON.stringify({ workspaceId: workspace.id, caseId: kase.id, issuer: ISSUER, subject: SUBJECT }, null, 2),
   );
-  // eslint-disable-next-line no-console
   console.log(`live-e2e seeded case ${kase.id} (ids: ${IDS_PATH})`);
 }
 

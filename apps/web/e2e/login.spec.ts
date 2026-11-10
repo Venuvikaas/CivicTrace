@@ -24,8 +24,10 @@ test("callback failure and unavailable identity stay explicit", async ({ page })
   await expect(page.getByRole("button", { name: "Continue to sign in" })).toHaveCount(0);
 });
 
-test("signed-in account offers cases and explicit sign out", async ({ page, context }) => {
-  await context.addCookies([{ name: "__Host-ct_csrf", value: "a".repeat(43), url: "https://localhost:3000/", secure: true, sameSite: "Strict" }]);
+test("signed-in account offers cases and explicit sign out", async ({ page, context, baseURL }) => {
+  const cookieOrigin = new URL(baseURL ?? "http://localhost:3000");
+  cookieOrigin.protocol = "https:";
+  await context.addCookies([{ name: "__Host-ct_csrf", value: "a".repeat(43), url: cookieOrigin.origin + "/", secure: true, sameSite: "Strict" }]);
   await page.route("**/auth/session", route => route.fulfill({ json: { authenticated: true,
     user: { displayName: "Synthetic reviewer" }, expiresAt: Math.floor(Date.now() / 1000) + 120 } }));
   await page.goto("/login");

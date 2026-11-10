@@ -37,36 +37,36 @@ const CLAIM_STATE_TONES: Record<string, BadgeTone> = {
 };
 
 export default function ClaimsBoardPage() {
+  const { workspaceId, caseId } = useCase();
+  return <ClaimsBoard key={`${workspaceId}:${caseId}`} ws={workspaceId} caseId={caseId} />;
+}
+
+function ClaimsBoard({ ws, caseId }: { ws: string; caseId: string }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const { workspaceId: ws, caseId } = useCase();
 
   const requestSequence = useRef(0);
-  const refresh = useCallback(async (signal?: AbortSignal) => {
+  const refresh = useCallback((signal?: AbortSignal) => {
     const sequence = ++requestSequence.current;
-    setError(null);
-    try {
-      const body = await apiFetch<{ items: Claim[] }>(
-        `/cases/${caseId}/claims?workspace_id=${ws}`,
-        { signal },
-      );
+    return apiFetch<{ items: Claim[] }>(
+      `/cases/${caseId}/claims?workspace_id=${ws}`, { signal },
+    ).then((body) => {
       if (signal?.aborted || sequence !== requestSequence.current) return;
+      setError(null);
       setClaims(body.items);
       setHasLoaded(true);
-    } catch (e) {
+    }).catch((e) => {
       if (signal?.aborted || sequence !== requestSequence.current) return;
       setError(e as ApiError);
       setMessage(`load failed: ${(e as ApiError).status}`);
-    }
+    });
   }, [ws, caseId]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setClaims([]);
-    setHasLoaded(false);
     void refresh(controller.signal);
     return () => { requestSequence.current += 1; controller.abort(); };
   }, [refresh]);

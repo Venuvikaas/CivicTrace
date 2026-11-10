@@ -1,5 +1,15 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Frontend lifecycle and full lint acceptance
+
+The full frontend lint backlog (17 errors/7 warnings) is repaired without relaxing
+rules: strict lint/types, 350 unit tests, production build, 22 presentation browser
+journeys plus the real synthetic native-PDF P1 journey pass. The PDF task leak and
+stuck-busy checks fail in the pre-change isolated checkout and pass after repair.
+Scope-keyed state and a hydration-safe workspace preference store preserve stale
+response/abort protections. See [frontend verification](frontend-lifecycle-verification.md).
+The development dependency audit is the next local repair, not declared accepted.
+
 ## P3 actual local retrieval models and observed ordering
 
 ADR035 records hash-pinned offline GPU embedding/reranker development benchmarks,
