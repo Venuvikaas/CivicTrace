@@ -69,6 +69,11 @@ def test_case_shell_flow_and_audit_chain(client):  # type: ignore[no-untyped-def
         rows = s.query(AE).filter_by(workspace_id=ws["id"]).order_by(AE.timestamp, AE.id).all()
     full = [
         {
+            "id": r.id,
+            "case_id": r.case_id,
+            "reason": r.reason,
+            "request_id": r.request_id,
+            "trace_id": r.trace_id,
             "workspace_id": r.workspace_id,
             "actor": r.actor,
             "action": r.action,

@@ -1,5 +1,15 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 audit context and append integrity
+
+ADR029 supplements SEC-09/11 and the atomic audit/outbox requirements with protected
+v2 metadata, workspace checks, monotonic graph-head append and database-issued
+single-use positions. Forward migration 0016 preserves valid history and refuses
+corruption without repair; frozen 0015 is unchanged. The final actual PostgreSQL
+gate passed 461 checks; broader P1 regression passed 326. Nested-command atomicity,
+legacy fixture debt and full release/independent acceptance remain open. See
+[audit verification](audit-context-verification.md).
+
 ## P1 command transaction and revocation ordering
 
 ADR028 repairs the reproduced stale case/claim and caught-audit-failure defects.

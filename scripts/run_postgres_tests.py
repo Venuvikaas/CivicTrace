@@ -32,6 +32,8 @@ def main() -> int:
             "tests/test_postgres_runtime.py",
             "tests/test_rls_postgres.py",
             "tests/test_command_transactions.py",
+            "tests/test_audit_integrity.py",
+            "tests/test_audit_migration.py",
             "-k",
             "not sqlite",
             "--tb=short",

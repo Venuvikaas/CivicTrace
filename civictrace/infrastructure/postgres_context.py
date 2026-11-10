@@ -46,7 +46,7 @@ def check_role(dbapi: Any, expected: str) -> None:
                 raise ValueError
             if expected == "ct_runtime":
                 cursor.execute("SELECT ct_security.contract_version()")
-                if cursor.fetchone() != (15,):
+                if cursor.fetchone() != (16,):
                     raise ValueError
                 cursor.execute(
                     "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace "

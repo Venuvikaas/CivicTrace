@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Sequence
@@ -66,7 +67,8 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def correlation_middleware(request: Request, call_next: Any) -> Any:
-        cid = request.headers.get("x-correlation-id") or new_correlation_id()
+        supplied = request.headers.get("x-correlation-id", "")
+        cid = supplied if re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", supplied) else new_correlation_id()
         request.state.correlation_id = cid
         start = time.perf_counter()
         response = await call_next(request)

@@ -7,6 +7,7 @@ SQLite, create_all, stamping, or guessed production credentials.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.util
 import json
 import re
@@ -39,6 +40,20 @@ def revisions() -> list[Any]:
     return result
 
 
+def _security_fingerprints(module: Any) -> set[str]:
+    values = {module.fingerprint()}
+    if module.revision == "0015_postgres_tenant_security":
+        path = Path(module.__file__)
+        code = path.read_bytes().replace(b"\r\n", b"\n")
+        data = (
+            (path.parents[1] / "contracts/0015-ownership.json").read_bytes().replace(b"\r\n", b"\n")
+        )
+        for a in (code, code.replace(b"\n", b"\r\n")):
+            for b in (data, data.replace(b"\n", b"\r\n")):
+                values.add(hashlib.sha256(a + b).hexdigest())
+    return values
+
+
 def status(connection: Any, chain: list[Any]) -> dict[str, Any]:
     existing = set(inspect(connection).get_table_names())
     applied = (
@@ -67,12 +82,18 @@ def status(connection: Any, chain: list[Any]) -> dict[str, Any]:
         raise ValueError(
             "Incompatible/partial schema; table inventory does not match executed history"
         )
-    if applied and applied[-1].startswith("0015"):
-        actual = connection.exec_driver_sql(
-            "SELECT ct_security.migration_fingerprint()"
-        ).scalar_one()
-        if actual != chain[-1].fingerprint():
-            raise ValueError("Applied security migration differs from its frozen source contract")
+    fingerprints = {
+        "0015_postgres_tenant_security": "migration_fingerprint",
+        "0016_audit_context_integrity": "audit_migration_fingerprint",
+    }
+    for module in chain[: len(applied)]:
+        if module.revision in fingerprints:
+            function = fingerprints[module.revision]
+            actual = connection.exec_driver_sql(f"SELECT ct_security.{function}()").scalar_one()
+            if actual not in _security_fingerprints(module):
+                raise ValueError(
+                    "Applied security migration differs from its frozen source contract"
+                )
     contract = json.loads(
         (ROOT / "migrations/contracts/0015-ownership.json").read_text(encoding="utf8")
     )["tables"]
@@ -102,8 +123,9 @@ def migrate(state_file: Path, apply: bool = False, stop_after: str | None = None
             before = status(connection, chain)
             report["before"] = before
             if not apply:
-                if before["pending"] and before["pending"][0].startswith("0015"):
-                    diagnostics = chain[-1].preflight(connection)
+                next_module = chain[len(before["applied"])] if before["pending"] else None
+                if next_module is not None and hasattr(next_module, "preflight"):
+                    diagnostics = next_module.preflight(connection)
                     if diagnostics:
                         raise ValueError(
                             "Historical data/schema requires explicit remediation: "

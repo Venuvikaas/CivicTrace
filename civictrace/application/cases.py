@@ -7,8 +7,10 @@ an outbox row atomically (outbox pattern: dispatcher publishes later).
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 from sqlalchemy import update
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from civictrace.application.authz import (
     ActorContext,
@@ -26,6 +28,7 @@ from civictrace.domain.identity import (
     check_transition,
     utcnow,
 )
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_identity import (
     AuditEvent,
     Case,
@@ -51,26 +54,58 @@ def _audit(
     case_id: str | None = None,
     request_id: str = "",
 ) -> AuditEvent:
-    # Serialize the workspace chain head in the caller's transaction.
+    # Serialize/flush in the caller's transaction. Never rewrite historical rows.
     session.execute(
         update(Workspace).where(Workspace.id == workspace_id).values(status=Workspace.status)
-    )
-    last = (
-        session.query(AuditEvent)
-        .filter_by(workspace_id=workspace_id)
-        .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
-        .first()
     )
     if is_postgres(session):
         from sqlalchemy import text
 
-        previous = session.execute(
-            text("SELECT ct_security.audit_head(:w)"), {"w": workspace_id}
-        ).scalar_one_or_none()
-        prev = previous or audit_domain.genesis_hash(workspace_id)
+        prev, ts = session.execute(
+            text("SELECT previous_hash,event_timestamp FROM ct_security.audit_position(:w)"),
+            {"w": workspace_id},
+        ).one()
     else:
+        child = aliased(AuditEvent)
+        tips = (
+            session.query(AuditEvent)
+            .filter_by(workspace_id=workspace_id)
+            .filter(
+                ~session.query(child.id)
+                .filter(child.workspace_id == workspace_id, child.prev_hash == AuditEvent.hash)
+                .exists()
+            )
+            .all()
+        )
+        if len(tips) > 1 or (
+            not tips and session.query(AuditEvent.id).filter_by(workspace_id=workspace_id).first()
+        ):
+            raise IntegrityError(
+                "audit_chain_invalid", "Audit history requires reviewed recovery.", 409
+            )
+        last = tips[0] if tips else None
         prev = last.hash if last else audit_domain.genesis_hash(workspace_id)
-    ts = utcnow()
+        latest = (
+            session.query(AuditEvent.timestamp)
+            .filter_by(workspace_id=workspace_id)
+            .order_by(AuditEvent.timestamp.desc())
+            .first()
+        )
+        ts = utcnow()
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if latest is not None:
+            floor = datetime.fromisoformat(audit_domain.canonical_ts(latest[0].isoformat()))
+            ts = max(ts, floor + timedelta(microseconds=1))
+    identity = new_id()
+    correlation = str(request_id or session.info.get("ct_request_id", ""))[:64]
+    trace = str(session.info.get("ct_trace_id", ""))[:64]
+    payload = dict(after or {})
+    if audit_domain.CONTEXT_KEY in payload:
+        raise IntegrityError("audit_context_reserved", "Audit context is assigned by the server.")
+    payload[audit_domain.CONTEXT_KEY] = audit_domain.context(
+        identity, case_id, reason, correlation, trace
+    )
     h = audit_domain.event_hash(
         prev,
         workspace_id,
@@ -80,10 +115,10 @@ def _audit(
         object_id,
         ts.isoformat(),
         before or {},
-        after or {},
+        payload,
     )
     event = AuditEvent(
-        id=new_id(),
+        id=identity,
         workspace_id=workspace_id,
         case_id=case_id,
         actor=actor,
@@ -92,8 +127,9 @@ def _audit(
         object_id=object_id,
         reason=reason,
         before=before or {},
-        after=after or {},
-        request_id=request_id,
+        after=payload,
+        request_id=correlation,
+        trace_id=trace,
         timestamp=ts,
         prev_hash=prev,
         hash=h,

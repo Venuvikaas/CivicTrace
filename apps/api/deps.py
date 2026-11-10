@@ -43,6 +43,8 @@ def get_principal(
     ] = None,
 ) -> Principal:
     principal = resolve_principal(session, authorization, x_test_issuer, x_test_subject)
+    session.info["ct_request_id"] = getattr(request.state, "correlation_id", "")
+    session.info["ct_trace_id"] = getattr(request.state, "trace_id", "")
     from civictrace.infrastructure.postgres_context import is_postgres, set_scope
 
     if is_postgres(session):
