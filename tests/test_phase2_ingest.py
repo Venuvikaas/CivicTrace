@@ -375,10 +375,38 @@ def test_outbox_dispatch_recovers_after_outage(client, store_dir, monkeypatch): 
     with TestingSession() as db:
         operator_id = db.query(User).filter_by(subject=A["x-test-subject"]).one().id
     monkeypatch.setenv("CIVICTRACE_OPERATIONS_USERS", json.dumps([operator_id]))
-    r = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A).json()
-    assert r["dispatched"] >= 3  # workspace.create, case.create, ingest.session/finalize...
-    r2 = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A).json()
-    assert r2["dispatched"] == 0  # at-most-once redelivery after recovery
+    from dramatiq.brokers.stub import StubBroker
+
+    from civictrace.infrastructure.delivery_broker import BrokerPublisher
+
+    class Stream:
+        available = False
+
+        def xadd(self, *args, **kwargs):
+            if not self.available:
+                raise ConnectionError("synthetic broker outage")
+            return b"1000-1"
+
+    broker, stream = StubBroker(), Stream()
+    publisher = BrokerPublisher(broker, stream)
+    monkeypatch.setattr("apps.api.routers_corpus.queue_publisher", lambda: publisher)
+    failed = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A)
+    assert failed.status_code == 503 and failed.json()["code"] == "broker_unavailable"
+    stream.available = True
+    sent = 0
+    for _ in range(100):
+        response = client.post(f"/api/v1/ops/outbox/dispatch?workspace_id={ws}", headers=A)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert 0 <= result["dispatched"] <= result["batch_limit"] == 20
+        sent += result["dispatched"]
+        if result["dispatched"] == 0:
+            break
+    else:
+        raise AssertionError("Bounded outbox drain did not complete")
+    assert sent >= 3
+    assert broker.queues["default"].qsize() >= 1  # Real Dramatiq producer, stub network only.
+    # Unknown acknowledgement/commit windows may redeliver; workers must be idempotent.
 
 
 def test_cross_case_download_denied(client, store_dir):  # type: ignore[no-untyped-def]

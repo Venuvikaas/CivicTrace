@@ -51,6 +51,7 @@ def _audit(
     reason: str = "",
     before: dict[str, object] | None = None,
     after: dict[str, object] | None = None,
+    processing_job_id: str | None = None,
     case_id: str | None = None,
     request_id: str = "",
 ) -> AuditEvent:
@@ -101,6 +102,8 @@ def _audit(
     correlation = str(request_id or session.info.get("ct_request_id", ""))[:64]
     trace = str(session.info.get("ct_trace_id", ""))[:64]
     payload = dict(after or {})
+    if processing_job_id is not None:
+        payload["processing_job_id"] = processing_job_id
     if audit_domain.CONTEXT_KEY in payload:
         raise IntegrityError("audit_context_reserved", "Audit context is assigned by the server.")
     payload[audit_domain.CONTEXT_KEY] = audit_domain.context(
@@ -145,6 +148,11 @@ def _audit(
                 "workspace_id": workspace_id,
                 "case_id": case_id,
                 "audit_event_id": event.id,
+                **(
+                    {"processing_job_id": processing_job_id}
+                    if processing_job_id is not None
+                    else {}
+                ),
             },
         )
     )

@@ -33,6 +33,13 @@ degradation, partial-OCR citability and export fail-closed; writes
 `build/chaos.json`. All five scenarios must pass: no original/state loss,
 no duplicate effects, no fabricated completion.
 
+## Durable queue recovery (P2)
+
+The dedicated dispatcher, explicit receipts, finite parser leases and bounded
+redelivery/attempt policy are defined in [queue delivery](queue-delivery.md),
+ADR032 and the queue verification ledger. The old in-memory publication hook is
+removed. Actual Redis outage and deployment acceptance remain unexecuted.
+
 ## Backup and recovery (`make backup-restore-drill`)
 
 Local drill backs up `build/canonical.zip` (+ filesystem store when

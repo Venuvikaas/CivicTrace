@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import timedelta
 from typing import Any
 
 from pydantic import ValidationError
@@ -19,6 +20,7 @@ from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.delivery import database_now
 from civictrace.application.integrity import guarded, invalidate_case, invalidate_target, lock_scope
 from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
@@ -58,7 +60,7 @@ from civictrace.infrastructure.processing_contract import (
     encode,
 )
 from civictrace.infrastructure.processing_contract import Page as ParsedPage
-from civictrace.infrastructure.processing_runner import invoke, make_request
+from civictrace.infrastructure.processing_runner import WALL_SECONDS, invoke, make_request
 from civictrace.infrastructure.processing_runner import profile as isolation_profile
 from civictrace.infrastructure.sandbox import (
     content_hash,
@@ -99,7 +101,12 @@ def _get_job_for_write(
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), capability
     )
-    job = session.query(ProcessingJob).filter_by(id=job_id, case_id=ctx.case_id).one_or_none()
+    job = (
+        session.query(ProcessingJob)
+        .filter_by(id=job_id, case_id=ctx.case_id)
+        .with_for_update()
+        .one_or_none()
+    )
     if job is None:
         raise DomainError("job not found")
     return job
@@ -247,6 +254,8 @@ def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStor
     )
     if cached is not None and cached.state in ("succeeded", "partial"):
         job.state = cached.state
+        job.lease_owner = ""
+        job.lease_expires_at = None
         version.processing_status = cached.state
         _audit(
             session,
@@ -261,11 +270,34 @@ def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStor
         session.commit()
         return cached  # retry reuses valid cached derivatives; no duplicate import
 
+    if job.attempts >= job.max_attempts:
+        # Broker retries and stale-lease recovery cannot expand the native work
+        # budget. Preserve historical run records and original bytes unchanged.
+        if job.state != "failed" or job.error_code != "processing_attempts_exhausted":
+            job.state = "failed"
+            job.error_code = "processing_attempts_exhausted"
+            job.lease_owner = ""
+            job.lease_expires_at = None
+            job.updated_at = database_now(session)
+            version.processing_status = "failed"
+            _audit(
+                session,
+                ctx.workspace_id,
+                ctx.user_id,
+                "processing.attempts_exhausted",
+                "processing_job",
+                job.id,
+                after={"attempts": job.attempts},
+                case_id=ctx.case_id,
+            )
+            session.commit()
+        raise ProcessingError("processing_attempts_exhausted")
+
     job.state = "running"
     job.attempts += 1
-    job.lease_owner = ""
-    job.lease_expires_at = None
-    job.updated_at = utcnow()
+    job.lease_owner = request.binding.run_id
+    job.lease_expires_at = database_now(session) + timedelta(seconds=WALL_SECONDS + 60)
+    job.updated_at = database_now(session)
     run = ProcessingRun(
         id=request.binding.run_id,
         workspace_id=ctx.workspace_id,
@@ -318,19 +350,19 @@ def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStor
         observed = Observations.model_validate_json(encode(response.payload))
     except (BoundaryError, ValidationError) as error:
         lock_scope(session, ctx)
-        session.refresh(job)
+        session.refresh(job, with_for_update=True)
         session.refresh(run)
         if job.state == "canceled":
             session.rollback()
             return run
-        if job.progress.get("active_parser_run") != run.id:
+        if job.state != "running" or job.progress.get("active_parser_run") != run.id:
             session.rollback()
             raise ProcessingError("sandbox_stale_result") from None
         code = error.code if isinstance(error, BoundaryError) else "sandbox_output_invalid"
         return _finish_failed(session, ctx, job, run, version, code, [])
 
     lock_scope(session, ctx)  # Fresh grants and current source/run identity before import.
-    session.refresh(job)
+    session.refresh(job, with_for_update=True)
     session.refresh(run)
     session.refresh(version)
     session.refresh(artifact)
@@ -565,6 +597,8 @@ def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStor
         if isinstance(d, dict)
     )
     job.state = "partial" if partial else "succeeded"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = ""
     job.updated_at = utcnow()
     version.processing_status = job.state
@@ -604,6 +638,8 @@ def _finish_failed(
     diagnostics: list[dict[str, Any]],
 ) -> ProcessingRun:
     job.state = "failed"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = code
     job.updated_at = utcnow()
     version.processing_status = "failed"
@@ -641,30 +677,47 @@ def _finish_failed(
     return run
 
 
-def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
-    """Retry creates a NEW run keyed by source hash + profile versions and
-    reuses valid cached derivatives (idempotent run key check in run_job)."""
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
+@guarded("source_write")
+def _prepare_retry_run(session: Session, ctx: ActorContext, run_id: str) -> str:
     run = session.query(ProcessingRun).filter_by(id=run_id, case_id=ctx.case_id).one_or_none()
     if run is None:
         raise DomainError("processing run not found")
-    job = session.query(ProcessingJob).filter_by(id=run.job_id, case_id=ctx.case_id).one_or_none()
-    if job is None:
-        raise DomainError("job not found")
+    job = _get_job_for_write(session, ctx, run.job_id)
+    if job.state == "running":
+        raise ProcessingError("processing_in_progress")
     if job.state == "canceled":
         raise ProcessingError("unsupported_type", "canceled jobs cannot retry")
+    if job.state not in {"succeeded", "partial"} and job.attempts >= job.max_attempts:
+        raise ProcessingError("processing_attempts_exhausted")
     from civictrace.application.job_execution import bind_job_authority
 
     bind_job_authority(session, ctx, job)
     job.state = "queued"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = ""
     job.updated_at = utcnow()
-    session.commit()
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "processing.retry",
+        "processing_job",
+        job.id,
+        processing_job_id=job.id,
+        case_id=ctx.case_id,
+    )
+    command_commit(session)
+    return job.id
+
+
+def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
+    """Authorize a bounded retry, then execute without retaining command locks."""
+    job_id = _prepare_retry_run(session, ctx, run_id)
     from civictrace.infrastructure.storage import default_store
 
-    return run_job(session, ctx, job.id, default_store())
+    return run_job(session, ctx, job_id, default_store())
 
 
 @guarded("source_write")
@@ -680,6 +733,7 @@ def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRu
         raise ProcessingError("unsupported_type", "only queued/running runs cancel")
     job.state = "canceled"  # committed outputs preserved; nothing deleted
     job.lease_owner = ""
+    job.lease_expires_at = None
     job.updated_at = utcnow()
     run.state = "canceled"
     run.updated_at = utcnow()

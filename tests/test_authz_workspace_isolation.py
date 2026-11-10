@@ -535,6 +535,17 @@ def test_global_operations_require_separate_server_authority(
         assert response.status_code in (403, 404), response.text
     assert database_state() == before
     monkeypatch.setenv("CIVICTRACE_OPERATIONS_USERS", json.dumps([world["users"]["owner-a"]]))
+    if operation == "outbox/dispatch":
+        # Operations authority does not make an unconfigured broker available.
+        monkeypatch.delenv("REDIS_URL", raising=False)
+        response = world["client"].post(url, headers=world["headers"]["owner-a"])
+        assert response.status_code == 503 and response.json()["code"] == "broker_unavailable"
+        from civictrace.application.delivery import DeliveryReceipt
+
+        def controlled_receipt(event_id, aggregate, payload):
+            return DeliveryReceipt(event_id, "explicit-controlled-transport")
+
+        monkeypatch.setattr("apps.api.routers_corpus.queue_publisher", lambda: controlled_receipt)
     assert world["client"].post(url, headers=world["headers"]["owner-a"]).status_code == 200
     from civictrace.application.ingest import dispatch_pending_outbox, recover_stale_leases
 

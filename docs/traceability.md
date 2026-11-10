@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P2 durable delivery and bounded crash recovery
+
+ADR032 supplements Phase 2 transactional outbox and RLB-09/10/13 with event-bound
+broker receipts, explicit job envelopes, separate maintenance/consumer workloads,
+finite generation leases, atomic stale recovery, queued redelivery backoff and
+native attempt limits. Controlled broker tests and actual restricted PostgreSQL
+checks are recorded in [queue verification](queue-delivery-verification.md).
+Real Redis outage/persistence/TLS/ACL and deployment acceptance remain open; no
+legacy authority/lease backfill or Riverside mutation is performed. The historical
+RLB-13 done row is not a claim of operational recovery acceptance.
+
 ## P1 provider-neutral browser identity
 
 ADR031 supplements SEC-01/02/05/09/12 with a confidential OIDC BFF, cryptographically

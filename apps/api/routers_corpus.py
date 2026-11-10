@@ -20,11 +20,14 @@ from civictrace.application.ingest import (
     dispatch_pending_outbox,
     finalize_upload,
     recover_stale_leases,
+    recover_unstarted_deliveries,
     retry_job,
     store_session_bytes,
 )
 from civictrace.application.operations import authorize_operations
 from civictrace.domain.identity import DomainError
+from civictrace.domain.integrity import IntegrityError
+from civictrace.infrastructure.delivery_broker import queue_publisher
 from civictrace.infrastructure.models_corpus import (
     AcquisitionAssertion,
     OriginalArtifact,
@@ -385,17 +388,12 @@ def post_dispatch_outbox(
 ) -> APIResult:
     """Dispatcher hook: publish pending outbox rows (sweeper also calls this)."""
     set_rls_context(session, workspace_id, principal.user_id)
-    published: list[dict[str, object]] = []
-
-    def _publish(aggregate: str, payload: dict[str, object]) -> None:
-        published.append({"aggregate": aggregate, "payload": payload})
-
     try:
         operator = authorize_operations(session, principal.user_id)
-        n = dispatch_pending_outbox(session, _publish, operator=operator)
-    except DomainError as e:
+        n = dispatch_pending_outbox(session, queue_publisher(), operator=operator)
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
-    return {"dispatched": n}
+    return {"dispatched": n, "batch_limit": 20, "has_more": n == 20}
 
 
 @router.post("/ops/jobs/sweep", response_model=None)
@@ -409,10 +407,11 @@ def post_sweep_leases(
     try:
         operator = authorize_operations(session, principal.user_id)
         n = recover_stale_leases(session, operator=operator)
-    except DomainError as e:
+        redelivery = recover_unstarted_deliveries(session, operator=operator, force=True)
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
     _ = _cid(request)
-    return {"requeued": n}
+    return {"requeued": n, "redelivery_scheduled": redelivery}
 
 
 @router.get("/upload-sessions/{session_id}", response_model=None)

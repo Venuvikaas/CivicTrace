@@ -63,7 +63,7 @@ JSON array of active local **user IDs**, e.g. `["<provisioned-operator-user-id>"
 Do not populate it from request headers or workspace membership. The API actor
 must still authenticate normally and have access to the supplied workspace; these
 two operations affect global state and must be deliberately assigned. A local
-fake-auth operator is only a development operator. A trusted in-process worker
+fake-auth operator is only a development operator. A trusted in-process dispatcher
 uses its narrowly typed maintenance context; ordinary investigators cannot select it.
 For document processing, enqueue `process_job(job_id)` only after the upload/job
 has been persisted through authorized application commands. The worker derives
@@ -82,3 +82,6 @@ Foreign workspace listing is now a 404 denial, not empty success. Network errors
 remain visible but omit raw exception text, which can contain credentials.
 Use `scripts/verify_p1_readonly.py --root <existing-repository>` to check Riverside
 through read-only DB/store adapters without authentication auto-provisioning.
+
+See [queue delivery](queue-delivery.md) for separate dispatcher/consumer credentials,
+real acknowledged publication and bounded crash recovery (ADR032).
