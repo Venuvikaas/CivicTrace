@@ -1,5 +1,15 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P3 truthful evaluation baseline
+
+ADR034 repairs durable input/control setup, actual digest replay equality, typed
+gold comparison, measured cross-case denial and requested/effective OCR reporting.
+The final affected selection passed 157 tests, including the older failures and
+metric fault injection. Gold data, thresholds and the locked release ledger remain
+unchanged; no official test split was executed. See
+[evaluation verification](evaluation-integrity-verification.md). Real-model,
+production and independent acceptance remain open.
+
 ## P3 measured metadata lookup optimization
 
 The scoped metadata-parent lookup uses bounded 500-ID batches without changing

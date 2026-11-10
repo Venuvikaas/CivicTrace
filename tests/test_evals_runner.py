@@ -65,6 +65,7 @@ def _run_runner(
             str(REPO / "evals" / "runner.py"),
             "--dataset",
             f"{dataset_dir.parent.name}@{dataset_dir.name}",
+            "--unsafe-synthetic-fixtures",
             "--split",
             split,
             "--mode",
@@ -322,12 +323,16 @@ def test_runner_summary_records_heuristic_profile(tmp_path: Path, monkeypatch: A
     assert os.environ.get("CIVICTRACE_OCR") == before
 
 
-def test_runner_summary_records_auto_profile(tmp_path: Path, monkeypatch: Any) -> None:
+def test_runner_summary_distinguishes_requested_auto_from_effective_profile(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
     monkeypatch.setenv("CIVICTRACE_OCR", "auto")
     result = _run_runner(DATASET_DIR, split="dev", tasks="exact", report_dir=tmp_path)
     assert result.returncode == 1
     summary = _read_summary(tmp_path)
-    assert summary["extraction_profile"] == "auto"
+    assert summary["requested_extraction_profile"] == "auto"
+    assert summary["extraction_profile"] == "heuristic"
+    assert summary["processing_isolation"] == "unsafe-synthetic"
 
 
 def test_runner_test_split_requires_release_mode(tmp_path: Path) -> None:

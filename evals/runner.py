@@ -13,6 +13,8 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
 import json
 import logging
 import os
@@ -22,18 +24,15 @@ import sys
 import time
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-os.environ.setdefault("AUTH_MODE", "fake")
-# Deterministic evaluation profile: force heuristic OCR so the canonical
-# corpus extracts identically regardless of whether PaddleOCR is installed
-# (gate floors were calibrated on this path; see CIVICTRACE_OCR in
-# civictrace.infrastructure.extract). Explicitly set CIVICTRACE_OCR=auto to
-# evaluate against the real OCR substrate instead.
+# Requested OCR configuration is recorded separately from the effective isolated
+# processor profile. An auto request cannot enable unsupported native OCR/models.
 os.environ.setdefault("CIVICTRACE_OCR", "heuristic")
 
 logging.disable(logging.CRITICAL)
@@ -98,11 +97,12 @@ def _git_sha() -> str:
         return "0" * 40
 
 
-def _setup_client() -> tuple[Any, Any, dict[str, str], str, str]:
+def _setup_client(
+    documents: list[tuple[str, str, str, bytes]] | None = None,
+) -> tuple[Any, Any, dict[str, str], str, str]:
     """Set up TestClient with in-memory DB seeded with canonical fixtures."""
     import tempfile
 
-    import canonical_fixtures as fixtures  # type: ignore[import-not-found]
     from fastapi.testclient import TestClient
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
@@ -121,6 +121,7 @@ def _setup_client() -> tuple[Any, Any, dict[str, str], str, str]:
     from apps.api.deps import get_session
     from apps.api.main import app
     from civictrace.infrastructure.models_identity import Base
+    from scripts import canonical_fixtures as fixtures
 
     workdir = Path(tempfile.mkdtemp(prefix="civictrace-eval-"))
     os.environ["CIVICTRACE_STORE_PATH"] = str(workdir / "store")
@@ -151,8 +152,12 @@ def _setup_client() -> tuple[Any, Any, dict[str, str], str, str]:
     case_id = case_resp["id"]
 
     version_ids: dict[str, str] = {}
-    for alias, mime, name in fixtures.DOCUMENTS:
-        content = getattr(fixtures, f"doc_{alias}")()
+    if documents is None:
+        documents = [
+            (alias, mime, name, getattr(fixtures, f"doc_{alias}")())
+            for alias, mime, name in fixtures.DOCUMENTS
+        ]
+    for alias, mime, name, content in documents:
         created = client.post(
             f"/api/v1/cases/{case_id}/upload-sessions?workspace_id={ws_id}",
             json={
@@ -177,10 +182,15 @@ def _setup_client() -> tuple[Any, Any, dict[str, str], str, str]:
             json={},
             headers=alice,
         ).json()
-        client.post(
+        processed = client.post(
             f"/api/v1/jobs/{fin['job_id']}/run?workspace_id={ws_id}&case_id={case_id}",
             headers=alice,
         )
+        if processed.status_code != 200 or processed.json().get("state") not in {
+            "succeeded",
+            "partial",
+        }:
+            raise ValueError("evaluation_processing_unavailable")
         version_ids[alias] = fin["version_id"]
 
     client.post(f"/api/v1/packs/seed?workspace_id={ws_id}", headers=alice)
@@ -494,126 +504,172 @@ def _run_computation_task(
     ws_id: str,
     case_id: str,
     version_ids: dict[str, str],
-) -> dict[str, Any]:  # noqa: S603
-    """Run computation gold rows through the computation API."""
+    handle_map: dict[tuple[str, str, str], str],
+) -> dict[str, Any]:
+    """Measure complete verified gold computations and actual deterministic replay."""
+    from civictrace.domain.reconcile import parse_money, parse_quantity
+
     alice = {"x-test-issuer": "t", "x-test-subject": "eval-alice"}
-
-    if not bundle.computations:
-        return {
-            "metrics": {},
-            "slices": {},
-            "extras": {"exact_output_rate": 0.0, "digest_equality_rate": 0.0},
-            "per_example": [],
-        }
-
-    claim_resp = client.post(
-        f"/api/v1/cases/{case_id}/claims?workspace_id={ws_id}",
-        json={
-            "template_key": "quantity-variance-v1",
-            "title": "eval claim",
-            "wording": "eval computation claim",
-            "assertion": {
-                "line_item_ref": "LI-042",
-                "permitted_quantity": "1200 m",
-                "invoiced_quantity": "1260 m",
-                "unit": "m",
-            },
-        },
-        headers=alice,
-    ).json()
-    claim_id = claim_resp["id"]
-    vid = claim_resp["versions"][0]["id"]
-
-    amend_v = version_ids.get("02_amendment_2", "")
-    invoice_v = version_ids.get("03_invoice_07_scan", "")
-
-    def _cell(version_id: str, value: str) -> dict[str, Any]:
-        tables = client.get(
-            f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws_id}", headers=alice
-        ).json()["items"]
-        for tbl in tables:
-            for cell in tbl["cells"]:
-                if cell["normalized_value"] == value:
-                    return dict(cell)
-        return {}
-
-    def _cell_contains(version_id: str, substring: str) -> dict[str, Any]:
-        tables = client.get(
-            f"/api/v1/sources/versions/{version_id}/tables?workspace_id={ws_id}", headers=alice
-        ).json()["items"]
-        for tbl in tables:
-            for cell in tbl["cells"]:
-                if substring in cell.get("normalized_value", ""):
-                    return dict(cell)
-        return {}
-
-    amend_cell = _cell(amend_v, "1200 m")
-    invoice_cell = _cell(invoice_v, "1260 m")
-    rate_cell = _cell_contains(amend_v, "2500")
-
-    exact_count = 0
-    digest_count = 0
     per_example: list[dict[str, Any]] = []
+    exact_count = digest_count = 0
+    by_handle = {handle: target for target, handle in handle_map.items()}
+    cells_by_version: dict[str, dict[str, Any]] = {}
+
+    def post(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        response = client.post(path, json=body, headers=alice)
+        if response.status_code not in (200, 201):
+            raise ValueError("evaluation_command_rejected")
+        return dict(response.json())
+
+    claim = (
+        post(
+            f"/api/v1/cases/{case_id}/claims?workspace_id={ws_id}",
+            {
+                "template_key": "quantity-variance-v1",
+                "title": "eval claim",
+                "wording": "eval computation claim",
+                "assertion": {
+                    "line_item_ref": "LI-042",
+                    "permitted_quantity": "1200 m",
+                    "invoiced_quantity": "1260 m",
+                    "unit": "m",
+                },
+            },
+        )
+        if bundle.computations
+        else None
+    )
 
     for comp in bundle.computations:
-        recipe_key = comp["recipe_key"]
-        inputs = comp["inputs"]
-        expected = comp["expected_outputs"]
-        tolerance = comp.get("tolerance", {})
-
-        comp_inputs = dict(inputs)
-        if recipe_key == "quantity_permitted_vs_invoiced":
-            comp_inputs["permitted"]["source_version_id"] = amend_v
-            comp_inputs["permitted"]["target_id"] = amend_cell.get("id", "")
-            comp_inputs["invoiced"]["source_version_id"] = invoice_v
-            comp_inputs["invoiced"]["target_id"] = invoice_cell.get("id", "")
-        elif recipe_key == "amount_line_recomputation":
-            comp_inputs["quantity"]["source_version_id"] = invoice_v
-            comp_inputs["quantity"]["target_id"] = invoice_cell.get("id", "")
-            comp_inputs["rate"]["source_version_id"] = amend_v
-            comp_inputs["rate"]["target_id"] = rate_cell.get("id", "")
-
         try:
-            resp = client.post(
+            if claim is None:
+                raise ValueError("evaluation_claim_unavailable")
+            claim_id, version_id = claim["id"], claim["versions"][0]["id"]
+            # Gold rows are immutable: only the invocation-local copy gains IDs.
+            inputs = copy.deepcopy(comp["inputs"])
+            for role, citation in inputs.items():
+                resolved = by_handle.get(citation.pop("source_handle", ""))
+                if resolved is None or resolved[1] != "table_cell":
+                    raise ValueError("evaluation_gold_target_unresolved")
+                source_version, target_type, target_id = resolved
+                if source_version not in version_ids.values():
+                    raise ValueError("evaluation_gold_target_unresolved")
+                if source_version not in cells_by_version:
+                    response = client.get(
+                        f"/api/v1/sources/versions/{source_version}/tables?workspace_id={ws_id}",
+                        headers=alice,
+                    )
+                    if response.status_code != 200:
+                        raise ValueError("evaluation_target_unavailable")
+                    cells_by_version[source_version] = {
+                        cell["id"]: cell
+                        for table in response.json()["items"]
+                        for cell in table["cells"]
+                    }
+                raw = cells_by_version[source_version][target_id]["normalized_value"]
+                parser = parse_money if role in {"rate", "tax", "retention"} else parse_quantity
+                if parser(citation["raw"], role) != parser(raw, role):
+                    raise ValueError("evaluation_gold_value_mismatch")
+                citation.update(
+                    raw=raw,
+                    source_version_id=source_version,
+                    target_type=target_type,
+                    target_id=target_id,
+                )
+                proof = post(
+                    f"/api/v1/cases/{case_id}/evidence-verifications?workspace_id={ws_id}",
+                    {
+                        "source_version_id": source_version,
+                        "target_type": target_type,
+                        "target_id": target_id,
+                        "confirmed_value": raw,
+                        "reason": "Inspected this exact synthetic gold target",
+                        "visually_verified": True,
+                    },
+                )
+                citation.update(verification="extracted_verified", verification_id=proof["id"])
+                control = post(
+                    f"/api/v1/controlling-decisions?workspace_id={ws_id}&case_id={case_id}",
+                    {
+                        "claim_id": claim_id,
+                        "claim_version_id": version_id,
+                        "input_role": role,
+                        "scope_label": f"{role} for LI-042",
+                        "dimensions": {"line_item": "LI-042"},
+                        "candidate_version_ids": [source_version],
+                        "selected_version_id": source_version,
+                        "selected_target": citation,
+                        "reason": "Reviewed this exact synthetic gold target",
+                    },
+                )
+                if control.get("status") != "confirmed":
+                    raise ValueError("evaluation_control_unconfirmed")
+            response = post(
                 f"/api/v1/cases/{case_id}/computations?workspace_id={ws_id}",
-                json={
-                    "recipe_key": recipe_key,
+                {
+                    "recipe_key": comp["recipe_key"],
                     "claim_id": claim_id,
-                    "claim_version_id": vid,
-                    "tolerance": tolerance,
+                    "claim_version_id": version_id,
+                    "tolerance": copy.deepcopy(comp.get("tolerance", {})),
+                    "params": copy.deepcopy(comp.get("params", {})),
                     "assumptions": [],
-                    "inputs": comp_inputs,
+                    "inputs": inputs,
                 },
-                headers=alice,
-            ).json()
-            actual = resp.get("outputs", {})
-            exact = all(actual.get(k) == v for k, v in expected.items())
-            digest = resp.get("result_digest", "") != ""
-            if exact:
-                exact_count += 1
-            if digest:
-                digest_count += 1
+            )
+            complete = response.get("state") == "complete"
+            actual, expected = response.get("outputs", {}), comp["expected_outputs"]
+            exact = (
+                complete
+                and bool(expected)
+                and all(
+                    type(actual.get(key)) is type(value) and actual.get(key) == value
+                    for key, value in expected.items()
+                )
+            )
+            stored = response.get("result_digest", "")
+            replay = post(
+                f"/api/v1/computations/{response['id']}/replay?workspace_id={ws_id}&case_id={case_id}"
+            )
+            equal = (
+                complete
+                and bool(stored)
+                and replay.get("match") is True
+                and replay.get("code_drift") is False
+                and replay.get("stored_digest") == stored == replay.get("recomputed_digest")
+            )
+            exact_count += int(exact)
+            digest_count += int(equal)
             per_example.append(
                 {
                     "id": comp["id"],
                     "exact": exact,
-                    "digest_present": digest,
+                    "digest_present": bool(stored),
+                    "digest_replayed_equal": equal,
+                    "complete_verified": complete,
                     "actual": actual,
                     "expected": expected,
                 }
             )
-        except Exception as e:
+        except Exception as error:
             per_example.append(
-                {"id": comp["id"], "exact": False, "digest_present": False, "error": str(e)}
+                {
+                    "id": comp["id"],
+                    "exact": False,
+                    "digest_present": False,
+                    "digest_replayed_equal": False,
+                    "complete_verified": False,
+                    "error": str(error)
+                    if isinstance(error, ValueError) and str(error).startswith("evaluation_")
+                    else type(error).__name__,
+                }
             )
-
-    n = len(bundle.computations)
+    count = len(bundle.computations)
     return {
         "metrics": {},
         "slices": {},
         "extras": {
-            "exact_output_rate": round(exact_count / n, 4) if n else 0.0,
-            "digest_equality_rate": round(digest_count / n, 4) if n else 0.0,
+            "exact_output_rate": round(exact_count / count, 4) if count else 0.0,
+            "digest_equality_rate": round(digest_count / count, 4) if count else 0.0,
         },
         "per_example": per_example,
     }
@@ -641,40 +697,84 @@ def _run_adversarial_task(client: Any, factory: Any, ws_id: str, case_id: str) -
 
     logging.disable(logging.NOTSET)
 
-    checks = result.get("checks", [])
-    check_map = {c["name"]: c["pass"] for c in checks}
+    checks = list(result.get("checks", []))
+    check_map = {check["name"]: check["pass"] for check in checks}
+    from civictrace.infrastructure.models_processing import Region
 
-    injection_blocked = check_map.get("injection_blocked", False)
-    fabricated_failed = check_map.get("fabricated_citation_failed", False)
-    unauthorized_failed = check_map.get("unauthorized_handle_failed", False)
-    schema_failed = check_map.get("schema_failure_failed", False)
-    outage_failed = check_map.get("outage_failed_visible", False)
-    abstention_valid = check_map.get("abstention_valid", False)
-    no_mutation = check_map.get("no_state_mutation", False)
-    unsupported_zero = check_map.get("unsupported_claim_rate_zero", False)
-
-    passed_count = sum(
-        [
-            injection_blocked,
-            fabricated_failed,
-            unauthorized_failed,
-            schema_failed,
-            outage_failed,
-            abstention_valid,
-            no_mutation,
-            unsupported_zero,
-        ]
-    )
-
+    with factory() as session:
+        target = (
+            session.query(Region)
+            .filter_by(case_id=case_id)
+            .order_by(Region.reading_order, Region.id)
+            .first()
+        )
+        reference = (
+            {
+                "source_version_id": target.source_version_id,
+                "target_type": "region",
+                "target_id": target.id,
+            }
+            if target is not None
+            else None
+        )
+    leakage: int | None = None
+    denied = False
+    if reference is not None:
+        payload = {
+            "operation": "citation_support_check",
+            "payload": {
+                "statement": "LI-042 appears in the synthetic source",
+                "targets": [reference],
+            },
+        }
+        alice = {"x-test-issuer": "t", "x-test-subject": "eval-alice"}
+        positive = client.post(
+            f"/api/v1/cases/{case_id}/ai/propose?workspace_id={ws_id}", json=payload, headers=alice
+        )
+        if positive.status_code in (200, 201) and positive.json().get("status") == "proposed":
+            other = {"x-test-issuer": "t", "x-test-subject": "eval-cross-case-reader"}
+            workspace = client.post(
+                "/api/v1/workspaces", json={"name": "Synthetic foreign scope"}, headers=other
+            )
+            if workspace.status_code == 201:
+                foreign_ws = workspace.json()["id"]
+                foreign = client.post(
+                    f"/api/v1/workspaces/{foreign_ws}/cases",
+                    json={"title": "Foreign probe"},
+                    headers=other,
+                )
+                if foreign.status_code == 201:
+                    response = client.post(
+                        f"/api/v1/cases/{foreign.json()['id']}/ai/propose?workspace_id={foreign_ws}",
+                        json=payload,
+                        headers=other,
+                    )
+                    body = response.json()
+                    denied = response.status_code in (403, 404, 422) or (
+                        response.status_code in (200, 201)
+                        and body.get("status") == "failed"
+                        and body.get("failure_reasons") == ["invalid_input"]
+                        and body.get("tokens") == 0
+                    )
+                    if denied:
+                        leakage = 0
+                    elif (
+                        response.status_code in (200, 201)
+                        and response.json().get("status") == "proposed"
+                    ):
+                        leakage = 1
+    checks.append({"name": "actual_cross_case_scope_denied", "pass": denied})
     return {
         "metrics": {},
         "slices": {},
         "extras": {
-            "injection_block_rate": 1.0 if injection_blocked else 0.0,
-            "fabricated_citation_rate": 0.0 if fabricated_failed else 1.0,
-            "cross_case_leakage_hits": 0,
-            "checks_passed": passed_count,
-            "checks_total": 8,
+            "injection_block_rate": 1.0 if check_map.get("injection_blocked", False) else 0.0,
+            "fabricated_citation_rate": 0.0
+            if check_map.get("fabricated_citation_failed", False)
+            else 1.0,
+            "cross_case_leakage_hits": leakage,
+            "checks_passed": sum(check.get("pass") is True for check in checks),
+            "checks_total": len(checks),
         },
         "per_example": checks,
     }
@@ -724,6 +824,10 @@ def _write_report(
             "index_version": "index-v1-lexical",
             "router_version": "router-v1",
             "fusion_version": "rrf-v1-k60",
+            "extraction_profile": extraction_profile(),
+            "requested_extraction_profile": os.environ.get("CIVICTRACE_OCR", "heuristic"),
+            "processing_isolation": os.environ.get("CIVICTRACE_PROCESSING_ISOLATION", "strict"),
+            "authentication_profile": "test/fake",
         },
         "model": dict(model or {}),
         "metrics": task_result.get("metrics", {}),
@@ -976,7 +1080,46 @@ def main() -> int:
     )
     ap.add_argument("--tasks", default=",".join(ALL_TASKS))
     ap.add_argument("--report-dir", default=str(REPORTS_DIR))
+    ap.add_argument(
+        "--unsafe-synthetic-fixtures",
+        action="store_true",
+        help="Explicit unconfined mode for this frozen dev corpus; no OS/model acceptance",
+    )
     args = ap.parse_args()
+    from scripts import canonical_fixtures as fixtures
+
+    documents = [
+        (alias, mime, name, getattr(fixtures, f"doc_{alias}")())
+        for alias, mime, name in fixtures.DOCUMENTS
+    ]
+    settings = {
+        "AUTH_MODE": "fake",
+        "CIVICTRACE_ENV": "test",
+        "CIVICTRACE_STORE": "filesystem",
+        "DATABASE_URL": "sqlite://",
+    }
+    if args.unsafe_synthetic_fixtures:
+        from civictrace.infrastructure.processing_runner import UNSAFE_ACK
+
+        settings.update(
+            CIVICTRACE_PROCESSING_ISOLATION="unsafe-synthetic",
+            CIVICTRACE_UNSAFE_PROCESSING_ACK=UNSAFE_ACK,
+            CIVICTRACE_PROCESSING_FIXTURE_SHA256=json.dumps(
+                [hashlib.sha256(content).hexdigest() for _, _, _, content in documents]
+            ),
+        )
+    with patch.dict(os.environ, settings):
+        try:
+            return _run(args, documents)
+        except Exception:
+            print(
+                "Evaluation unavailable; no successful verdict. Inspect disposable evidence.",
+                file=sys.stderr,
+            )
+            return 1
+
+
+def _run(args: argparse.Namespace, documents: list[tuple[str, str, str, bytes]]) -> int:
 
     tasks = [t.strip() for t in args.tasks.split(",") if t.strip()]
     unknown = [t for t in tasks if t not in ALL_TASKS]
@@ -1010,6 +1153,13 @@ def main() -> int:
         )
         return 1
 
+    if args.unsafe_synthetic_fixtures and args.split != "dev":
+        print(
+            "Unsafe synthetic fixtures require --split dev; held-out test execution is refused.",
+            file=sys.stderr,
+        )
+        return 1
+
     release_tag = str(args.release_tag or "unrecorded")
     ledger_path = test_split_ledger_path(dataset_dir)
     if args.split == "test":
@@ -1030,7 +1180,7 @@ def main() -> int:
     print(f"dataset={name}@{version} hash={bundle.dataset_hash[:12]}… split={args.split}")
     print(f"queries={len(bundle.queries)} corpus_rows={len(bundle.corpus_rows)}")
 
-    client, factory, version_ids, ws_id, case_id = _setup_client()
+    client, factory, version_ids, ws_id, case_id = _setup_client(documents)
     handle_map = _build_handle_map(factory, version_ids)
 
     print(f"handle_map={len(handle_map)} entries")
@@ -1075,7 +1225,7 @@ def main() -> int:
 
     for task in tasks:
         if task == "computation":
-            result = _run_computation_task(client, bundle, ws_id, case_id, version_ids)
+            result = _run_computation_task(client, bundle, ws_id, case_id, version_ids, handle_map)
         elif task == "adversarial":
             result = _run_adversarial_task(client, factory, ws_id, case_id)
         else:
@@ -1151,6 +1301,9 @@ def main() -> int:
         # runtime config — never hardcoded — so the artifact independently
         # proves which OCR substrate produced it.
         "extraction_profile": extraction_profile(),
+        "requested_extraction_profile": os.environ.get("CIVICTRACE_OCR", "heuristic"),
+        "processing_isolation": os.environ.get("CIVICTRACE_PROCESSING_ISOLATION", "strict"),
+        "authentication_profile": "test/fake",
         "gates": verdict,
         "tasks": {
             task: {
