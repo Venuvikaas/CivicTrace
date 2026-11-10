@@ -1,0 +1,116 @@
+# CivicTrace deployment-readiness handoff
+
+10 November 2026. Latest verified code checkpoint:
+**5ba48df9a91db52ffa6f82fe75ab779e09b5152b**. Local follow-up branch:
+p3/deployment-readiness-handoff. No remote push, shared merge or deployment.
+
+**The local build and repair stages are checkpointed. Production acceptance remains
+open at the real environment/service and independent-review boundaries.** This
+continues the order agreed in “Research UI Vibecoding”; provider-neutral OIDC remains
+the selected identity integration. No vendor, account, credential or paid resource
+has been selected on the user's behalf.
+
+## Current evidence
+
+| Stage | Local checkpoint/evidence | Acceptance boundary |
+|---|---|---|
+| Framework and production identity interfaces | Next 16.4.6; neutral confidential OIDC/PKCE, encrypted shared sessions, CSRF and packaged startup policy | Actual IdP, session Redis, TLS and multi-replica operation remain unconfigured/unverified |
+| Transactions, revocation, RLS and chained audit | Existing command/audit checkpoints; most recent full restricted PostgreSQL record: 516 passing checks | Independent review and actual deployment identities/grants still required |
+| Queue recovery | 1dcf0d4; bounded receipt-confirmed dispatch, exact job binding, finite leases, generation checks and bounded redelivery | Actual Redis outage/ack-window/worker-loss acceptance remains unexecuted |
+| Operational recovery | 59ef249; synthetic PostgreSQL logical restore of 80 tables/238 rows, 9 files, 4 audit chains and one externally trusted signed export | Same-cluster logical recovery does not prove production PITR, cluster loss, S3/Object Lock or KMS recovery |
+| Scoped query cost | 63f2a5f; twelve-version metadata SELECT count reduced from 25 to 3 on SQLite and restricted PostgreSQL | Production load/capacity not inferred |
+| Truthful evaluation | 42f688b; durable exact inputs/control, actual replay equality, typed output and measured cross-case API probe | No held-out release allowance consumed |
+| Actual local retrieval models | 1fef7ed; pinned offline Qwen3 0.6B embedding/reranker, repeated clean-commit GPU measurements; 179 affected tests pass with no skips | Neither model promoted; recall-gain/confidence requirements unmet; visual/generative/production OCR acceptance remains open |
+| Frontend lifetimes and full lint | 3f9966c; 350 unit tests, strict zero-warning lint/types, production build, 22 presentation journeys and a real synthetic native-PDF P1 journey pass | One explicit unconfigured local-AI browser profile skip; presentation fixtures are not real IdP/cryptography acceptance |
+| Development dependency security | 5ba48df; clean lock install, full/production-only npm audits zero, 79 production lock entries unchanged; 350 tests/build/22 presentation journeys pass | Audit claim is scoped to the current npm catalog and recorded Node runtime |
+
+The model comparison is development evidence on 30 queries: fused recall@5/MRR
+0.9111/0.8222, real embedding 0.6333/0.6167, fusion plus real reranker
+0.9111/0.8556. The repeated clean-commit runs reproduce quality metrics and corpus
+handle order. The higher MRR does not satisfy the existing 0.05 recall-gain and
+confidence requirement. Default serving/model registry state remains unchanged.
+
+## Actual final preflight
+
+At 5ba48df, with strict processing selected and unsafe fixture acknowledgements
+removed, the command was:
+
+```text
+python -B scripts/verify_processing_isolation.py
+```
+
+Actual result: **exit 1**,
+`BLOCKED: sandbox_unavailable; no actual Linux containment result`.
+No containment probe passed in this preflight; the gate refused before executing
+the suite. The earlier 27-skipped Windows suite remains unaccepted. It has not been
+relabeled as Linux evidence. Strict processing did not fall back to unsafe/native
+execution. Windows synthetic fixture runs are separate compatibility records.
+
+## Next required acceptance environment
+
+Use an explicitly provided, reviewed **non-root Linux session** with local rootless
+Podman 5.x, delegated cgroup-v2 controls, subordinate UID/GID mappings and seccomp.
+Use a fresh disposable checkout at the reviewed current release-candidate SHA.
+Do not copy Riverside evidence, runtime .env files, database credentials or signing
+keys. The historical a39719a reproduction in the isolation runbook proves only that
+older checkpoint; final release acceptance must run the current reviewed candidate.
+
+Follow docs/runbooks/processing-isolation.md to build the appliance, record its
+immutable image digest and actual runtime/kernel identity, then execute the strict
+gate. Require **27 actual passes and zero skipped containment probes**. Preserve
+logs/JUnit and image identity. Do not use privileged/rootful containers, host
+namespace/mount/runtime-socket access or unsafe processing as a replacement.
+No host installation, optional-feature enablement, reboot or remote resource was
+performed by this handoff.
+
+On explicitly supplied disposable deployment services, complete these remaining
+acceptance records in order:
+
+1. **Production PostgreSQL identities:** validate the frozen schema/owner/FORCE-RLS
+   contract and separate runtime, identity-issuer, maintenance and migration roles.
+   Re-run the applicable restricted-role/revocation/concurrency/audit gates against
+   that environment, without reusing real case data or startup schema creation.
+2. **Actual Redis broker/worker recovery:** follow docs/runbooks/queue-delivery.md
+   for real enqueue/consume, outage before acknowledgement, death after receipt but
+   before SQL commit, acknowledged delivery loss, worker generation expiry,
+   duplicate delivery, cancellation/revocation and attempt exhaustion. Preserve
+   original bytes/audit and prove no duplicate imports. Do not clear shared Redis.
+3. **Provider-neutral browser identity:** follow docs/runbooks/browser-identity.md
+   using the registered exact HTTPS origin/callback, real issuer/client/audience,
+   token validation, dedicated TLS session Redis/ACLs and secret-managed encryption
+   key. Verify login, expiry/replay, CSRF/logout, API 401/403 and store outages across
+   replicas. A fake issuer or disabled browser-auth profile does not accept this
+   stage. No vendor selection is required to retain the current neutral code.
+4. **Production restore/key infrastructure:** follow docs/runbooks/restore-drills.md
+   and operations.md for independent-cluster/PITR, versioned/locked objects and
+   managed signing-key recovery/rotation. Require row/object hashes, RLS, audit
+   chain and externally trusted signature checks after restore.
+5. **Independent release review:** preserve the separation between implementation,
+   self-review and actual independent security/authorization/provenance/model
+   acceptance. Re-run affected checks for discovered repairs. The existing locked
+   held-out evaluation allowance is not consumed casually; a real release run must
+   follow its existing one-run accounting and unchanged quality floors.
+
+Only after those records pass should a reviewed deployment/publish action be made
+concrete for approval. These instructions do not initiate deployment, publish
+secrets, grant membership, approve evidence/reviews/exports or promote a model.
+
+## Preservation and retained environment
+
+All **30 protected Riverside files** remain hash-identical to the original inventory;
+there are no new SQLite companion files. Frozen migrations 0015/0016, canonical
+dataset labels, gates and the locked release ledger were preserved throughout the
+current follow-up. No real evidence was processed, migrated, reviewed or exported.
+
+The isolated GPU environment and verified public model cache are retained under
+the task's owned work area; all 75 recorded core Python package versions remain
+unchanged and Torch is absent from the project environment. The disposable local
+PostgreSQL server was stopped after passing checks, retaining its synthetic files.
+Browser/API helper process trees stopped and ports 3000/8000 were free. The temporary
+baseline dependency junction was removed without touching the primary dependencies.
+
+Detailed records: local-model-benchmark-verification.md,
+frontend-lifecycle-verification.md, development-tool-security-verification.md,
+queue-delivery-verification.md, operational-restore-verification.md and their
+referenced runbooks. These records describe executed evidence and explicit gaps,
+not independent production certification.

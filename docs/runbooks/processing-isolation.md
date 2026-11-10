@@ -128,6 +128,12 @@ certification, production deployment or model-quality benchmark is implied.
 
 ## Reproducible checkpoint acceptance handoff
 
+For final deployment acceptance, use the reviewed **current release-candidate** SHA
+from [deployment readiness](../deployment-readiness.md). The frozen a39719a example
+below reproduces the earlier isolated implementation only; it does not accept the
+current integrated release. Re-run the actual strict gate and all 27 probes at the
+reviewed current checkout before deployment.
+
 Implementation checkpoint: `a39719aad010a38cf2dc69f43d9127744d2a6ca8`, pushed on
 `p1/untrusted-file-isolation`. Its Windows reassessment found WSL/VMP features
 disabled, no usable WSL distribution, no Docker/Podman command/runtime and no

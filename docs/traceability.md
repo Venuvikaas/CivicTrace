@@ -1,5 +1,14 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Deployment-readiness handoff
+
+The current code checkpoint is 5ba48df, with model, frontend lifecycle and
+development dependency verification preserved in separate commits. Final strict
+processing preflight returned exit 1/sandbox_unavailable before any Linux probe;
+no actual containment result is claimed. [Deployment readiness](deployment-readiness.md)
+records the current candidate, concrete external service/Linux/independent gates,
+protected-data and teardown state. Production acceptance remains open.
+
 ## Development dependency security acceptance
 
 The 14-entry development audit backlog is remediated: clean lockfile install,
