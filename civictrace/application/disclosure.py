@@ -25,6 +25,7 @@ from civictrace.application.integrity import (
     require_scope,
     target,
 )
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.export_pkg import detect_redactions
 from civictrace.domain.identity import utcnow
@@ -371,7 +372,7 @@ def propose(
         case_id=ctx.case_id,
         after={"target_type": target_type, "target_id": target_id, "reason_digest": digest(reason)},
     )
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -431,7 +432,7 @@ def detect(session: Session, ctx: ActorContext) -> list[RedactionProposal]:
             after={"findings": len(created)},
             case_id=ctx.case_id,
         )
-    session.commit()
+    command_commit(session)
     return created
 
 
@@ -487,7 +488,7 @@ def approve(
             "target_id": row.target_id,
         },
     )
-    session.commit()
+    command_commit(session)
     return row
 
 

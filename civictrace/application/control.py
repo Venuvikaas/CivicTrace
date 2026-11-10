@@ -28,6 +28,7 @@ from civictrace.application.integrity import (
     require_scope,
     target,
 )
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.control import (
     DECISION_STATUSES,
@@ -143,7 +144,7 @@ def create_contract(
         after={"identifier": contract.identifier},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return contract
 
 
@@ -197,7 +198,7 @@ def assert_document(
         after={"role": role, "version": version.id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -245,7 +246,7 @@ def assert_clause(
     )
     session.add(row)
     session.flush()
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -300,7 +301,7 @@ def propose_supersession(
         after={"status": status, "rules": verdict["rules"]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return relationship
 
 
@@ -384,7 +385,7 @@ def review_relationship(
         after={"status": relationship.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return relationship
 
 
@@ -779,7 +780,7 @@ def set_controlling_decision(
         after={"status": status, "selected": selected_version_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return decision
 
 
@@ -807,7 +808,7 @@ def clear_decision(
         decision.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return decision
 
 

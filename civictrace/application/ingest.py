@@ -23,6 +23,7 @@ from civictrace.application.operations import (
     OperationsContext,
     require_operations,
 )
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.corpus import (
     CATEGORY_FOR_MIME,
@@ -152,7 +153,7 @@ def create_upload_session(
         case_id=ctx.case_id,
         after={"filename": us.filename},
     )
-    session.commit()
+    command_commit(session)
     return us
 
 
@@ -178,7 +179,7 @@ def store_session_bytes(
         raise IngestError("store_failure", str(e)) from e
     us.status = "bytes_received"
     us.updated_at = utcnow()
-    session.commit()
+    command_commit(session)
     return us
 
 
@@ -425,7 +426,7 @@ def finalize_upload(
         },
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return FinalizeResult(
         source.id,
         version.id,
@@ -502,7 +503,7 @@ def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob
         job.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return job
 
 
@@ -528,7 +529,7 @@ def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJo
         job.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return job
 
 

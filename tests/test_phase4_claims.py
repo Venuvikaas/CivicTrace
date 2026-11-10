@@ -423,11 +423,29 @@ def test_confirm_reject_and_low_confidence_gate(client):  # type: ignore[no-unty
         },
         headers=A,
     ).json()
+    proof = verify_input(
+        client,
+        ws,
+        case,
+        A,
+        {
+            "source_version_id": fin["version_id"],
+            "target_type": "region",
+            "target_id": regions[0]["id"],
+            "raw": regions[0]["raw_text"],
+        },
+        visually_verified=True,
+    )
     confirmed = client.post(
         f"/api/v1/links/{l1['id']}/confirm?workspace_id={ws}&case_id={case}",
-        json={"reason": "matches rendered page"},
+        json={
+            "reason": "matches rendered page",
+            "verification_id": proof["verification_id"],
+            "visual_verified": True,
+        },
         headers=A,
     )
+    assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["status"] == "confirmed"
     assert (
         client.post(

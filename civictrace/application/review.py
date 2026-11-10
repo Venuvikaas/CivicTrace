@@ -32,6 +32,7 @@ from civictrace.application.integrity import (
     schema_available,
     target,
 )
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.claims import REVIEW_TRANSITIONS, check_wording
 from civictrace.domain.identity import DomainError, utcnow
@@ -133,7 +134,7 @@ def set_policy(session: Session, ctx: ActorContext, policy: dict[str, Any]) -> A
         after={"policy": merged},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -504,7 +505,7 @@ def prepare_challenge(session: Session, ctx: ActorContext, claim_id: str) -> Cha
         after={"claim_version": current.version_no},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return snapshot
 
 
@@ -817,7 +818,7 @@ def challenge_decide(
         after={"decision": decision},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return record
 
 
@@ -877,7 +878,7 @@ def review_reject_link(
         link.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
@@ -980,7 +981,7 @@ def review_change_role(
         new_link.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return new_link
 
 
@@ -1038,7 +1039,7 @@ def propose_alternative(
         alternative.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return alternative
 
 
@@ -1101,7 +1102,7 @@ def decide_alternative(
         after={"status": status, "reason": reason[:2000]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return alternative
 
 
@@ -1160,7 +1161,7 @@ def approve_wording(
         after={"claim_version_id": version.id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return record
 
 
@@ -1204,7 +1205,7 @@ def request_source_control_review(
         after={"reason": reason[:2000]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return record
 
 
@@ -1267,7 +1268,7 @@ def open_dispute(
         dispute.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return dispute
 
 
@@ -1334,7 +1335,7 @@ def resolve_dispute(
         after={"resolution": resolution[:4000]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return dispute
 
 
@@ -1382,7 +1383,7 @@ def mark_unresolved(
         after={"reason": reason[:2000]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return claim
 
 
@@ -1441,7 +1442,7 @@ def approve_export(
         after={"snapshot_id": status["snapshot_id"]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return record
 
 
@@ -1530,7 +1531,7 @@ def correct_claim(
         after={"version_no": claim.version_no},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return new_version
 
 
@@ -1593,7 +1594,7 @@ def retract_claim(
         after={"reason": reason[:2000], "authority": authority[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return retraction
 
 

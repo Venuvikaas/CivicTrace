@@ -1,7 +1,7 @@
 """Shared P1 scope, target, serialization and material-snapshot contracts.
 
 Helpers never commit. Every consequential command locks before mutation and
-owns one commit; the guard rolls the whole transaction back on failure.
+joins one outer commit; the guard rolls the whole transaction back on failure.
 """
 
 from __future__ import annotations
@@ -12,12 +12,10 @@ from functools import wraps
 from typing import Any, TypeVar, cast
 
 from sqlalchemy import inspect, update
-from sqlalchemy.exc import IntegrityError as DatabaseIntegrityError
-from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, case_role
-from civictrace.application.transactions import lock_workspace
+from civictrace.application.transactions import lock_workspace, rollback_on_error
 from civictrace.domain import new_id
 from civictrace.domain.identity import ROLE_CAPABILITIES
 from civictrace.domain.integrity import MATERIAL_SCHEMA, IntegrityError, canonical_value, digest
@@ -116,21 +114,13 @@ def lock_scope(session: Session, ctx: ActorContext, capability: str = "source_wr
 
 def guarded(capability: str = "source_write", *, schema: bool = False) -> Callable[[F], F]:
     def decorate(function: F) -> F:
+        @rollback_on_error
         @wraps(function)
         def command(session: Session, ctx: ActorContext, *args: Any, **kwargs: Any) -> Any:
-            try:
-                lock_scope(session, ctx, capability)
-                if schema:
-                    require_schema(session)
-                return function(session, ctx, *args, **kwargs)
-            except (OperationalError, DatabaseIntegrityError) as exc:
-                session.rollback()
-                raise IntegrityError(
-                    "state_conflict", "Concurrent or duplicate state change; reload and retry.", 409
-                ) from exc
-            except Exception:
-                session.rollback()
-                raise
+            lock_scope(session, ctx, capability)
+            if schema:
+                require_schema(session)
+            return function(session, ctx, *args, **kwargs)
 
         return cast(F, command)
 

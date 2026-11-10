@@ -22,7 +22,7 @@ from civictrace.application.authz import (
 from civictrace.application.cases import _audit, _Conflict
 from civictrace.application.evidence_verification import verification_for_citation
 from civictrace.application.integrity import bind, current_version, guarded, require_scope, target
-from civictrace.application.transactions import workspace_guarded
+from civictrace.application.transactions import command_commit, workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import (
     CLAIM_TRANSITIONS,
@@ -125,7 +125,7 @@ def seed_pack(session: Session, ctx: ActorContext) -> PolicyPack:
         pack.id,
         after={"pack": pack_id, "version": version, "signature": pack.signature_status},
     )
-    session.commit()
+    command_commit(session)
     return pack
 
 
@@ -242,7 +242,7 @@ def create_claim(
         after={"template": template_key, "title": title[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return claim
 
 
@@ -301,7 +301,7 @@ def edit_claim(
         after={"version_no": claim.version_no, "reason": reason[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return version
 
 
@@ -395,7 +395,7 @@ def adapt_template(
         after={"template": template_key, "version_no": claim.version_no},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return version
 
 
@@ -432,7 +432,7 @@ def transition_claim(session: Session, ctx: ActorContext, claim_id: str, to_stat
         after={"state": to_state},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return claim
 
 
@@ -504,7 +504,7 @@ def set_coverage(
         after={"state": state},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return entry
 
 
@@ -551,7 +551,7 @@ def create_records_request(
         after={"title": title[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return rr
 
 
@@ -582,7 +582,7 @@ def resolve_records_request(
         after={"status": rr.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return rr
 
 
@@ -622,7 +622,7 @@ def create_assignment(
         after={"target": target_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return assignment
 
 
@@ -689,7 +689,7 @@ def propose_link(
         after={"target": f"{target_type}:{target_id}", "role": role},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
@@ -834,7 +834,7 @@ def confirm_link(
         after={"reviewer": ctx.user_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
@@ -866,7 +866,7 @@ def reject_link(
         link.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
@@ -893,7 +893,7 @@ def add_comment(
     )
     session.add(comment)
     session.flush()
-    session.commit()
+    command_commit(session)
     return comment
 
 

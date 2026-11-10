@@ -37,6 +37,7 @@ from civictrace.application.review import (
     review_eligibility,
     review_status,
 )
+from civictrace.application.transactions import command_commit, rollback_on_error
 from civictrace.domain import new_id
 from civictrace.domain.export_pkg import EXPORT_STATES
 from civictrace.domain.identity import DomainError, utcnow
@@ -98,6 +99,7 @@ def _lock_key_registry(session: Session, ctx: ActorContext) -> None:
 
 
 def _key_command[T: Callable[..., Any]](function: T) -> T:
+    @rollback_on_error
     @wraps(function)
     def command(session: Session, ctx: ActorContext, *args: Any, **kwargs: Any) -> Any:
         try:
@@ -142,7 +144,7 @@ def register_key(session: Session, ctx: ActorContext, *, public_key_hex: str) ->
     session.add(row)
     session.flush()
     _audit(session, ctx.workspace_id, ctx.user_id, "export.key_register", "export_key", row.id)
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -196,7 +198,7 @@ def revoke_key(session: Session, ctx: ActorContext, key_id: str, *, reason: str)
         rows[0].id,
         after={"reason_digest": digest(reason)},
     )
-    session.commit()
+    command_commit(session)
 
 
 def _signing_key(session: Session, ctx: ActorContext) -> tuple[bytes, ExportKey]:
@@ -433,7 +435,7 @@ def request_export(
         row.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return row
 
 
@@ -506,7 +508,7 @@ def approve_export_package(
         after={"binding_id": proof.id, "reason_digest": digest(reason)},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 
@@ -607,7 +609,7 @@ def _fail(
         after={"code": code},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 
@@ -716,7 +718,7 @@ def build_export(
         after={"package_hash": package.package_hash, "schema": "civictrace-evidence-package-v2"},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 
@@ -799,7 +801,7 @@ def download_export(
         package.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return content
 
 
@@ -839,7 +841,7 @@ def retract_export(
         after={"reason_digest": digest(reason)},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 

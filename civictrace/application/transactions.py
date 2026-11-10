@@ -1,8 +1,9 @@
-"""Shared command serialization and rollback; no implicit retries or commits."""
+"""Shared serialization and composable command transactions; no implicit retries."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from functools import wraps
 from typing import Any, TypeVar, cast
 
@@ -46,19 +47,59 @@ def lock_workspace(session: Session, workspace_id: str) -> None:
                 session.expire(row)
 
 
+_COMMAND_STATE = "ct_command_transaction"
+
+
+@dataclass
+class _CommandState:
+    depth: int = 0
+    failed: bool = False
+
+
+def _require_live_command(state: _CommandState) -> None:
+    if state.failed:
+        raise IntegrityError(
+            "command_aborted",
+            "A nested command failed; reload and retry the entire operation.",
+            409,
+        )
+
+
+def command_commit(session: Session) -> None:
+    """Commit the public command once; children only flush under its retained lock."""
+    state = session.info.get(_COMMAND_STATE)
+    if isinstance(state, _CommandState):
+        _require_live_command(state)
+        if state.depth > 1:
+            session.flush()
+            return
+    session.commit()
+
+
 def rollback_on_error[T: Callable[..., Any]](function: T) -> T:
     @wraps(function)
     def command(session: Session, *args: Any, **kwargs: Any) -> Any:
+        state = session.info.setdefault(_COMMAND_STATE, _CommandState())
+        state.depth += 1
         try:
-            return function(session, *args, **kwargs)
+            _require_live_command(state)
+            result = function(session, *args, **kwargs)
+            _require_live_command(state)
+            return result
         except (OperationalError, DatabaseIntegrityError) as error:
+            state.failed = True
             session.rollback()
             raise IntegrityError(
                 "state_conflict", "Concurrent or duplicate state change; reload and retry.", 409
             ) from error
-        except Exception:
+        except BaseException:
+            state.failed = True
             session.rollback()
             raise
+        finally:
+            state.depth -= 1
+            if state.depth == 0:
+                session.info.pop(_COMMAND_STATE, None)
 
     return cast(T, command)
 

@@ -27,7 +27,7 @@ from civictrace.application.integrity import (
     schema_available,
     target,
 )
-from civictrace.application.transactions import workspace_guarded
+from civictrace.application.transactions import command_commit, workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import METADATA_FIELDS
 from civictrace.domain.identity import DomainError, utcnow
@@ -166,7 +166,7 @@ def seed_recipes(session: Session, ctx: ActorContext) -> list[Recipe]:
         ctx.workspace_id,
         after={"recipes": len(rows)},
     )
-    session.commit()
+    command_commit(session)
     return rows
 
 
@@ -595,7 +595,7 @@ def _run_computation(
         case_id=ctx.case_id,
     )
     if _commit:
-        session.commit()
+        command_commit(session)
     return computation
 
 
@@ -785,7 +785,7 @@ def verify_computation_input(
     )
     new.supersedes_id = old.id
     session.flush()
-    session.commit()
+    command_commit(session)
     return new
 
 

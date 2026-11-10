@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
 from civictrace.application.integrity import guarded, invalidate_case, invalidate_target, lock_scope
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.identity import DomainError, utcnow
 from civictrace.domain.processing import (
@@ -692,7 +693,7 @@ def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRu
         run.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return run
 
 
@@ -715,7 +716,7 @@ def acknowledge_diagnostic(session: Session, ctx: ActorContext, diagnostic_id: s
         diag.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return diag
 
 
@@ -755,7 +756,7 @@ def propose_correction(
         after={"region": region.id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return ann
 
 
@@ -798,7 +799,7 @@ def review_correction(
         after={"status": ann.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return ann
 
 

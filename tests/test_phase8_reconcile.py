@@ -137,7 +137,21 @@ def _setup_claim(client, ws, case, headers):  # type: ignore[no-untyped-def]
 
 def _control_inputs(client, ws, case, claim_id, vid, inputs):  # type: ignore[no-untyped-def]
     for role, citation in inputs.items():
-        decision = control_input(client, ws, case, A, claim_id, vid, role, citation)
+        # Control also needs durable proof for these low-confidence synthetic cells.
+        reviewed = (
+            citation
+            if citation.get("verification_id")
+            else verify_input(
+                client,
+                ws,
+                case,
+                A,
+                citation,
+                visually_verified=True,
+                correction_annotation_id=citation.get("correction_annotation_id", ""),
+            )
+        )
+        decision = control_input(client, ws, case, A, claim_id, vid, role, reviewed)
         assert decision["status"] == "confirmed", decision
 
 
@@ -246,7 +260,13 @@ def test_golden_quantity_variance(client, store_dir):  # type: ignore[no-untyped
 def test_golden_amount_line(client, store_dir):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     claim_id, version_id = _setup_claim(client, ws, case, A)
-    invoice_pdf = INVOICE_PDF.replace(b"INR 3150000", b"INR 2500.00 | INR 10000.00 | INR 50000.00")
+    # Keep synthetic cell boxes inside the 612pt fixture page; extra columns
+    # exceed its bounds and correctly fail the parser result contract.
+    invoice_pdf = INVOICE_PDF.replace(
+        b"TABLE: LI-042 | 1260 m | INR 3150000",
+        b"TABLE: LI-042 | 1260 m | INR 2500.00\n"
+        b"TABLE: tax | INR 10000.00\nTABLE: retention | INR 50000.00",
+    )
     invoice = _upload(client, ws, case, A, invoice_pdf, "inv.pdf", "m1")
     qty = _cell(client, ws, invoice["version_id"], A, "1260 m")
     rate = _cell(client, ws, invoice["version_id"], A, "INR 2500.00")
@@ -499,7 +519,9 @@ def test_unverified_input_provisional_then_corrected(client, store_dir):  # type
             ),
         },
     }
-    body["inputs"]["permitted"] = verify_input(client, ws, case, A, body["inputs"]["permitted"])
+    body["inputs"]["permitted"] = verify_input(
+        client, ws, case, A, body["inputs"]["permitted"], visually_verified=True
+    )
     # Correct and accept the exact scan region before binding control to it.
     prop = client.post(
         f"/api/v1/regions/{scan_region['id']}/corrections?workspace_id={ws}&case_id={case}",
@@ -633,10 +655,19 @@ def test_superseded_and_duplicate_warnings(client, store_dir):  # type: ignore[n
             "later_version_id": amend["version_id"],
             "applicability": {"line_item": "LI-042"},
             "basis_earlier": inputs["permitted"],
-            "basis_later": {
-                "target_type": "table_cell",
-                "target_id": _cell(client, ws, amend["version_id"], A, "1200 m")["id"],
-            },
+            "basis_later": verify_input(
+                client,
+                ws,
+                case,
+                A,
+                _input(
+                    amend["version_id"],
+                    "table_cell",
+                    _cell(client, ws, amend["version_id"], A, "1200 m")["id"],
+                    "1200 m",
+                ),
+                visually_verified=True,
+            ),
         },
         headers=A,
     ).json()

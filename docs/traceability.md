@@ -1,5 +1,16 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 composed command transactions and current workflow fixtures
+
+ADR030 closes nested command commits during AI acceptance and other guarded
+command composition, supplementing SEC-01/02/09/11/12 and atomic outbox rules.
+Focused checks: 65 passed; actual PostgreSQL gate: 467 passed. The broad regression
+passed 783 with one reproduced baseline fixture failure; the final repaired
+Phase 4/7/8/9 selection passed all 36, closing the eleven reproduced legacy fixture
+failures noted below. Product proof/approval gates are unchanged. See
+[nested command verification](nested-command-verification.md). Production identity,
+Linux containment and final release/independent acceptance remain open.
+
 ## P1 audit context and append integrity
 
 ADR029 supplements SEC-09/11 and the atomic audit/outbox requirements with protected

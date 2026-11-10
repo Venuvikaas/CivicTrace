@@ -17,7 +17,7 @@ from civictrace.application.authz import (
     require_case_capability,
     require_workspace_capability,
 )
-from civictrace.application.transactions import rollback_on_error, workspace_guarded
+from civictrace.application.transactions import command_commit, rollback_on_error, workspace_guarded
 from civictrace.domain import audit as audit_domain
 from civictrace.domain import new_id
 from civictrace.domain.identity import (
@@ -171,7 +171,7 @@ def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
     )
     session.flush()
     _audit(session, ws.id, user_id, "workspace.create", "workspace", ws.id, after={"name": ws.name})
-    session.commit()
+    command_commit(session)
     return ws
 
 
@@ -221,7 +221,7 @@ def create_case(session: Session, ctx: ActorContext, scope: CaseScope) -> Case:
         after={"title": case.title},
         case_id=case.id,
     )
-    session.commit()
+    command_commit(session)
     return case
 
 
@@ -272,7 +272,7 @@ def update_case(
         after={"title": case.title, "status": case.status, "version_no": case.version_no},
         case_id=case.id,
     )
-    session.commit()
+    command_commit(session)
     return case
 
 
@@ -337,7 +337,7 @@ def set_membership(
         after={"user": target_user_id, "role": role, "status": m.status},
         case_id=case_id,
     )
-    session.commit()
+    command_commit(session)
     return m
 
 

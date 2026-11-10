@@ -22,6 +22,7 @@ from civictrace.application.authz import (
 )
 from civictrace.application.cases import _audit
 from civictrace.application.integrity import guarded
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.ai_ops import (
     FAKE_ASSISTANT_MODEL,
@@ -931,7 +932,7 @@ def accept(
         after={"created": created},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return {"proposal_id": proposal.id, "status": "accepted", "created": created}
 
 
@@ -949,7 +950,7 @@ def _single_target(proposal: AIProposal) -> dict[str, Any]:
 def _acceptance_scope(
     session: Session, ctx: ActorContext, proposal: AIProposal, extra: dict[str, Any]
 ) -> None:
-    """Preflight every reference before nested commands can commit any mutation."""
+    """Preflight every reference before creating any nested command mutation."""
     allowed = {
         "ocr_correction_proposal": set(),
         "candidate_evidence_link": {"claim_version_id"},
@@ -1063,7 +1064,7 @@ def dismiss(
     proposal.disposition_reason = reason[:2000]
     proposal.updated_at = utcnow()
     session.flush()
-    session.commit()
+    command_commit(session)
     return proposal
 
 

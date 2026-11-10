@@ -16,6 +16,7 @@ from civictrace.application.integrity import (
     schema_available,
     target,
 )
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_integrity import EvidenceValueVerification
@@ -144,7 +145,7 @@ def verify_value(
         case_id=ctx.case_id,
     )
     if commit:
-        session.commit()
+        command_commit(session)
     return record
 
 
