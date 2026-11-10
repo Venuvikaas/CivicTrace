@@ -38,6 +38,7 @@ def main() -> int:
             "tests/test_queue_delivery.py",
             "tests/test_delivery_broker.py",
             "tests/test_postgres_restore.py",
+            "tests/test_retrieval_query_cost.py",
             "-k",
             "not sqlite",
             "--tb=short",

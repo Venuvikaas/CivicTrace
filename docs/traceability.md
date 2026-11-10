@@ -1,5 +1,15 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P3 measured metadata lookup optimization
+
+The scoped metadata-parent lookup uses bounded 500-ID batches without changing
+field/selected-corpus/order semantics. Measured SELECTs for twelve versions fell
+from 25 to 3 on SQLite and restricted PostgreSQL; 513 versions required four.
+The focused eight checks and expanded 516-check PostgreSQL gate passed. Two older
+evaluation failure causes were independently reproduced before optimization and
+remain the next repair slice. See [query-cost verification](metadata-query-cost-verification.md).
+This is database-query evidence, not a production latency or real-model claim.
+
 ## P2 operational restore evidence
 
 ADR033 adds actual guarded PostgreSQL logical restore, public-row fingerprints,
