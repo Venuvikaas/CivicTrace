@@ -59,7 +59,30 @@ real review approval, Riverside identity conversion or source processing was add
 Account preview screenshots were inspected at desktop/mobile widths. The full
 repository's old frontend lint debt is not claimed resolved by scoped checks.
 The original framework/audit/transaction evidence remains recorded separately.
-Final main-checkout transport/preservation checks are appended before checkpoint.
+The implementation is integrated into the requested main project folder at local
+commit `6668a97`. Node 24.20.0 on Windows executed the integration checks:
+
+- Fresh exact dependency install, production standalone build and packaged startup
+  refusal passed in the main checkout. The browser-secret bundle scan passed.
+- Actual built transport passed all five checks: fake/development header filtering,
+  real bearer transport, upstream denial preservation, compressed binary download
+  framing and streamed binary uploads. Owned service teardown completed. Evidence:
+  `%LOCALAPPDATA%/Temp/opencode/auth-transport-p3vew_6m`.
+- The additional real HTTP P1/manual journey passed (one Chromium test, 16.9s) using
+  only its two newly generated SHA-pinned PDF fixtures, a fresh SQLite DB/store and
+  explicit unsafe-synthetic compatibility. This is not OS-containment or SSO proof.
+  Evidence: `%LOCALAPPDATA%/Temp/opencode/p1-browser-vmvd3lwv`.
+- Its initial strict launch correctly refused Windows processing with
+  `sandbox_unavailable` (one failed journey at `p1-browser-h3m6gc8m`). That refusal
+  is retained as evidence, not converted into a Linux pass; no product fallback
+  was enabled. The rerun used the existing tightly pinned fixture harness.
+- Backend Ruff, strict mypy (98 source files) and OpenAPI drift passed. All 30
+  protected Riverside files remained hash-identical, without SQLite companions.
+
+All temporary HTTP services from these checks were stopped. The isolated source
+checkout remains available for reproducing the implementation evidence. No external
+provider/Redis/hosting configuration was applied and no credentials were generated
+for a real account or deployment.
 
 ## Remaining roadmap and limits
 
