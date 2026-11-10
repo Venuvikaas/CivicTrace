@@ -1,5 +1,15 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Development dependency security acceptance
+
+The 14-entry development audit backlog is remediated: clean lockfile install,
+full and production-only zero-vulnerability npm audits, 79 unchanged production
+lock entries, strict lint/types, 350 tests, production build and 22 presentation
+browser journeys pass. Vitest 4.1.12/Vite 6.4.6 replace the old test stack; a scoped
+lint-parser minimatch 11.0.5 override and compatible Undici 8.12.4 address remaining
+findings. See [dependency verification](development-tool-security-verification.md).
+The next stage is actual deployment/service/Linux/independent acceptance.
+
 ## Frontend lifecycle and full lint acceptance
 
 The full frontend lint backlog (17 errors/7 warnings) is repaired without relaxing
