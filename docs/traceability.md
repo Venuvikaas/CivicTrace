@@ -1,5 +1,17 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## P1 Next.js security upgrade
+
+SEC-10 framework remediation is verified locally with Next.js and the matching
+ESLint preset pinned to 16.4.6. Production dependency audit: zero known findings;
+the full tree retains 15 existing development-tool findings. Verification includes
+273 frontend unit tests, production build/transport/SSR/hydration, 18 passing
+production browser regressions (one existing model-weights skip), and the actual
+disposable P1 browser journey. Updated browser fixtures preserve explicit proof,
+review material and v2 disclosure contracts. Full lint retains its unchanged
+19 errors/7 warnings. Linux containment and full release acceptance remain open.
+See [upgrade verification](nextjs-security-upgrade-verification.md).
+
 ## P1 untrusted-file isolation (ADR027)
 
 ARC-06/SEC-03 are **partial / actual Linux gate blocked**. The old callback helper

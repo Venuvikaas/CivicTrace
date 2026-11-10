@@ -6,6 +6,8 @@ production credential or external service is accessed. This is not an SSO test.
 
 from __future__ import annotations
 
+import gzip
+import hashlib
 import json
 import os
 import shutil
@@ -37,6 +39,8 @@ def main() -> int:
         raise RuntimeError("Approved temporary parent is required")
     run = Path(tempfile.mkdtemp(prefix="auth-transport-", dir=TEMP_PARENT)).resolve()
     seen: list[dict[str, str]] = []
+    payload = bytes(range(256)) * 257  # Fixed synthetic binary; no case data.
+    compressed = gzip.compress(payload, mtime=0)
 
     class Upstream(BaseHTTPRequestHandler):
         def log_message(self, format: str, *arguments: Any) -> None:
@@ -44,6 +48,17 @@ def main() -> int:
 
         def do_GET(self) -> None:
             seen.append(dict(self.headers.items()))
+            if self.path == "/api/v1/transport/binary":
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(compressed)))
+                self.send_header("Content-Disposition", 'attachment; filename="synthetic.bin"')
+                self.send_header("Set-Cookie", "synthetic-upstream-cookie=discard; HttpOnly")
+                self.end_headers()
+                for offset in range(0, len(compressed), 64):
+                    self.wfile.write(compressed[offset : offset + 64])
+                return
             denied = self.path == "/api/v1/transport/denied"
             body = json.dumps({"code": "denied"} if denied else {"ok": True}).encode()
             self.send_response(403 if denied else 200)
@@ -51,6 +66,32 @@ def main() -> int:
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            self.connection.settimeout(5)
+            body = bytearray()
+            if self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                while True:
+                    length = int(self.rfile.readline(100).split(b";", 1)[0], 16)
+                    assert 0 <= length <= len(payload) - len(body)
+                    if length == 0:
+                        assert self.rfile.readline(2) == b"\r\n"
+                        break
+                    chunk = self.rfile.read(length)
+                    assert len(chunk) == length
+                    body.extend(chunk)
+                    assert self.rfile.read(2) == b"\r\n"
+            else:
+                length = int(self.headers.get("Content-Length", "0"))
+                assert 0 <= length <= len(payload)
+                body.extend(self.rfile.read(length))
+            assert bytes(body) == payload
+            response = json.dumps({"sha256": hashlib.sha256(body).hexdigest()}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(response)))
+            self.end_headers()
+            self.wfile.write(response)
 
     upstream = ThreadingHTTPServer(("127.0.0.1", 8000), Upstream)
     thread = threading.Thread(target=upstream.serve_forever, daemon=True)
@@ -115,6 +156,30 @@ def main() -> int:
             assert status == 403 and json.loads(body) == {"code": "denied"}
             assert len(seen) == 3
             report["checks"].append("upstream_access_denial_preserved")
+            # Fetch decompresses upstream bytes; stale framing and cookies must not escape.
+            download = urllib.request.Request("http://127.0.0.1:3000/api/v1/transport/binary")
+            with opener.open(download, timeout=15) as response:  # noqa: S310 -- loopback
+                assert response.read(len(payload) + 1) == payload
+                assert response.headers.get("Content-Encoding") is None
+                assert response.headers.get("Content-Length") in (None, str(len(payload)))
+                assert response.headers.get("Set-Cookie") is None
+                assert (
+                    response.headers["Content-Disposition"]
+                    == 'attachment; filename="synthetic.bin"'
+                )
+                assert response.headers["Cache-Control"] == "private, no-store"
+            report["checks"].append("compressed_binary_stream_and_safe_response_headers")
+            upload = urllib.request.Request(
+                "http://127.0.0.1:3000/api/v1/transport/upload",
+                data=payload,
+                headers={"Content-Type": "application/octet-stream"},
+                method="POST",
+            )
+            with opener.open(upload, timeout=15) as response:  # noqa: S310 -- loopback
+                assert json.loads(response.read(4096)) == {
+                    "sha256": hashlib.sha256(payload).hexdigest()
+                }
+            report["checks"].append("binary_upload_stream_preserved")
             report["passed"] = True
     except Exception as error:
         report.update(passed=False, error_type=type(error).__name__)

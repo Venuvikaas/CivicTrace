@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { reviewMetadata, valueProof, presentationSignature, presentationVerificationResult } from "./current-contract";
 
 /* Canonical CivicTrace workflow journey (T7-A).
  *
@@ -86,6 +87,8 @@ async function stubCanonicalApi(page: Page): Promise<void> {
     body: JSON.stringify(body),
   });
 
+  await page.route((url) => url.pathname === "/api/v1/cases/case-e2e/evidence-verifications",
+    (route) => route.fulfill(json({ items: [valueProof] })));
   let claimState = "ready_for_challenge";
   let challengeCompleted = false;
   let pkgN = 0;
@@ -98,6 +101,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
     requested_by: string; approved_by: string | null;
     snapshot_digest: string | null; manifest_digest: string | null; package_hash: string | null;
     signature: Record<string, unknown> | null; supersedes_package_id: string;
+    disclosure_current: boolean; disclosure_problems: string[];
   }[] = [];
   const decisions: { id: string; review_type: string; decision: string; reviewer: string }[] = [];
   let snapshot = null as { id: string; status: string; version_no: number } | null;
@@ -198,7 +202,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
   );
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1/readiness",
-    async (route) => route.fulfill(json({ unmet_gates: [], ready: true })),
+    async (route) => route.fulfill(json({ unmet_gates: [], ready: true, ...reviewMetadata(snapshot) })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/templates",
@@ -237,6 +241,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
       if (!row) return route.fulfill(json({ code: "not_found", detail: "Not found." }, 404));
       const body = (route.request().postDataJSON() ?? {}) as { reason?: string };
       if (kind === "confirm") {
+        expect(route.request().postDataJSON()).toMatchObject({ verification_id: valueProof.id });
         if (!String(body.reason ?? "").trim()) {
           return route.fulfill(json({ code: "invalid_confirmation", detail: "confirmation requires a reason" }, 422));
         }
@@ -261,7 +266,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
   );
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1/readiness/full",
-    async (route) => route.fulfill(json({ unmet_gates: [], ready: true })),
+    async (route) => route.fulfill(json({ unmet_gates: [], ready: true, ...reviewMetadata(snapshot) })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1/decisions",
@@ -284,7 +289,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
   );
   await page.route(
     (url) => url.pathname === "/api/v1/challenge/snap-1/freshness",
-    async (route) => route.fulfill(json({ fresh: true, reasons: [], status: snapshot?.status ?? "active" })),
+    async (route) => route.fulfill(json({ fresh: true, reasons: [], status: snapshot?.status ?? "active", ...reviewMetadata(snapshot) })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/challenge/snap-1/decide",
@@ -344,7 +349,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
         id: `pkg-${pkgN}`, claim_id: "claim-1", profile: "standard", status: "requested",
         error_code: null, requested_by: "tester", approved_by: null,
         snapshot_digest: null, manifest_digest: null, package_hash: null,
-        signature: null, supersedes_package_id: "",
+        signature: null, supersedes_package_id: "", disclosure_current: false, disclosure_problems: [],
       };
       packages.push(pkg);
       return route.fulfill(json(pkg, 201));
@@ -377,7 +382,8 @@ async function stubCanonicalApi(page: Page): Promise<void> {
       pkg.snapshot_digest = "snapdigest";
       pkg.manifest_digest = "manifestdigest";
       pkg.package_hash = "packagehash";
-      pkg.signature = { signed: true, key_id: "key-1" };
+      pkg.signature = presentationSignature;
+      pkg.disclosure_current = true;
       return route.fulfill(json(pkg));
     },
   );
@@ -389,16 +395,7 @@ async function stubCanonicalApi(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname === "/api/v1/exports/verify",
     async (route) =>
-      route.fulfill(json({
-        ok: true,
-        checks: [
-          { name: "zip_parse", pass: true, detail: "" },
-          { name: "layout", pass: true, detail: "" },
-        ],
-        errors: [],
-        warnings: [],
-        disclaimer: "verification attests integrity, never claim truth",
-      })),
+      route.fulfill(json(presentationVerificationResult)),
   );
 }
 
@@ -432,6 +429,7 @@ test("canonical workflow: source to verified export with manual review", async (
   await expect(page.getByTestId("link-lnk-1")).toBeVisible();
   await expect(page.getByTestId("link-status-lnk-1")).toContainText("proposed");
   await page.getByTestId("link-reason-lnk-1").fill("matches the invoice line");
+  await page.getByLabel("lnk-1 verification", { exact: true }).selectOption(valueProof.id);
   await page.getByTestId("link-confirm-lnk-1").click();
   await expect(page.getByTestId("link-status-lnk-1")).toContainText("confirmed");
   // Confirmed evidence carries its provenance.
@@ -474,6 +472,7 @@ test("canonical workflow: source to verified export with manual review", async (
   // approved is now export-eligible with no unmet gates.
   await expect(page.getByTestId("export-ready-state")).toContainText("ready for challenge review");
   await expect(page.getByTestId("redaction-red-1")).toBeVisible();
+  await page.getByTestId("redaction-approve-reason-red-1").fill("Reviewed the exact synthetic disclosure field");
   await page.getByTestId("redaction-approve-red-1").click();
   await expect(page.getByTestId("redaction-status-red-1")).toContainText("approved");
   await expect(page.getByTestId("export-proposed-redactions")).toContainText("0");
@@ -490,7 +489,7 @@ test("canonical workflow: source to verified export with manual review", async (
   await expect(page.getByTestId("package-provenance-pkg-1")).toContainText("packagehash");
   await page.getByTestId("package-download-pkg-1").click();
   await expect(page.getByTestId("package-verification-pkg-1")).toBeVisible();
-  await expect(page.getByTestId("package-verdict-pkg-1")).toContainText("Integrity holds");
+  await expect(page.getByTestId("package-verdict-pkg-1")).toContainText("Package integrity valid — signer not externally trusted.");
   await expect(page.getByTestId("package-disclaimer-pkg-1")).toContainText("never claim truth");
   // Integrity verification is never presented as claim truth.
   await expect(page.getByTestId("package-verdict-pkg-1")).not.toContainText(/finding/i);

@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { reviewMetadata } from "./current-contract";
 
 /* T4 challenge/review journeys with fully stubbed API data (no backend):
  * A. open claim from the review queue -> inspect readiness/gates ->
@@ -75,7 +76,7 @@ async function stubT4Api(page: Page): Promise<void> {
   );
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1/readiness/full",
-    async (route) => route.fulfill(json({ unmet_gates: [], ready: true })),
+    async (route) => route.fulfill(json({ unmet_gates: [], ready: true, ...reviewMetadata(state.snapshot) })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/claims/claim-1/requirements",
@@ -175,7 +176,7 @@ async function stubT4Api(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname === "/api/v1/challenge/snap-1/freshness",
     async (route) =>
-      route.fulfill(json({ fresh: true, reasons: [], status: state.snapshot?.status ?? "active" })),
+      route.fulfill(json({ fresh: true, reasons: [], status: state.snapshot?.status ?? "active", ...reviewMetadata(state.snapshot) })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/challenge/snap-1/decide",

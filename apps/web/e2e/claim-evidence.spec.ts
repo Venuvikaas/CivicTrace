@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { reviewMetadata, valueProof } from "./current-contract";
 
 /* T3 claim → evidence linking journey with fully stubbed API data:
  * open a claim -> requirements/coverage render -> pick a source version ->
@@ -68,6 +69,8 @@ async function stubT3Api(
   await page.addInitScript(() => {
     window.localStorage.setItem("civictrace.workspaceId", "ws-e2e");
   });
+  await page.route((url) => url.pathname === "/api/v1/cases/case-e2e/evidence-verifications",
+    (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [valueProof] }) }));
   const json = (body: unknown, status = 200) => ({
     status,
     contentType: "application/json",
@@ -157,8 +160,8 @@ async function stubT3Api(
       ),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/claims/claim-1/readiness",
-    async (route) => route.fulfill(json({ unmet_gates: ["no confirmed evidence links on the current version"] })),
+    (url) => url.pathname === "/api/v1/claims/claim-1/readiness/full",
+    async (route) => route.fulfill(json({ unmet_gates: ["no confirmed evidence links on the current version"], ready: false, ...reviewMetadata() })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/templates",
@@ -272,6 +275,7 @@ async function stubT3Api(
       if (!row) return route.fulfill(json({ code: "not_found", detail: "Not found." }, 404));
       const body = (route.request().postDataJSON() ?? {}) as { reason?: string; visual_verified?: boolean };
       if (kind === "confirm") {
+        expect(route.request().postDataJSON()).toMatchObject({ verification_id: valueProof.id });
         if (opts.failConfirm || !String(body.reason ?? "").trim()) {
           return route.fulfill(json({ code: "invalid_confirmation", detail: "confirmation requires a reason" }, 422));
         }
@@ -318,6 +322,7 @@ test("T3 journey: open claim, select region, propose with role, confirm", async 
   expect(provenance).toContain("reg-1");
 
   await page.getByTestId("link-reason-lnk-1").fill("matches the invoice line");
+  await page.getByLabel("lnk-1 verification", { exact: true }).selectOption(valueProof.id);
   await page.getByTestId("link-confirm-lnk-1").click();
   await expect(page.getByTestId("link-status-lnk-1")).toContainText("confirmed");
   await expect(page.getByTestId("link-message-lnk-1")).toContainText("link confirmed");
@@ -336,6 +341,7 @@ test("T3 failed confirmation never looks successful", async ({ page }) => {
   await expect(page.getByTestId("link-lnk-1")).toBeVisible();
 
   await page.getByTestId("link-reason-lnk-1").fill("looks right");
+  await page.getByLabel("lnk-1 verification", { exact: true }).selectOption(valueProof.id);
   await page.getByTestId("link-confirm-lnk-1").click();
   await expect(page.getByText(/invalid_confirmation/)).toBeVisible();
   await expect(page.getByTestId("link-status-lnk-1")).toContainText("proposed");

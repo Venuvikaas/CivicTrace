@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+// Current P1 controls return no selected proof/control in this provisional fixture.
 
 /* Evidence-tools slice: explicitly stubbed UI regression across the five
  * Case Ledger evidence routes, not live-backend evidence. Screenshots are written to
@@ -92,6 +93,10 @@ async function stubEvidenceApi(page: Page): Promise<string[]> {
       await route.fulfill(json({ code: "missing_ui_stub", detail: request }, 501));
     },
   );
+  for (const endpoint of ["evidence-verifications", "controlling-decisions"]) {
+    await page.route((url) => url.pathname === `/api/v1/cases/case-e2e/${endpoint}`,
+      (route) => route.fulfill(json({ items: [] })));
+  }
   await page.route(
     (url) => url.pathname === "/api/v1/ai/operations",
     async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
