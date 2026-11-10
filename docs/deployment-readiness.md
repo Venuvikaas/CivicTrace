@@ -26,8 +26,9 @@ has been selected on the user's behalf.
 
 The model comparison is development evidence on 30 queries: fused recall@5/MRR
 0.9111/0.8222, real embedding 0.6333/0.6167, fusion plus real reranker
-0.9111/0.8556. The repeated clean-commit runs reproduce quality metrics and corpus
-handle order. The higher MRR does not satisfy the existing 0.05 recall-gain and
+0.9111/0.8556. The repeated clean-commit runs reproduce aggregate and per-query quality metrics.
+Candidate handles/order were not exported, so full ranking-order repeatability
+is not claimed. The higher MRR does not satisfy the existing 0.05 recall-gain and
 confidence requirement. Default serving/model registry state remains unchanged.
 
 ## Actual final preflight
