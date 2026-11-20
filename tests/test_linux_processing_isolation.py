@@ -145,6 +145,7 @@ def test_normal_native_pdf_extraction_uses_same_strict_boundary():
         content = document.tobytes()
     response, facts = invoke(make_request("extract", content, "application/pdf"))
     assert facts.backend == "strict"
+    assert response.payload["processors"]["pymupdf_layout"] == "disabled"
     assert any("Synthetic isolated PDF" in s["raw"] for s in response.payload["spans"])
 
 

@@ -62,6 +62,10 @@ _PAREN_TEXT = re.compile(rb"\(([^()]{1,400})\)")
 try:
     import fitz as fitz  # type: ignore[import-untyped]  # Explicit appliance export.
 
+    # Optional layout inference is outside this native extraction profile.
+    # PyMuPDF 2.1 defers its ONNX initialization so it can be disabled safely.
+    if hasattr(fitz, "use_layout"):
+        fitz.use_layout(False)
     _HAS_PYMUPDF = True
 except ImportError:
     fitz = None

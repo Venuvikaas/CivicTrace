@@ -69,6 +69,7 @@ def explicit_synthetic_processing(request):  # type: ignore[no-untyped-def]
     if request.module.__name__ in {
         "tests.test_processing_boundary",
         "tests.test_linux_processing_isolation",
+        "tests.test_linux_processing_output_rejection",
     }:
         yield
         return

@@ -201,9 +201,9 @@ def container_arguments(name: str, image: str) -> list[str]:
         "--log-driver=none",
         "--http-proxy=false",
         "--unsetenv-all",
+        # Podman rejects DNS options with network=none; the private namespace has no egress.
         "--network=none",
         "--hostname=civictrace-processor",
-        "--dns=none",
         "--read-only",
         "--read-only-tmpfs=false",
         "--user=65532:65532",

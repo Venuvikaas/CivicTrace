@@ -1,0 +1,6 @@
+# Test-only compromised processor; never select these images for application use.
+ARG PROCESSOR_IMAGE
+FROM ${PROCESSOR_IMAGE}
+COPY --chmod=0644 guard_worker.py /opt/processor/civictrace/infrastructure/_guard_worker.py
+COPY --chmod=0644 adversarial_worker.py /opt/processor/civictrace/infrastructure/processor_worker.py
+COPY --chmod=0644 attack.json /opt/processor/attack.json

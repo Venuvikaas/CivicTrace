@@ -182,6 +182,7 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
         "unavailable": unavailable,
         "processors": {
             "pymupdf": importlib.metadata.version("pymupdf"),
+            "pymupdf_layout": "disabled",
             "ocr": "heuristic-unavailable",
             "isolation": "rootless-podman" if strict else "UNCONFINED-SYNTHETIC-ONLY",
         },
