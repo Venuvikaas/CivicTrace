@@ -2,8 +2,10 @@
 
 See ADR027 and `docs/processing-boundary-inventory.md`. The implementation target is
 **local rootless Podman 5.x on Linux, cgroup v2 with delegated CPU/memory/PID controls,
-user namespaces/subuid/subgid ranges and seccomp**. The Windows development machine
-has no suitable runtime; actual Linux confinement remains **unverified/BLOCKED**.
+user namespaces/subuid/subgid ranges and seccomp**. The native Windows application remains fail closed. The repaired Linux follow-up
+passed **27 actual probes, 0 failed, 0 skipped** on 21 November 2026; see
+[the measured WSL2 record](../verification/linux-containment-2026-11-21.md).
+Each different host/image still requires its own complete actual gate.
 Do not infer containment from an ordinary subprocess, container arguments, mocks,
 WSL's presence, a successful import or synthetic compatibility tests.
 
@@ -27,9 +29,11 @@ export CIVICTRACE_PROCESSING_ISOLATION=strict
 python -B scripts/verify_processing_isolation.py
 ```
 
-The Containerfile pins Python 3.12.10, PyMuPDF 2.0 and Pydantic 2.14.1 to the observed
-development versions. The image build, Linux wheel availability, dependency/kernel
-security review and actual runtime compatibility were **not executed on this host**.
+The Containerfile pins Python 3.12.10, PyMuPDF 2.1 and Pydantic 2.14.1. The repaired
+WSL2 build and actual strict gate were executed; optional ONNX layout inference is
+explicitly disabled and recorded in processor provenance. Code readability is
+independent of the checkout umask. Independent dependency/kernel security review
+remains open; exact identities and observed controls are in the measured record.
 The base tag is not a production image attestation; review/pin the resulting image,
 SBOM, base digest, patches and native libraries before deployment. Jobs never build,
 pull images, install dependencies, download model weights or select executables.
@@ -189,7 +193,9 @@ jobs still have no network, implicit pull, host mount, inherited app secret or r
 socket. The pinned base/library compatibility, full image review/SBOM and actual Linux
 enforcement must be measured on this host, not inferred from the Windows history.
 
-Keep any resulting implementation repairs uncommitted on the dedicated acceptance
-follow-up branch until reviewed/explicitly authorized for another checkpoint. Record
+Keep repairs scoped to a dedicated acceptance follow-up branch and review them
+before checkpointing. The 21 November task explicitly authorizes committing and
+pushing after all required acceptance gates pass; it does not authorize a merge
+or deployment. Record
 the failure first, add a regression and rerun only affected application/P1 paths; do
 not weaken an assertion or rerun every historical suite without a reason.

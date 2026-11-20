@@ -1,0 +1,10 @@
+aardvark-dns	1.4.0-5
+conmon	2.1.10+ds1-1build2
+fuse-overlayfs	1.13-1
+golang-github-containers-common	0.57.4+ds1-2ubuntu0.2
+libseccomp2	2.5.5-1ubuntu3.1
+netavark	1.4.0-4
+passt	0.0~git20240220.1e6f92b-1
+runc	1.3.4-0ubuntu1~24.04.1
+slirp4netns	1.2.1-1build2
+uidmap	1:4.13+dfsg1-4ubuntu3.2

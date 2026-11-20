@@ -1,0 +1,35 @@
+import importlib.metadata,json,os,signal,sys,time
+from pathlib import Path
+sys.path.insert(0,'/opt/processor')
+from civictrace.infrastructure.processor_worker import _strict_startup
+_strict_startup()
+def counters(name):
+    return {k:int(v) for k,v in (line.split() for line in Path('/sys/fs/cgroup',name).read_text().splitlines())}
+before=counters('cpu.stat'); deadline=time.monotonic()+1.5; children=[]
+for _ in range(4):
+    child=os.fork()
+    if child==0:
+        while time.monotonic()<deadline:
+            pass
+        os._exit(0)
+    children.append(child)
+for child in children:
+    _,status=os.waitpid(child,0)
+    assert status==0
+cpu_after=counters('cpu.stat')
+assert cpu_after['nr_throttled']>before['nr_throttled']
+memory_before=counters('memory.events')
+child=os.fork()
+if child==0:
+    retained=[bytearray(64*1024*1024) for _ in range(20)]
+    os._exit(3)
+_,status=os.waitpid(child,0)
+memory_after=counters('memory.events')
+assert os.WIFSIGNALED(status) and os.WTERMSIG(status)==signal.SIGKILL
+assert memory_after['oom_kill']>memory_before['oom_kill']
+assert Path('/sys/fs/cgroup/memory.swap.max').read_text().strip()=='0'
+assert Path('/sys/fs/cgroup/memory.swap.current').read_text().strip()=='0'
+mounts=[line for line in Path('/proc/self/mountinfo').read_text().splitlines() if line.split()[4] in {'/','/tmp','/dev','/dev/shm'}]
+tmp=next(line for line in mounts if line.split()[4]=='/tmp')
+assert {'rw','noexec','nodev','nosuid'}<=set(tmp.split()[5].split(','))
+print(json.dumps({'cpu_before':before,'cpu_after':cpu_after,'memory_before':memory_before,'memory_after':memory_after,'memory_child_signal':os.WTERMSIG(status),'memory_peak':Path('/sys/fs/cgroup/memory.peak').read_text().strip(),'memory_swap_max':Path('/sys/fs/cgroup/memory.swap.max').read_text().strip(),'memory_swap_current':Path('/sys/fs/cgroup/memory.swap.current').read_text().strip(),'mounts':mounts,'packages':sorted([{'name':d.metadata['Name'],'version':d.version} for d in importlib.metadata.distributions()],key=lambda d:d['name']),'result':'passed'}))

@@ -1,5 +1,20 @@
 # CivicTrace deployment-readiness handoff
 
+## Linux follow-up — 21 November 2026
+
+The repaired dedicated branch `p1/linux-containment-acceptance-20261121`, code
+`714c2814b9adb9670a0da408d5fc44612941a216`, now passes the actual strict Linux gate: **27/0/0**.
+Three real-container malformed/forged-output atomic-rejection checks, actual
+resource counters and 46 affected application checks also pass. See
+[Linux acceptance](verification/linux-containment-2026-11-21.md). This result applies
+to that follow-up and pinned image; aa221bf was preserved and no main merge occurred.
+
+Actual production PostgreSQL, broker/session Redis, real provider-neutral OIDC,
+TLS/secrets, independent-cluster backup/PITR/signing-key recovery, image security
+and independent release review remain open. The dated handoff below is retained
+as its original historical record. No deployment or publication is accepted.
+
+
 10 November 2026. Latest verified code checkpoint:
 **5ba48df9a91db52ffa6f82fe75ab779e09b5152b**. Local follow-up branch:
 p3/deployment-readiness-handoff. No remote push, shared merge or deployment.

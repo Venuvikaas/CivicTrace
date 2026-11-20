@@ -1,0 +1,6 @@
+gpg: Signature made Tue Nov 10 19:41:26 2026 UTC
+gpg:                using RSA key DE8B74AD67CA2C1D2F56C4EEEB145DD938A3CAF2
+gpg: Good signature from "Paul Holzinger <pholzing@redhat.com>" [unknown]
+gpg: WARNING: This key is not certified with a trusted signature!
+gpg:          There is no indication that the signature belongs to the owner.
+Primary key fingerprint: DE8B 74AD 67CA 2C1D 2F56  C4EE EB14 5DD9 38A3 CAF2

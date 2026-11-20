@@ -1,0 +1,60 @@
+{
+  "host_config": {
+    "Privileged": false,
+    "ReadonlyRootfs": true,
+    "NetworkMode": "none",
+    "UsernsMode": "private",
+    "PidMode": "private",
+    "IpcMode": "private",
+    "CgroupMode": "private",
+    "Memory": 536870912,
+    "MemorySwap": 536870912,
+    "PidsLimit": 32,
+    "CpuPeriod": 100000,
+    "CpuQuota": 100000,
+    "CapAdd": [],
+    "CapDrop": [
+      "CAP_CHOWN",
+      "CAP_DAC_OVERRIDE",
+      "CAP_FOWNER",
+      "CAP_FSETID",
+      "CAP_KILL",
+      "CAP_NET_BIND_SERVICE",
+      "CAP_SETFCAP",
+      "CAP_SETGID",
+      "CAP_SETPCAP",
+      "CAP_SETUID",
+      "CAP_SYS_CHROOT"
+    ],
+    "SecurityOpt": [
+      "no-new-privileges"
+    ],
+    "Tmpfs": {
+      "/tmp": "rw,noexec,nosuid,nodev,size=67108864,mode=1777,rprivate,tmpcopyup"
+    },
+    "Ulimits": [
+      {
+        "Name": "RLIMIT_NOFILE",
+        "Soft": 64,
+        "Hard": 64
+      },
+      {
+        "Name": "RLIMIT_CORE",
+        "Soft": 0,
+        "Hard": 0
+      },
+      {
+        "Name": "RLIMIT_FSIZE",
+        "Soft": 12582912,
+        "Hard": 12582912
+      },
+      {
+        "Name": "RLIMIT_NPROC",
+        "Soft": 31137,
+        "Hard": 31137
+      }
+    ]
+  },
+  "user": "65532:65532",
+  "mounts": []
+}

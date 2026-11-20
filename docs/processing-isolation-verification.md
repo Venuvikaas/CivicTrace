@@ -1,5 +1,20 @@
 # P1 processing isolation — execution ledger
 
+## Actual Linux follow-up — 21 November 2026
+
+**27 actual strict containment passes, 0 failed, 0 skipped** on repaired code
+`714c2814b9adb9670a0da408d5fc44612941a216` (`p1/linux-containment-acceptance-20261121`), with
+Podman 5.8.10 rootless in Ubuntu 24.04.5/WSL2. Three real poisoned-container output
+checks and 46 affected application regressions also pass; kernel counters prove
+CPU throttling, 512 MiB OOM enforcement and zero swap.
+
+See the [complete measured record](verification/linux-containment-2026-11-21.md)
+for image/base identity, corrections, commands, per-control evidence, retained
+limitations and remaining production/independent-review gates. The frozen aa221bf
+RC and Windows checkout were not changed or merged. The records below describe
+the earlier Windows state; their blocked/skipped results remain historical.
+
+
 The original Windows build/verification history below is retained. The later
 [checkpoint and Linux acceptance follow-up](#checkpoint-and-linux-acceptance-follow-up)
 records the pushed implementation SHA and the fresh host/gate assessment.
