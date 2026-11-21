@@ -70,6 +70,7 @@ def explicit_synthetic_processing(request):  # type: ignore[no-untyped-def]
         "tests.test_processing_boundary",
         "tests.test_linux_processing_isolation",
         "tests.test_linux_processing_output_rejection",
+        "tests.test_real_service_recovery",
     }:
         yield
         return
