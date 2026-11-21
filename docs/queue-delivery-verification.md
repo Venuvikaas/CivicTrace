@@ -1,5 +1,17 @@
 # P2 durable delivery — local implementation checkpoint
 
+## Actual local Linux follow-up — 21 November 2026
+
+Verified code `34f13524003cb49466667c75fee9636121f1f8e2` on
+`p2/real-service-recovery-20261121` now passes **9 actual Redis/PostgreSQL process
+recovery cases, 428 PostgreSQL role/RLS checks and 27 strict Linux containment
+probes**, all without failures/errors/skips. Nine context-bound audit chains and
+all original-byte assertions pass. See the [measured follow-up](verification/real-service-recovery-2026-11-21.md)
+for immutable images, real clock delays, credential separation, commands and limits.
+The local broker uses authenticated plaintext loopback; production TLS/ACLs, real
+OIDC/session infrastructure, recovery infrastructure and independent review stay open.
+The original stub-transport record below remains historical, not relabeled evidence.
+
 Date: 10 November 2026. Parent 1234d0f; branch p2/queue-delivery-reliability.
 Implementation and self-review under the Sol handoff; independent acceptance
 remains a separate gate. See ADR032 and docs/runbooks/queue-delivery.md.

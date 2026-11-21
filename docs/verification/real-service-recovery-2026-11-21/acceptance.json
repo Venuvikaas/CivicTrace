@@ -1,0 +1,173 @@
+{
+  "base_commit": "379fc13ebdfd39cf16c52bbbcfe80c446d819ec6",
+  "branch": "p2/real-service-recovery-20261121",
+  "profile": "local-disposable-test-fixtures",
+  "counts": {
+    "live_services": {
+      "tests": 9,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "postgres_roles": {
+      "tests": 428,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "containment": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "postgres_version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "redis_version": "7.4.12",
+  "redis_aof_enabled": 1,
+  "redis_tls": false,
+  "redis_authentication": true,
+  "production_acceptance": false,
+  "independent_certification": false,
+  "roles": [
+    {
+      "role": "ct_identity",
+      "superuser": false,
+      "bypass_rls": false,
+      "createdb": false,
+      "createrole": false,
+      "can_login": true,
+      "inherit": false
+    },
+    {
+      "role": "ct_maintenance",
+      "superuser": false,
+      "bypass_rls": false,
+      "createdb": false,
+      "createrole": false,
+      "can_login": true,
+      "inherit": false
+    },
+    {
+      "role": "ct_migrator",
+      "superuser": false,
+      "bypass_rls": false,
+      "createdb": false,
+      "createrole": false,
+      "can_login": true,
+      "inherit": false
+    },
+    {
+      "role": "ct_owner",
+      "superuser": false,
+      "bypass_rls": false,
+      "createdb": false,
+      "createrole": false,
+      "can_login": false,
+      "inherit": true
+    },
+    {
+      "role": "ct_runtime",
+      "superuser": false,
+      "bypass_rls": false,
+      "createdb": false,
+      "createrole": false,
+      "can_login": true,
+      "inherit": false
+    }
+  ],
+  "containers": {
+    "postgres": {
+      "id": "c6d0bff28d992d91c055948d02183e4c99994bafde159ae81020acc44b13c9cb",
+      "image": "39d36505873241b90584a61078c0a3af0a226a363854fcc2d722a72ce7a00500",
+      "user": "999:999",
+      "running": true,
+      "host_config": {
+        "Privileged": false,
+        "ReadonlyRootfs": true,
+        "NetworkMode": "slirp4netns",
+        "PortBindings": {
+          "5432/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "43335"
+            }
+          ]
+        },
+        "Memory": 1073741824,
+        "MemorySwap": 1073741824,
+        "PidsLimit": 128,
+        "CpuQuota": 100000,
+        "SecurityOpt": [
+          "no-new-privileges"
+        ],
+        "CapDrop": [
+          "CAP_CHOWN",
+          "CAP_DAC_OVERRIDE",
+          "CAP_FOWNER",
+          "CAP_FSETID",
+          "CAP_KILL",
+          "CAP_NET_BIND_SERVICE",
+          "CAP_SETFCAP",
+          "CAP_SETGID",
+          "CAP_SETPCAP",
+          "CAP_SETUID",
+          "CAP_SYS_CHROOT"
+        ]
+      },
+      "unit": "civictrace-fixture-c6d0bff28d992d91c055948d.service",
+      "unit_state": "active"
+    },
+    "redis": {
+      "id": "2ae7a7334cf308ee3f0e9e8bee7d5735e94f3d8960ae41949608923b993bd056",
+      "image": "3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa",
+      "user": "0:0",
+      "running": true,
+      "host_config": {
+        "Privileged": false,
+        "ReadonlyRootfs": true,
+        "NetworkMode": "slirp4netns",
+        "PortBindings": {
+          "6379/tcp": [
+            {
+              "HostIp": "127.0.0.1",
+              "HostPort": "60593"
+            }
+          ]
+        },
+        "Memory": 268435456,
+        "MemorySwap": 268435456,
+        "PidsLimit": 128,
+        "CpuQuota": 100000,
+        "SecurityOpt": [
+          "no-new-privileges"
+        ],
+        "CapDrop": [
+          "CAP_CHOWN",
+          "CAP_DAC_OVERRIDE",
+          "CAP_FOWNER",
+          "CAP_FSETID",
+          "CAP_KILL",
+          "CAP_NET_BIND_SERVICE",
+          "CAP_SETFCAP",
+          "CAP_SETGID",
+          "CAP_SETPCAP",
+          "CAP_SETUID",
+          "CAP_SYS_CHROOT"
+        ]
+      },
+      "unit": "civictrace-fixture-2ae7a7334cf308ee3f0e9e8b.service",
+      "unit_state": "active"
+    }
+  },
+  "verified_code_commit": "34f13524003cb49466667c75fee9636121f1f8e2",
+  "observation": "Running service metadata captured after validation, before controlled shutdown",
+  "windows_preservation": {
+    "head": "aa221bf6b42c3eb1ea4144978cca7bcd9dd95569",
+    "branch": "p3/deployment-readiness-handoff",
+    "working_tree": "clean",
+    "protected_files": 30,
+    "hash_comparison": "unchanged",
+    "sqlite_companions": []
+  }
+}

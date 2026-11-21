@@ -58,6 +58,12 @@ Changing those historical records requires a separate provenance-aware procedure
 
 ## Evidence and limits
 
+21 November follow-up: the [actual local service record](../verification/real-service-recovery-2026-11-21.md)
+now measures 9 real Redis/PostgreSQL process cases, 428 SQL role/RLS checks and
+27 strict containment probes. All pass without skips. Production TLS/ACLs, real
+identity/session services, HA/recovery infrastructure and independent review remain
+separate gates. The original implementation evidence below is historical.
+
 See queue-delivery-verification.md and the queue-delivery runbook. Actual PostgreSQL
 tests exercise restricted maintenance/runtime/identity separation. Redis transport
 tests use real Dramatiq producer code with an explicit stub transport. They are

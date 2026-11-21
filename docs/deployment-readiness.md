@@ -1,5 +1,17 @@
 # CivicTrace deployment-readiness handoff
 
+## Local real-service follow-up — 21 November 2026
+
+Code `34f13524003cb49466667c75fee9636121f1f8e2`, branch
+`p2/real-service-recovery-20261121`: **9 actual Redis/restricted-PostgreSQL process
+checks, 428 PostgreSQL role/RLS checks and 27 strict containment probes pass**,
+with no failures/errors/skips. See [the measured service record](verification/real-service-recovery-2026-11-21.md).
+Queued cancellation/revocation, real acknowledgement/commit gaps, unchanged
+60/80-second recovery timing, finite attempts and immutable originals/audits are
+exercised on owned local fixtures. This does not accept production Redis TLS/ACLs,
+real provider-neutral OIDC/session infrastructure, PITR/key recovery, HA or
+independent review. No main merge or deployment occurs. Earlier dated records follow.
+
 ## Linux follow-up — 21 November 2026
 
 The repaired dedicated branch `p1/linux-containment-acceptance-20261121`, code
@@ -13,7 +25,6 @@ Actual production PostgreSQL, broker/session Redis, real provider-neutral OIDC,
 TLS/secrets, independent-cluster backup/PITR/signing-key recovery, image security
 and independent release review remain open. The dated handoff below is retained
 as its original historical record. No deployment or publication is accepted.
-
 
 10 November 2026. Latest verified code checkpoint:
 **5ba48df9a91db52ffa6f82fe75ab779e09b5152b**. Local follow-up branch:

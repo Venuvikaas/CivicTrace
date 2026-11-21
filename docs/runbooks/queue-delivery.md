@@ -82,6 +82,22 @@ exhaustion. Require durable original/audit preservation and no duplicate imports
 Observe both services running after recovery. A stub transport or a green SQL test
 is not real Redis acceptance. Do not clear a shared Redis database for a drill.
 
-Actual Linux containment (27 executed probes), real identity/session infrastructure,
-container/deployment acceptance and independent review remain separate release
-requirements. Local evidence is in ../queue-delivery-verification.md.
+The local Linux containment gate now passes all 27 probes; see the measured record
+below. Real identity/session infrastructure, deployment acceptance and independent
+review remain separate release requirements.
+
+## Owned local real-service gate
+
+For disposable Linux-only development verification, use
+`scripts/disposable_services.py` with already-local immutable PostgreSQL/Redis image
+IDs and a new native temporary parent. The helper verifies ownership/loopback/image
+bindings before lifecycle actions, uses private generated test credentials, and
+keeps rootless network helpers in independent transient user services.
+`scripts/verify_service_recovery.py --state <owned-state.json>` requires actual
+services, the strict processing appliance and exactly 9 passing cases with no skips.
+Use `resume` / `stop --state ...` to operate only the guarded owned fixtures.
+
+The [21 November measured record](../verification/real-service-recovery-2026-11-21.md)
+contains exact commands, 9 live / 428 SQL / 27 containment results and all limits.
+These loopback fixtures do not accept production TLS/ACLs, real OIDC/session
+infrastructure, multi-host failover or independent security/release review.
