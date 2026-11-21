@@ -1,0 +1,954 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="365" failures="0" errors="0" time="23.502597072">
+    <testsuite name="next.config.test.ts" timestamp="2026-11-21T12:58:29.079Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.03012854">
+        <testcase classname="next.config.test.ts" name="default transport uses loopback and has no rewrite bypass" time="0.023727809">
+        </testcase>
+        <testcase classname="next.config.test.ts" name="explicit API origin is preserved" time="0.001683925">
+        </testcase>
+        <testcase classname="next.config.test.ts" name="malformed configuration gives actionable error" time="0.002556166">
+        </testcase>
+    </testsuite>
+    <testsuite name="status.test.ts" timestamp="2026-11-21T12:58:29.080Z" hostname="DESKTOP-FME15ON" tests="1" failures="0" errors="0" skipped="0" time="0.02001971">
+        <testcase classname="status.test.ts" name="status page renders boot marker" time="0.017820656">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/EvidenceValueVerification.test.tsx" timestamp="2026-11-21T12:58:29.081Z" hostname="DESKTOP-FME15ON" tests="8" failures="0" errors="0" skipped="0" time="1.425562248">
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="creates only on explicit request with the strict DTO, then requires explicit selection of a current durable record" time="0.761799545">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="lists stale and nonvisual records honestly and rejects unrelated target proofs" time="0.120773042">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="server rejection stale_verification never creates selected/verified state" time="0.116231487">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="server rejection verification_value_mismatch never creates selected/verified state" time="0.130085841">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="server rejection correction_target_mismatch never creates selected/verified state" time="0.063900312">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="server rejection integrity_schema_required never creates selected/verified state" time="0.072035692">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="changing targets aborts a pending verification and drops its late response" time="0.053905513">
+        </testcase>
+        <testcase classname="components/EvidenceValueVerification.test.tsx" name="uses newly committed callbacks without refetching or clearing proof on callback-only changes" time="0.102618247">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/ExactControlSelection.test.tsx" timestamp="2026-11-21T12:58:29.082Z" hostname="DESKTOP-FME15ON" tests="2" failures="0" errors="0" skipped="0" time="0.55480773">
+        <testcase classname="components/ExactControlSelection.test.tsx" name="a changed target clears its control draft and drops late history/write responses (201)" time="0.413429703">
+        </testcase>
+        <testcase classname="components/ExactControlSelection.test.tsx" name="a changed target clears its control draft and drops late history/write responses (409)" time="0.137828968">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/ai-availability.test.tsx" timestamp="2026-11-21T12:58:29.082Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.078020351">
+        <testcase classname="lib/ai-availability.test.tsx" name="AiAvailabilityBanner &gt; hidden when the operations registry loads" time="0.04167011">
+        </testcase>
+        <testcase classname="lib/ai-availability.test.tsx" name="AiAvailabilityBanner &gt; visible with the backend reason when operations fail" time="0.022281494">
+        </testcase>
+        <testcase classname="lib/ai-availability.test.tsx" name="AiAvailabilityBanner &gt; visible when the registry is empty" time="0.006785149">
+        </testcase>
+        <testcase classname="lib/ai-availability.test.tsx" name="AiAvailabilityBanner &gt; renders nothing without a workspace" time="0.003643789">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/api-state.test.tsx" timestamp="2026-11-21T12:58:29.083Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.165533101">
+        <testcase classname="lib/api-state.test.tsx" name="ApiErrorView &gt; proxy/server failures include actionable startup help" time="0.155427159">
+        </testcase>
+        <testcase classname="lib/api-state.test.tsx" name="ApiErrorView &gt; 403 renders access denied, not a bare status" time="0.003007641">
+        </testcase>
+        <testcase classname="lib/api-state.test.tsx" name="ApiErrorView &gt; 401 renders the sign-in prompt" time="0.00246046">
+        </testcase>
+        <testcase classname="lib/api-state.test.tsx" name="ApiErrorView &gt; network failure renders retryable state" time="0.002390848">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/api.test.ts" timestamp="2026-11-21T12:58:29.084Z" hostname="DESKTOP-FME15ON" tests="15" failures="0" errors="0" skipped="0" time="0.03551439">
+        <testcase classname="lib/api.test.ts" name="apiFetch success &gt; GET resolves parsed JSON against the same-origin base" time="0.004890243">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch success &gt; POST serializes JSON with content type" time="0.008400499">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch success &gt; ArrayBuffer passes through without JSON encoding" time="0.005055374">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch success &gt; backend-issued /api/v1 upload_url is not double-prefixed" time="0.000953731">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch success &gt; empty responses resolve to undefined" time="0.001945282">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch errors &gt; RFC 9457 403 decodes status, code, detail, correlation id" time="0.001216543">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch errors &gt; 401 surfaces unauthorized even with a generic problem code" time="0.000601423">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch errors &gt; non-JSON error bodies are handled safely" time="0.00049211">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch errors &gt; network failure maps to status 0 network_error" time="0.001020782">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; production strips every development header source" time="0.002110566">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; production rejects fake bearer without sending it" time="0.002226553">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; network errors cannot echo supplied token values" time="0.000663681">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; no identity headers by default" time="0.000598784">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; explicit dev identity attaches test headers" time="0.000471472">
+        </testcase>
+        <testcase classname="lib/api.test.ts" name="apiFetch auth headers &gt; bearer token from callback and per-request override" time="0.000485715">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/app-shell.test.tsx" timestamp="2026-11-21T12:58:29.085Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.410248434">
+        <testcase classname="lib/app-shell.test.tsx" name="AppShell &gt; renders nav, workspace identity, case placeholder, and content" time="0.059623739">
+            <system-err>
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="lib/app-shell.test.tsx" name="AppShell &gt; renders case navigation once inside a case scope" time="0.013057153">
+            <system-err>
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="lib/app-shell.test.tsx" name="AppShell &gt; direct case routes resolve the active case and section from the pathname" time="0.324638761">
+            <system-err>
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="lib/app-shell.test.tsx" name="AppShell &gt; new-case route does not invent a case navigation context" time="0.008226168">
+            <system-err>
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to WorkspaceAiBanner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/browser-csrf.test.ts" timestamp="2026-11-21T12:58:29.087Z" hostname="DESKTOP-FME15ON" tests="1" failures="0" errors="0" skipped="0" time="0.007715136">
+        <testcase classname="lib/browser-csrf.test.ts" name="a browser CSRF secret is attached only to same-origin unsafe API calls" time="0.005651644">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/public-request.test.ts" timestamp="2026-11-21T12:58:29.087Z" hostname="DESKTOP-FME15ON" tests="15" failures="0" errors="0" skipped="0" time="0.028936633">
+        <testcase classname="lib/public-request.test.ts" name="the public origin comes from configuration while callback path and query survive" time="0.018430254">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;host&quot;:&quot;foreign.test&quot;}" time="0.001387298">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;host&quot;:&quot;civictrace.test@foreign.test&quot;}" time="0.000640592">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;host&quot;:&quot;civictrace.test/ignored&quot;}" time="0.000613339">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;host&quot;:&quot;civictrace.test,foreign.test&quot;}" time="0.000603832">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;host&quot;:&quot;&quot;}" time="0.000429056">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;x-forwarded-host&quot;:&quot;foreign.test&quot;}" time="0.000373136">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;x-forwarded-host&quot;:&quot;&quot;}" time="0.000378055">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;x-forwarded-proto&quot;:&quot;http&quot;}" time="0.000468777">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;x-forwarded-proto&quot;:&quot;https,http&quot;}" time="0.000508222">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="inconsistent ingress metadata refuses before the handler: {&quot;x-forwarded-proto&quot;:&quot;&quot;}" time="0.000331393">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="valid authority case/default port are normalized without trusting other forwarded headers" time="0.000585703">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="binary request streams, method, origin and cancellation signal survive adaptation" time="0.001254345">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="disabled browser auth preserves the original development request" time="0.000244087">
+        </testcase>
+        <testcase classname="lib/public-request.test.ts" name="configuration and downstream errors are sanitized" time="0.000474041">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/server-api-proxy.test.ts" timestamp="2026-11-21T12:58:29.089Z" hostname="DESKTOP-FME15ON" tests="7" failures="0" errors="0" skipped="0" time="0.058635083">
+        <testcase classname="lib/server-api-proxy.test.ts" name="production transport strips fake credentials, development and hop-by-hop headers" time="0.04355751">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 401 is preserved, never empty success" time="0.003573366">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 403 is preserved, never empty success" time="0.001667334">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 404 is preserved, never empty success" time="0.001074145">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 422 is preserved, never empty success" time="0.001229414">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="development forwards explicit identities; real bearers and stream bodies reach only configured origin" time="0.002687205">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="network/configuration failures never echo secrets" time="0.001329471">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/server-api-session.test.ts" timestamp="2026-11-21T12:58:29.090Z" hostname="DESKTOP-FME15ON" tests="6" failures="0" errors="0" skipped="0" time="0.062487694">
+        <testcase classname="lib/server-api-session.test.ts" name="cookie sessions select server credentials and strip all browser credential/cookie metadata" time="0.045853099">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="session denial 401 stops before forwarding any body" time="0.00276312">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="session denial 403 stops before forwarding any body" time="0.001410034">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="an unavailable session store cannot fall back to a supplied bearer" time="0.003977403">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="upstream 401 is preserved and only 401 revokes a browser session" time="0.002751085">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="upstream 403 is preserved and only 401 revokes a browser session" time="0.001710181">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/workspace-context.test.tsx" timestamp="2026-11-21T12:58:29.091Z" hostname="DESKTOP-FME15ON" tests="11" failures="0" errors="0" skipped="0" time="0.417616671">
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; server render gates workspace-dependent pages before hydration" time="0.010536007">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; missing selection never mounts a dependent page" time="0.061291268">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; storage-only navigation and refresh mount safely after hydration" time="0.008364365">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; switch unmounts the old page and persists replacement across refresh" time="0.278181074">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; renders setup prompt when no workspace is set" time="0.004722039">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; confirmed workspace shows badge and persists to storage" time="0.014633436">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; initialWorkspaceId seeds context without prompting" time="0.004022128">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; stored workspace hydrates on mount" time="0.007519263">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="WorkspaceProvider &gt; useWorkspace outside the provider throws" time="0.012431003">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="CaseScope &gt; case id is provided once and consumed with the workspace" time="0.007564692">
+        </testcase>
+        <testcase classname="lib/workspace-context.test.tsx" name="CaseScope &gt; missing case renders the nav placeholder, not section links" time="0.002954598">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/workspace-store.test.ts" timestamp="2026-11-21T12:58:29.093Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.009425997">
+        <testcase classname="lib/workspace-store.test.ts" name="SSR never reads storage and clearing cannot resurrect the initial default" time="0.003267647">
+        </testcase>
+        <testcase classname="lib/workspace-store.test.ts" name="storage failure preserves explicit in-memory selection and clearing" time="0.001398737">
+        </testcase>
+        <testcase classname="lib/workspace-store.test.ts" name="cross-tab storage changes notify mounted readers and cleanup removes the listener" time="0.001967219">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/page.test.tsx" timestamp="2026-11-21T12:58:29.093Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.213600929">
+        <testcase classname="app/cases/page.test.tsx" name="CasesPage &gt; renders the register rows with a link into each case workspace" time="0.063727579">
+        </testcase>
+        <testcase classname="app/cases/page.test.tsx" name="CasesPage &gt; empty register keeps the membership-gated message and offers creation" time="0.136816748">
+        </testcase>
+        <testcase classname="app/cases/page.test.tsx" name="CasesPage &gt; 403 renders access denied instead of an empty register" time="0.009117801">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/login/page.test.tsx" timestamp="2026-11-21T12:58:29.094Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.232009763">
+        <testcase classname="app/login/page.test.tsx" name="anonymous users can start the same-origin organization sign-in flow" time="0.170078036">
+        </testcase>
+        <testcase classname="app/login/page.test.tsx" name="authenticated account exposes an explicit CSRF-bound sign-out form" time="0.049732575">
+        </testcase>
+        <testcase classname="app/login/page.test.tsx" name="unavailable identity never renders a working sign-in or success state" time="0.008915831">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/viewer/DocumentViewer.test.tsx" timestamp="2026-11-21T12:58:29.094Z" hostname="DESKTOP-FME15ON" tests="7" failures="0" errors="0" skipped="0" time="0.56057433">
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; observes available width after loading and preserves bbox scaling when zoom changes" time="0.310433433">
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; loads pages, shows indicator, and overlays current-page regions" time="0.031513214">
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; navigation swaps the page and its regions" time="0.052768294">
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; selecting a region shows metadata and notifies for T3" time="0.052235942">
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; page change clears the selection" time="0.054096405">
+            <system-err>
+An update to PageRegions inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; source-version change resets page and selection" time="0.042607704">
+        </testcase>
+        <testcase classname="components/viewer/DocumentViewer.test.tsx" name="DocumentViewer &gt; empty page list renders the empty state" time="0.007251982">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/viewer/PdfPageCanvas.test.tsx" timestamp="2026-11-21T12:58:29.095Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.148148882">
+        <testcase classname="components/viewer/PdfPageCanvas.test.tsx" name="PdfPageCanvas &gt; surfaces an error when canvas 2D is unavailable" time="0.053690201">
+        </testcase>
+        <testcase classname="components/viewer/PdfPageCanvas.test.tsx" name="PdfPageCanvas &gt; sizes the canvas to the display box" time="0.012529473">
+        </testcase>
+        <testcase classname="components/viewer/PdfPageCanvas.test.tsx" name="PdfPageCanvas &gt; cancels a superseded render so a stale page cannot paint over the newer one" time="0.02765816">
+        </testcase>
+        <testcase classname="components/viewer/PdfPageCanvas.test.tsx" name="PdfPageCanvas &gt; renders a 90° page with swapped viewport dimensions" time="0.041807631">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/viewer/coordinates.test.ts" timestamp="2026-11-21T12:58:29.096Z" hostname="DESKTOP-FME15ON" tests="7" failures="0" errors="0" skipped="0" time="0.012303358">
+        <testcase classname="components/viewer/coordinates.test.ts" name="displayLayoutForWidth &gt; uniform scale preserves the backend aspect ratio" time="0.002199962">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="normalizeRotationDeg &gt; resolves equivalent encodings to the same quarter turn" time="0.000895635">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="bboxToOverlay &gt; backend points map linearly to CSS pixels" time="0.003295353">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="bboxToOverlay &gt; degenerate boxes clamp to zero size, never negative" time="0.000459245">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="bboxToOverlay &gt; a 90° page keeps canonical bboxes in the swapped post-rotation frame" time="0.000460535">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="isValidBbox &gt; accepts well-ordered finite boxes only" time="0.000516359">
+        </testcase>
+        <testcase classname="components/viewer/coordinates.test.ts" name="isPdfBytes &gt; detects the %PDF- magic" time="0.000373928">
+        </testcase>
+    </testsuite>
+    <testsuite name="components/viewer/usePdfDocument.test.tsx" timestamp="2026-11-21T12:58:29.097Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.049649284">
+        <testcase classname="components/viewer/usePdfDocument.test.tsx" name="invalid or absent bytes never load the PDF runtime and cannot remain busy" time="0.02533121">
+        </testcase>
+        <testcase classname="components/viewer/usePdfDocument.test.tsx" name="a lazy import resolving after unmount cannot create an orphan PDF task" time="0.005028999">
+        </testcase>
+        <testcase classname="components/viewer/usePdfDocument.test.tsx" name="switching A to B to A never resurfaces a destroyed proxy or a late B result" time="0.008820883">
+        </testcase>
+        <testcase classname="components/viewer/usePdfDocument.test.tsx" name="removing bytes cancels a pending document and immediately clears loading" time="0.006065436">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/api-origin.test.ts" timestamp="2026-11-21T12:58:29.097Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.009065658">
+        <testcase classname="lib/auth/api-origin.test.ts" name="server-only API configuration wins and remains a runtime setting" time="0.002437717">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="browser sessions require an explicit API target" time="0.001376561">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="browser tokens require TLS outside loopback" time="0.000631886">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="invalid configured upstream credentials are never echoed" time="0.001180342">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/browser.test.ts" timestamp="2026-11-21T12:58:29.098Z" hostname="DESKTOP-FME15ON" tests="24" failures="0" errors="0" skipped="0" time="0.118944777">
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; tokens stay server-side, cookies are secured and public status is private" time="0.056829044">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; login is a same-origin POST and form bodies are bounded" time="0.009535314">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects wrong-state before exchange and consumes the attempt" time="0.003618451">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects duplicate-state before exchange and consumes the attempt" time="0.003592182">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects duplicate-code before exchange and consumes the attempt" time="0.001954623">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects missing-code before exchange and consumes the attempt" time="0.001444435">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; a callback can be exchanged once; expired attempts fail" time="0.003056109">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; racing callbacks consume one shared attempt" time="0.002379991">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; an unauthenticated response cannot erase an in-progress login cookie" time="0.002944952">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; session IDs rotate and old cookies are revoked on logout" time="0.006889435">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; expired, duplicate and forged session cookies cannot authenticate" time="0.002982429">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects missing CSRF proof" time="0.002786438">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects wrong CSRF proof" time="0.002226702">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects cross-origin CSRF proof" time="0.002062287">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects cross-site CSRF proof" time="0.001636824">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; upstream authentication denial revokes the session" time="0.003751734">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; encrypted records cannot be moved to another session key" time="0.002159747">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location //attacker.test stays local" time="0.000306203">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location https://attacker.test stays local" time="0.000143933">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /\attacker.test stays local" time="0.000130253">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /%2fattacker.test stays local" time="0.000101061">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /auth/callback stays local" time="0.000130135">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /login stays local" time="0.000098906">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="configuration and unavailable authentication fail closed without secret output" time="0.002199383">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/config.test.ts" timestamp="2026-11-21T12:58:29.101Z" hostname="DESKTOP-FME15ON" tests="16" failures="0" errors="0" skipped="0" time="0.018472599">
+        <testcase classname="lib/auth/config.test.ts" name="configuration preserves the exact issuer and separates browser/API audiences" time="0.006864714">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_APP_ORIGIN configuration is refused" time="0.001139919">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_APP_ORIGIN configuration is refused" time="0.000465954">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000539857">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000595536">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000350956">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_SESSION_REDIS_URL configuration is refused" time="0.000439452">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_SESSION_ENCRYPTION_KEY configuration is refused" time="0.000450786">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_CLIENT_SECRET configuration is refused" time="0.000662895">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_API_AUDIENCE configuration is refused" time="0.001200014">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_SCOPES configuration is refused" time="0.000352068">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_SCOPES configuration is refused" time="0.000257736">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ID_TOKEN_ALG configuration is refused" time="0.00091648">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_BROWSER_AUTH configuration is refused" time="0.000449372">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="disabled mode is explicit and cannot fabricate an identity" time="0.000338167">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="malformed Redis URL errors cannot expose embedded credentials" time="0.000420071">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/oidc.test.ts" timestamp="2026-11-21T12:58:29.103Z" hostname="DESKTOP-FME15ON" tests="16" failures="0" errors="0" skipped="0" time="0.329856726">
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK performs PKCE code exchange, signature/claims validation and bounded session expiry" time="0.052860402">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects nonce" time="0.011417383">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects token-issuer" time="0.024461814">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-audience" time="0.013689012">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-expired" time="0.009189186">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects signature" time="0.016075557">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects api-audience" time="0.012405442">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-subject" time="0.009784289">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-expired" time="0.012615838">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects authorized-party" time="0.010176189">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-future" time="0.01100249">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-future" time="0.012204584">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses discovery-issuer without following a foreign endpoint" time="0.002036238">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses foreign-jwks without following a foreign endpoint" time="0.002275645">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses redirect without following a foreign endpoint" time="0.001781055">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses oversize without following a foreign endpoint" time="0.002779384">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/page.test.tsx" timestamp="2026-11-21T12:58:29.105Z" hostname="DESKTOP-FME15ON" tests="2" failures="0" errors="0" skipped="0" time="0.083632551">
+        <testcase classname="app/cases/[id]/page.test.tsx" name="renders stored case narrative, citations and provisional outcome without approval claims" time="0.070601304">
+        </testcase>
+        <testcase classname="app/cases/[id]/page.test.tsx" name="an inaccessible source endpoint does not masquerade as an empty corpus" time="0.008651949">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/new/page.test.tsx" timestamp="2026-11-21T12:58:29.105Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.493541186">
+        <testcase classname="app/cases/new/page.test.tsx" name="NewCasePage &gt; posts the title and links to the created case only when an id is returned" time="0.409576357">
+        </testcase>
+        <testcase classname="app/cases/new/page.test.tsx" name="NewCasePage &gt; does not fabricate a link when the response has no id" time="0.050489498">
+        </testcase>
+        <testcase classname="app/cases/new/page.test.tsx" name="NewCasePage &gt; keeps the failed status message and renders the API error" time="0.029221455">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/ai/page.test.tsx" timestamp="2026-11-21T12:58:29.105Z" hostname="DESKTOP-FME15ON" tests="16" failures="0" errors="0" skipped="0" time="1.137743425">
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; operations render with backend-supplied metadata" time="0.160750932">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; operations failure surfaces honestly without inventing state" time="0.101329356">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; proposal renders full provenance and uncertainty" time="0.092496239">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; failed proposals show backend failure reasons" time="0.078662161">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; propose success refreshes the authoritative list" time="0.063580321">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; propose failure shows the backend error and adds nothing" time="0.058674024">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; accept success marks the proposal accepted" time="0.067209812">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; failed accept never looks successful" time="0.061450348">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; dismiss success marks the proposal rejected" time="0.062478291">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; failed dismiss never looks successful" time="0.057748821">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; duplicate accept clicks send a single request" time="0.048405158">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; 401 on proposals renders the sign-in prompt" time="0.028595954">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; 403 accept renders access denied without success" time="0.054161726">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; MED-1: invalid payload JSON does not brick the propose form" time="0.056132467">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; MED-2: invalid extra JSON does not brick the proposal row" time="0.10365194">
+        </testcase>
+        <testcase classname="app/cases/[id]/ai/page.test.tsx" name="AIPage (T5) &gt; MED-3: stale case-A proposals cannot overwrite case B" time="0.037807837">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/challenge/page.test.tsx" timestamp="2026-11-21T12:58:29.107Z" hostname="DESKTOP-FME15ON" tests="25" failures="0" errors="0" skipped="0" time="2.424350889">
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; review queue renders and opens the claim context" time="0.296149467">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; unmet gates render explicitly" time="0.100931889">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; flattened review metadata from the current checkout remains readable" time="0.112305713">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; preparation readiness is separate from server-owned material quorum and historical decisions" time="0.069301225">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; unavailable P1 review integrity preserves evidence browsing and blocks authority actions: {&quot;missingSchema&quot;:true}" time="0.099671704">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; unavailable P1 review integrity preserves evidence browsing and blocks authority actions: {&quot;readinessError&quot;:true}" time="0.117726926">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; failed freshness check shows an error and cannot authorize a decision" time="0.122836109">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; opening an existing current snapshot displays its server quorum without creating or deciding anything" time="0.124912898">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; a late challenge decision cannot display success against a different claim" time="0.203048708">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; prepare freezes a snapshot with identity and freshness" time="0.05092128">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; stale snapshot freshness is shown with reasons" time="0.067289718">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; challenge decision success refreshes authoritative state" time="0.098564477">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; failed decision never looks successful" time="0.111282886">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; 403 decision renders access denied without success" time="0.104970951">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; alternative creation and decision" time="0.089992209">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; alternative decision failure keeps it undecided" time="0.072747924">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; dispute creation and resolution" time="0.064047172">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; side-by-side evidence shows provenance and contradictions" time="0.035981034">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; mark unresolved moves the claim" time="0.050490881">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; wording approval records a decision" time="0.040035053">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; M1: snapshot survives a mutation and its authoritative refresh" time="0.06213561">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; M1: failed decision keeps the snapshot visible with authoritative stale state" time="0.067949554">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; M2: queue reloads authoritatively after a dispute mutation" time="0.081946575">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; M2: a stale queue response cannot overwrite a newer queue" time="0.078265641">
+        </testcase>
+        <testcase classname="app/cases/[id]/challenge/page.test.tsx" name="ChallengePage (T4) &gt; BLOCKER: stale mutation refresh for claim A cannot overwrite claim B" time="0.093746139">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/claims/page.test.tsx" timestamp="2026-11-21T12:58:29.110Z" hostname="DESKTOP-FME15ON" tests="3" failures="0" errors="0" skipped="0" time="0.64728304">
+        <testcase classname="app/cases/[id]/claims/page.test.tsx" name="ClaimsBoardPage &gt; loads the register on mount and links each claim to its dossier" time="0.150357101">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/page.test.tsx" name="ClaimsBoardPage &gt; creates a claim with the frozen template payload and refreshes the register" time="0.410494909">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/page.test.tsx" name="ClaimsBoardPage &gt; shows a load failure without pretending the register is empty" time="0.080324631">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/export/page.test.tsx" timestamp="2026-11-21T12:58:29.111Z" hostname="DESKTOP-FME15ON" tests="82" failures="0" errors="0" skipped="0" time="3.771132714">
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; readiness panel renders backend gates and signals" time="0.237360327">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; blocked export shows the exact backend reason and creates nothing" time="0.130196603">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; redaction approve marks the proposal approved" time="0.072163635">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; already approved redactions do not offer another approval" time="0.068454462">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; denied redaction approval keeps the proposal pending without a success message" time="0.070132573">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; approved redaction with missing_binding binding stays visibly blocked" time="0.085414968">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; approved redaction with stale binding stays visibly blocked" time="0.07566115">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; approved redaction with revoked binding stays visibly blocked" time="0.064869639">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; approved redaction with undefined binding stays visibly blocked" time="0.064013017">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; exact field selection redacts &apos;/claim/title&apos; only on an explicit proposal" time="0.171607749">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; exact field selection redacts &apos;/sources/0/original_filename&apos; only on an explicit proposal" time="0.119280601">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; exact field selection redacts &apos;/reviews/0/reason&apos; only on an explicit proposal" time="0.112354706">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; operational and fabricated field handles cannot be proposed" time="0.325646012">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; existing region custom target sends its exact handle, literal and reason" time="0.055070279">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; existing table_cell custom target sends its exact handle, literal and reason" time="0.059817384">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; image and unsupported targets are not offered and cannot issue a proposal" time="0.07089149">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; missing disclosure schema explains the block while retaining claim context and source browsing" time="0.083498284">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; unsupported or unbound inventory fails closed (0)" time="0.051140457">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; unsupported or unbound inventory fails closed (1)" time="0.041442139">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; unsupported or unbound inventory fails closed (2)" time="0.040810583">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; unsupported or unbound inventory fails closed (3)" time="0.033178256">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; detect and custom redaction proposals appear in the list" time="0.055832635">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; request, approve, and build move a package to ready" time="0.08726599">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; build failure shows readiness_blocked and failed status" time="0.096603667">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; build failure shows disclosure_blocked and failed status" time="0.060841571">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; build failure shows current_review_stale and failed status" time="0.066271365">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; consistent package remains explicitly untrusted and verifies only authorized raw bytes" time="0.040700891">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; tampered package verification fails explicitly" time="0.036015316">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; only the operator-backed trusted_signer response shows externally trusted signer" time="0.044668862">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (0)" time="0.036411725">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (1)" time="0.026117568">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (2)" time="0.034036626">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (3)" time="0.03700543">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (4)" time="0.028088734">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (5)" time="0.028284215">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (6)" time="0.024846804">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; inconsistent or legacy verifier authority is invalid (7)" time="0.026249229">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready status cannot authorize download when current review is stale" time="0.022564293">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;historical metadata absent&apos; fails closed" time="0.013777435">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;current problems absent&apos; fails closed" time="0.018926258">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;not current&apos; fails closed" time="0.01577862">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;contradictory current metadata&apos; fails closed" time="0.012151587">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;unsigned&apos; fails closed" time="0.013714951">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;legacy signature&apos; fails closed" time="0.022236843">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;missing signature value&apos; fails closed" time="0.018264658">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; ready package with &apos;missing signer identity&apos; fails closed" time="0.0151252">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; a redaction mutation refreshes package disclosure instead of retaining the ready-label authority" time="0.028237067">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; duplicate download clicks cannot overlap verification requests" time="0.018128126">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; expired download asks for a rebuild without verifying" time="0.024406673">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; 403 package approval renders access denied without success" time="0.02788619">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; 401 packages load renders the sign-in prompt" time="0.014563999">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; duplicate build clicks send a single request" time="0.016835238">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; retracted packages render without actions" time="0.012473999">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; stale case-A package list cannot overwrite case B" time="0.013977491">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; late inventory from the previous claim cannot replace the selected claim&apos;s fields" time="0.045696578">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="ExportPage (T6) &gt; case change clears field selections and ignores late claim and inventory responses" time="0.043494556">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; explicit upload sends exact binary bytes and renders &apos;cryptographically_consistent&apos; despite stale case disclosure" time="0.044943982">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; explicit upload sends exact binary bytes and renders &apos;trusted_signer&apos; despite stale case disclosure" time="0.028688784">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; explicit upload sends exact binary bytes and renders &apos;invalid&apos; despite stale case disclosure" time="0.031718414">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; HTTP 401 verification failure never leaves an integrity success" time="0.014179176">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; HTTP 403 verification failure never leaves an integrity success" time="0.018668194">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; HTTP 413 verification failure never leaves an integrity success" time="0.013520698">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; HTTP 422 verification failure never leaves an integrity success" time="0.013135363">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; HTTP 503 verification failure never leaves an integrity success" time="0.010942484">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; network failure is recoverable without silently retrying" time="0.010520432">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; &apos;document.pdf&apos; (&apos;application/pdf&apos;) fails cleanly before a read or request" time="0.008303167">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; &apos;document.zip&apos; (&apos;text/html&apos;) fails cleanly before a read or request" time="0.007752071">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; &apos;empty.zip&apos; (&apos;application/zip&apos;) fails cleanly before a read or request" time="0.009140108">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; 16 MiB is accepted but one byte over is rejected before reading" time="0.040236806">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; rejected read clears prior results and sends no bytes" time="0.015614647">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; incomplete read clears prior results and sends no bytes" time="0.014899662">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; malformed verifier response fails cleanly (0)" time="0.009689794">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; malformed verifier response fails cleanly (1)" time="0.011329342">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; clearing or replacing the selected file clears old verification without sending another request" time="0.011131029">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; duplicate commands are blocked during both the file read and the request" time="0.008954925">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; late old-file success cannot replace a newer result with identical file metadata" time="0.062430077">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; late old-file error cannot replace a newer result with identical file metadata" time="0.062606975">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; file change while reading prevents an old file from being sent" time="0.006122528">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; case change while reading prevents an old file from being sent" time="0.008572434">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; workspace change while reading prevents an old file from being sent" time="0.00592714">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; case change clears recipient state and ignores an old-scope response" time="0.06497662">
+        </testcase>
+        <testcase classname="app/cases/[id]/export/page.test.tsx" name="Recipient ZIP verification &gt; workspace change clears recipient state and ignores an old-scope response" time="0.068499307">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/reconcile/page.test.tsx" timestamp="2026-11-21T12:58:29.120Z" hostname="DESKTOP-FME15ON" tests="25" failures="0" errors="0" skipped="0" time="4.51894992">
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; explicitly selects actual verifications and an exact scoped current-version control, forwarding proof IDs only" time="1.924480974">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; the invoiced control sends its own exact cell, role, scope and selected durable proof" time="0.659840354">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; missing P1 schema preserves citation browsing and provisional runs while blocking verification and control" time="0.33312477">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; control error invalid_scope never becomes a confirmed decision" time="0.213589572">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; control error scope_mismatch never becomes a confirmed decision" time="0.1737501">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; control error claim_version_mismatch never becomes a confirmed decision" time="0.129445731">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; historical claim versions remain browsable but cannot establish new control" time="0.068885287">
+            <system-err>
+An update to VerificationForm inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to CitationInput inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to ControlForm inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+An update to VerificationForm inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() =&gt; {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you&apos;re testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+
+            </system-err>
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; historical complete labels are displayed with the server&apos;s current provisional integrity state" time="0.011113127">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; posts actual region/table-cell citations as unverified extraction and inspects the persisted response" time="0.123668414">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; empty claims cannot fabricate a computation" time="0.012548578">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; empty sources cannot fabricate a computation" time="0.016353387">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; failed selection /claims/claim-1 shows the API error and cannot fabricate citations" time="0.02415091">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; failed selection /sources/source-permit shows the API error and cannot fabricate citations" time="0.034641587">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; failed selection /sources/versions/sv-permit/pages shows the API error and cannot fabricate citations" time="0.046203907">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; failed selection /sources/versions/sv-permit/tables shows the API error and cannot fabricate citations" time="0.048303947">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; failed selection /pages/page-permit/regions shows the API error and cannot fabricate citations" time="0.050905325">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; requires nonempty source-backed raw values and clears a deselected target" time="0.114455096">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; loads saved provisional computations on refresh and allows inspection of different saved results" time="0.019395399">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; unavailable saved-computations endpoint renders ApiErrorView without fake success" time="0.01477888">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; history fetch failure permits valid writes, stays truthful, and explicitly retries only the read" time="0.152582158">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; scope changes abort an explicit history retry and ignore its late results" time="0.021880377">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; resets claim version, citation selections, raw values, and result selection on claim change" time="0.114227329">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; backend rejection clears the selected output and preserves its real error" time="0.127774374">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; case/workspace changes abort old reads and ignore their late results" time="0.07127911">
+        </testcase>
+        <testcase classname="app/cases/[id]/reconcile/page.test.tsx" name="ReconcilePage &gt; a stalled endpoint times out into ApiErrorView instead of remaining pending forever" time="0.007619497">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/search/page.test.tsx" timestamp="2026-11-21T12:58:29.124Z" hostname="DESKTOP-FME15ON" tests="2" failures="0" errors="0" skipped="0" time="0.455150014">
+        <testcase classname="app/cases/[id]/search/page.test.tsx" name="SearchPage &gt; shows candidates, source versions, ranks, and route failures separately" time="0.394612818">
+        </testcase>
+        <testcase classname="app/cases/[id]/search/page.test.tsx" name="SearchPage &gt; keeps the existing search failure message and error view" time="0.056530804">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/sources/page.test.tsx" timestamp="2026-11-21T12:58:29.124Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.44375182">
+        <testcase classname="app/cases/[id]/sources/page.test.tsx" name="SourceViewerPage async ordering &gt; late source response cannot overwrite a newer source&apos;s versions" time="0.176523615">
+        </testcase>
+        <testcase classname="app/cases/[id]/sources/page.test.tsx" name="SourceViewerPage async ordering &gt; shows access basis, duplicate state, and returned effective dates" time="0.092742309">
+        </testcase>
+        <testcase classname="app/cases/[id]/sources/page.test.tsx" name="SourceViewerPage async ordering &gt; diagnostics failure keeps the selected source and viewer available" time="0.093612548">
+        </testcase>
+        <testcase classname="app/cases/[id]/sources/page.test.tsx" name="SourceViewerPage async ordering &gt; late diagnostics cannot overwrite a newer version&apos;s diagnostics" time="0.074764799">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/timeline/page.test.tsx" timestamp="2026-11-21T12:58:29.125Z" hostname="DESKTOP-FME15ON" tests="9" failures="0" errors="0" skipped="0" time="1.043328646">
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; auto-loads an actual case contract, preserves API assertion order and unknown dates, and keeps proposals distinct from decisions" time="0.501939739">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; selects and reloads only real returned contract IDs with the current workspace context" time="0.195006813">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; an empty contract list shows the no-contract state without a timeline request" time="0.033651029">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; a contract-list HTTP 503 shows the API failure without fake empty success" time="0.031101683">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; a contract-list HTTP 403 shows the API failure without fake empty success" time="0.015622483">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; a contract-list network failure shows ApiErrorView instead of an empty case" time="0.016546287">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; timeline failure after switching contracts removes stale records and preserves the failure message" time="0.082007742">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; a late timeline response cannot overwrite the currently selected contract" time="0.120782146">
+        </testcase>
+        <testcase classname="app/cases/[id]/timeline/page.test.tsx" name="TimelinePage &gt; switching case clears the previous contracts and reloads the current scope" time="0.041083237">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/upload/page.test.tsx" timestamp="2026-11-21T12:58:29.127Z" hostname="DESKTOP-FME15ON" tests="10" failures="0" errors="0" skipped="0" time="1.537752561">
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; preserves the create, byte-upload, and finalize sequence and payload" time="0.525810241">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; stops after a failed session and keeps the existing failure message" time="0.087235655">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; runs only on explicit action with the finalized job and current scoped IDs, and waits for the actual result" time="0.17603435">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; an HTTP-200 failed run is a processing failure and preserves accepted source facts" time="0.145131554">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; displays returned partial state without implying completion" time="0.107336414">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; displays returned canceled state without implying completion" time="0.110527358">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; displays returned queued state without implying completion" time="0.099143927">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; HTTP 500 from processing retains the accepted upload and shows the API error" time="0.079139408">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; HTTP 403 from processing retains the accepted upload and shows the API error" time="0.131138921">
+        </testcase>
+        <testcase classname="app/cases/[id]/upload/page.test.tsx" name="UploadPage &gt; switching case discards the previous accepted job instead of running it in the new scope" time="0.070113335">
+        </testcase>
+    </testsuite>
+    <testsuite name="app/cases/[id]/claims/[claimId]/page.test.tsx" timestamp="2026-11-21T12:58:29.128Z" hostname="DESKTOP-FME15ON" tests="12" failures="0" errors="0" skipped="0" time="1.948702282">
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; renders claim, requirements, coverage states, gates, and history" time="0.18196503">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; region selection creates a candidate preserving provenance" time="0.142136164">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; role selection and propose render the link with provenance" time="0.216686897">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; confirm success marks the link confirmed" time="0.137487318">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; failed confirmation stays proposed and shows the error" time="0.129507148">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; reject marks the link rejected" time="0.10583482">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; low-confidence links stay visibly low-confidence and gate confirmation" time="0.510176464">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; missing P1 schema keeps the dossier and source browser readable while blocking confirmation" time="0.087022002">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; server-rejected stale verification cannot confirm a low-confidence link and is refreshed as stale" time="0.250670837">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; propose validation failure shows the error and adds no link" time="0.105504917">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; 403 on claim load renders access denied" time="0.015825516">
+        </testcase>
+        <testcase classname="app/cases/[id]/claims/[claimId]/page.test.tsx" name="ClaimDetailPage (T3) &gt; new claim version saves and refreshes history" time="0.059048987">
+        </testcase>
+    </testsuite>
+</testsuites>

@@ -44,3 +44,10 @@ separate gates. Implementation and controlled tests are not production SSO proof
 73 auth regressions](../verification/local-browser-identity-2026-11-21.md) now pass.
 The existing contract is unchanged; this adds isolated operator/test fixtures.
 Production provider, packaged web/ingress and independent acceptance remain separate.
+
+
+21 November packaged-runtime correction: Next standalone constructs internal request
+origins. The auth/API route boundary now validates canonical Host/forwarded metadata
+and applies the fixed configured HTTPS origin to path/query without changing CSRF,
+JWT or membership rules. [32 packaged/browser checks and 365 full web tests](../verification/packaged-web-2026-11-21.md)
+pass. Deployment TLS/backend isolation and independent acceptance remain separate.

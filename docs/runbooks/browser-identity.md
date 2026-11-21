@@ -32,8 +32,9 @@ Set `CIVICTRACE_BROWSER_AUTH=oidc`, the canonical HTTPS `CIVICTRACE_APP_ORIGIN` 
 explicit server-only `CIVICTRACE_API_BASE_URL` ending `/api/v1`. API token transport
 requires HTTPS outside loopback. The legacy public base variable is supported for
 compatibility; use the private runtime variable in new deployments. Use a dedicated
-web origin and a TLS ingress that overwrites untrusted forwarded-host/protocol
-headers. Exclude callback query parameters and credentials from proxy access logs.
+web origin and a TLS ingress that overwrites Host, X-Forwarded-Host and
+X-Forwarded-Proto with the configured public authority/https, strips client forwarding
+metadata and prevents direct backend access. Exclude callback query parameters and credentials from proxy access logs.
 
 The API still requires production OIDC, restricted PostgreSQL contract 16, separate
 runtime/identity/maintenance credentials, and current persisted user/membership
@@ -127,3 +128,20 @@ container after the gate. Keep every private state/config/key/data file outside 
 This gate does not replace registered-provider sign-in, real API/database membership,
 packaged Next/server/browser/proxy acceptance, production certificate rotation,
 secret distribution, backups or independent review. It never selects an IdP vendor.
+
+
+## Packaged Next.js and real Chromium gate
+
+`python -B scripts/verify_packaged_identity.py --state <owned-state.json>` rebuilds
+the actual standalone app and requires 31 passing service/route checks. Add the
+explicit `--browser-runtime <reviewed-native-browser-runtime.json>` to require the
+32nd real Chromium journey. This adds no skip-based acceptance or dependency install.
+The [measured record](../verification/packaged-web-2026-11-21.md) contains exact paths,
+private CA expiry, reviewed browser libraries and limits. Chromium must keep its sandbox
+and certificate verification enabled; fixture trust stays inside fresh task profiles.
+
+Next may reconstruct Request.url with its backend host/port. The route boundary checks
+public Host/forwarded metadata before applying the configured canonical origin. It
+preserves the original body stream and CSRF/Origin requirements. Untrusted headers
+cannot choose the application origin, issuer or API URL. Deployment TLS termination
+and backend network isolation are still operator acceptance requirements.

@@ -1,0 +1,6 @@
+{
+  "owned_tls_redis_running": false,
+  "next_processes_stopped_by_fixture": true,
+  "chromium_closed_by_journey": true,
+  "private_profiles_and_synthetic_data_retained": true
+}

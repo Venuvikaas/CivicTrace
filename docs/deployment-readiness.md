@@ -1,5 +1,16 @@
 # CivicTrace deployment-readiness handoff
 
+## Actual packaged web/browser repair — 21 November 2026
+
+Code `76506b023f07ca90b008e145e54113b845c9baaf`, branch
+`p3/packaged-web-acceptance-20261121`: fixed a reproduced standalone HTTPS sign-in
+403 caused by Next's internal request origin. **32 packaged/real-browser checks and
+365 full web tests pass**, zero failures/errors/skips; lint/types/startup security pass.
+See [the measured record](verification/packaged-web-2026-11-21.md). Chromium used
+sandboxing and private CA trust with certificate verification enabled. Real provider,
+production services/ingress/web image, recovery infrastructure and independent review
+remain open; the earlier adapter-only records below remain historical.
+
 ## Local browser identity follow-up — 21 November 2026
 
 Code `58ee936e05dd0516f1ea3b0ee1cbf62870de4255`, branch

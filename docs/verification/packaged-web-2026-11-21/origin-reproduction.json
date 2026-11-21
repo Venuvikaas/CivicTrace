@@ -1,0 +1,12 @@
+{
+  "observation": "Recorded actual private standalone probe before and after repair",
+  "base_commit": "08f6eec5007a2db8ba822d0024ec9397cce427f7",
+  "before": {
+    "login_status": 403,
+    "code": "csrf_rejected"
+  },
+  "after": {
+    "login_status": 303,
+    "redirect_to_configured_issuer": true
+  }
+}
