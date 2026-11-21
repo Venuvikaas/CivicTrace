@@ -1,11 +1,14 @@
 import { forwardApiRequest } from "../../../../lib/server-api-proxy";
 
+import { withPublicOrigin } from "../../../../lib/public-request";
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-export const GET = forwardApiRequest;
-export const HEAD = forwardApiRequest;
-export const POST = forwardApiRequest;
-export const PUT = forwardApiRequest;
-export const PATCH = forwardApiRequest;
-export const DELETE = forwardApiRequest;
-export const OPTIONS = forwardApiRequest;
+const proxy = (request: Request) => withPublicOrigin(request, forwardApiRequest);
+export const GET = proxy;
+export const HEAD = proxy;
+export const POST = proxy;
+export const PUT = proxy;
+export const PATCH = proxy;
+export const DELETE = proxy;
+export const OPTIONS = proxy;

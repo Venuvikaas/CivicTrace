@@ -271,6 +271,18 @@ class ProtocolFixture:
                     mode = fixture.api_mode
                 if mode != "ok":
                     return self.reply(int(mode), {"code": "fixture_denied"})
+                if urlsplit(self.path).path == "/api/v1/fixture-binary":
+                    data = bytes(range(256)) * 512
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header(
+                        "Set-Cookie", "upstream-token=must-be-removed; Secure; HttpOnly"
+                    )
+                    self.end_headers()
+                    for start in range(0, len(data), 4096):
+                        self.wfile.write(data[start : start + 4096])
+                    return
                 self.reply(
                     200,
                     {
