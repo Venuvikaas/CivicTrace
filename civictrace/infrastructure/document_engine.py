@@ -442,15 +442,21 @@ def extract_tables(
                 tabs = page.find_tables()
                 for _t_idx, tab in enumerate(tabs.tables):
                     cells: list[dict[str, Any]] = []
+                    geometry = tab.rows
                     for r, row in enumerate(tab.extract()):
                         for c, val in enumerate(row):
+                            bbox = geometry[r].cells[c]
+                            if bbox is None:
+                                if val:
+                                    diags.append({"code": "damaged_table", "page_index": page_num})
+                                continue
                             cells.append(
                                 {
                                     "row": r,
                                     "col": c,
                                     "raw_value": val or "",
                                     "normalized_value": " ".join((val or "").split()),
-                                    "bbox": [0.0, 0.0, 100.0, 16.0],
+                                    "bbox": list(bbox),
                                     "confidence": 0.85,
                                 }
                             )

@@ -75,6 +75,8 @@ def explicit_synthetic_processing(request):  # type: ignore[no-untyped-def]
         "tests.test_packaged_browser_identity_linux",
         "tests.test_packaged_browser_journey_linux",
         "tests.test_web_image_identity_linux",
+        "tests.test_physical_postgres_recovery",
+        "tests.test_native_table_geometry",
     }:
         yield
         return
