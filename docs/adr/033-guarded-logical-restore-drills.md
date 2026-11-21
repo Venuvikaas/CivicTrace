@@ -49,3 +49,17 @@ and policy wrappers are restored afterward. This opt-in is not an application
 fallback and does not accept arbitrary input documents. Strict defaults stay intact.
 Fixture review/link/amendment proofs use current public APIs; no product approval,
 visual-verification or provenance gate is relaxed. See the verification ledger.
+
+## Local physical/WAL supplement — 21 November 2026
+
+The original same-cluster logical scope above remains historical. A separate owned
+Linux-only fixture now verifies actual physical pg_basebackup/manifest and archived
+post-backup WAL recovery to a named target in a new container/data directory, with
+the source offline. It restores canonical roles and checks scoped runtime access,
+v2 audit chains and externally trusted signed objects before a new audited command.
+Fresh corrupt-backup/object copies, missing WAL and unknown restore targets refuse
+acceptance; exact-image/label/data-path guards constrain lifecycle operations. The
+runner stops all owned services on failure or completion and never deletes inputs.
+See ../verification/physical-recovery-2026-11-21.md for measured results and exact
+prerequisites. This is same-host synthetic recovery, without independent failure-domain
+durability, online object consistency, production secret/key recovery or release certification.

@@ -1,5 +1,19 @@
 # CivicTrace deployment-readiness handoff
 
+## Physical WAL recovery and native geometry repair — 21 November 2026
+
+Code `49c3592b59f455d8cfe4a3c737240c8d0a05ec79` passes **6 actual physical backup/WAL recovery checks**,
+**2 exact native table geometry checks**, **27 strict containment probes**, **3 actual
+poisoned-output checks** and **53 affected processing checks**, zero failures/errors/skips.
+The repair retains detected PDF-cell coordinates; a new immutable processing image
+was verified without changing old evidence or promoting models. Recovery reaches a
+named post-backup WAL point in a separate owned cluster with the source stopped,
+restores roles/RLS/audits/externally trusted signed objects, and refuses corrupted or
+incomplete inputs. [Measured record and next-session prerequisites](verification/physical-recovery-2026-11-21.md).
+This is local same-host synthetic recovery. Independent failure-domain/production
+backup, object retention, signing-key recovery and real deployment services/IdP/secrets,
+image security and independent review remain open. Earlier dated records are historical.
+
 ## Actual rootless web image — 21 November 2026
 
 Code `a603500fca8c65073fad8047bd0a3a4ae2a448b9` now passes **34 actual production-image /

@@ -1,0 +1,71 @@
+{
+  "schema": "civictrace-physical-recovery-acceptance-v1",
+  "date": "2026-11-21",
+  "source_commit": "49c3592b59f455d8cfe4a3c737240c8d0a05ec79",
+  "branch": "p2/physical-recovery-20261121",
+  "parent_commit": "3c7048fab99d9ced195fd0778ea0f0720edf3498",
+  "processor_image": "sha256:872c300db441a1805f03bb9818f77cd079ed3c344bbd0fc0cf1de5ec04cd0f2b",
+  "postgres_image": "sha256:39d36505873241b90584a61078c0a3af0a226a363854fcc2d722a72ce7a00500",
+  "postgres_version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg12+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 12.2.0-14+deb12u1) 12.2.0, 64-bit",
+  "basebackup_manifest_verified": true,
+  "basebackup_digest": {
+    "sha256": "e545d02986f2cb945c1be5070163fbcafd5d3bd9887a1b90fa4e243d4c42e758",
+    "files": 5307,
+    "bytes": 127031335
+  },
+  "gates": {
+    "native-table-geometry": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 3.215
+    },
+    "containment-geometry": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 32.826
+    },
+    "geometry-output-atomicity": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 4.731
+    },
+    "geometry-regressions": {
+      "tests": 53,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 16.751
+    },
+    "physical-recovery": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 57.43
+    }
+  },
+  "original_windows_commit": "aa221bf6b42c3eb1ea4144978cca7bcd9dd95569",
+  "protected_riverside_files_unchanged": 30,
+  "sqlite_companions": [],
+  "synthetic_fixture_only": true,
+  "all_physical_fixtures_stopped": true,
+  "canonical_corpus_changed": false,
+  "models_promoted": false,
+  "migrations_changed": false,
+  "independent_security_review": false,
+  "production_acceptance": false,
+  "remaining_gates": [
+    "production PostgreSQL and broker/session Redis with TLS/ACL/HA",
+    "registered real provider-neutral OIDC issuer/client and HTTPS callback",
+    "deployed ingress/TLS/session secret storage and rotation",
+    "independent failure-domain PITR, durable object retention and disaster exercise",
+    "signing private-key/KMS backup and recovery",
+    "image SBOM/CVE/signature and independent security/release review"
+  ]
+}

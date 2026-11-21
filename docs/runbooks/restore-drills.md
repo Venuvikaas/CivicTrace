@@ -83,3 +83,19 @@ Those require an operator-approved real deployment restore exercise. Redis is no
 authoritative; after database/object recovery use queue-delivery.md. Actual Redis,
 provider/session infrastructure, Linux containment and independent release review
 remain separate requirements. See ../operational-restore-verification.md for counts.
+
+## Actual local physical/WAL recovery follow-up — 21 November 2026
+
+The separate guarded Linux fixture now exercises actual pg_basebackup, pg_verifybackup,
+post-backup archived WAL and a named restore target into a fresh cluster while the
+source is stopped. All six physical cases pass; original logical-drill results above
+remain historical. Use the [measured record, exact images and commands](../verification/physical-recovery-2026-11-21.md).
+The runner requires an explicit owned native fixture, immutable local images and the
+strict processing runtime; no PostgreSQL install, cloud setup, production URL or
+Riverside data is needed. All created databases/backup copies/targets are synthetic
+and retained, and the owned services stop on exit. State and physical backups contain
+local credentials/catalogs and must stay private. Never include them in Git or handoff ZIPs.
+
+This closes the local named-WAL/physical-role-recovery exercise only. Independent
+failure-domain backup, online object consistency/retention, production RPO/RTO,
+archive monitoring and signing-key/KMS recovery remain required deployment gates.

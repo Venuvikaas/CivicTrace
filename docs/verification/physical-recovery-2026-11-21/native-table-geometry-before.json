@@ -1,0 +1,16 @@
+{
+  "image": "sha256:c76b2e442ed64c935ee3b306ff9fc74b025a26e47b787e1c8fb995e749e0637d",
+  "observed_bbox": [
+    0.0,
+    0.0,
+    100.0,
+    16.0
+  ],
+  "expected_bbox": [
+    180.0,
+    180.0,
+    310.0,
+    220.0
+  ],
+  "matches": false
+}

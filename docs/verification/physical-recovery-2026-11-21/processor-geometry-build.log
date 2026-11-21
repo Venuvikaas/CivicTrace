@@ -1,0 +1,47 @@
+STEP 1/18: FROM python:3.12.10-slim-bookworm
+STEP 2/18: RUN python -m pip install --no-cache-dir "PyMuPDF==2.1" "pydantic==2.14.1"
+--> Using cache 78e4a0645d5bc8cae33e8c9a17bbef8d4142978a7b4f520c155d609c02da18e2
+--> 78e4a0645d5b
+STEP 3/18: WORKDIR /opt/processor
+--> Using cache 679b17ce28f13fa84759d3347ad29e99893ff44c6d43adfd54da7c706327c189
+--> 679b17ce28f1
+STEP 4/18: COPY civictrace/__init__.py civictrace/__init__.py
+--> Using cache cd74a6d1195515d3c0687e477f464ad01cdf8d87e7e9fe9658cdd77ee8b238cb
+--> cd74a6d11955
+STEP 5/18: COPY civictrace/domain/__init__.py civictrace/domain/__init__.py
+--> Using cache f70a6e671a5909584190be95fc0b12f0a8c4bc7a84b23365000e2f430c3a1f49
+--> f70a6e671a59
+STEP 6/18: COPY civictrace/domain/processing.py civictrace/domain/processing.py
+--> Using cache 55998f706dc104d04869b5cec708f4186e9ba83aadd09352f2d68159ce5dd169
+--> 55998f706dc1
+STEP 7/18: COPY civictrace/domain/corpus.py civictrace/domain/corpus.py
+--> Using cache 3ecd2f4c1e67c2231d38ae868cc88ecae26fe75ae8ffd59c331d462a1d57dd77
+--> 3ecd2f4c1e67
+STEP 8/18: COPY civictrace/infrastructure/__init__.py civictrace/infrastructure/__init__.py
+--> Using cache 833501cf037dd6499f07647d0aec90e9521373f2760c50343727624ee7b366a3
+--> 833501cf037d
+STEP 9/18: COPY civictrace/infrastructure/processing_contract.py civictrace/infrastructure/processing_contract.py
+--> Using cache d3b6e991af014d6b8a1b3b4524002597ac221ff9c86475b76e0228ef625a7b42
+--> d3b6e991af01
+STEP 10/18: COPY civictrace/infrastructure/processor_worker.py civictrace/infrastructure/processor_worker.py
+--> Using cache bb27da71a28d14e7706ce1c2845c98333155809d596bce521f40e1927323ceee
+--> bb27da71a28d
+STEP 11/18: COPY civictrace/infrastructure/document_engine.py civictrace/infrastructure/document_engine.py
+--> f2b3a53dc0d7
+STEP 12/18: COPY civictrace/infrastructure/safety.py civictrace/infrastructure/safety.py
+--> fdb8411bfab5
+STEP 13/18: COPY civictrace/infrastructure/report_renderer.py civictrace/infrastructure/report_renderer.py
+--> 8f0be50e7267
+STEP 14/18: COPY civictrace/infrastructure/report_worker.py civictrace/infrastructure/report_worker.py
+--> 936bef858619
+STEP 15/18: COPY civictrace/infrastructure/sandbox_probe.py civictrace/infrastructure/sandbox_probe.py
+--> b6bfa3fdefdb
+STEP 16/18: RUN chmod -R u=rwX,go=rX /opt/processor
+--> 005add4ddfa5
+STEP 17/18: USER 65532:65532
+--> e2524e472bbe
+STEP 18/18: ENTRYPOINT ["/usr/local/bin/python", "-I", "/opt/processor/civictrace/infrastructure/processor_worker.py", "--strict"]
+COMMIT localhost/civictrace-processing-cell-geometry:20261121
+--> 872c300db441
+Successfully tagged localhost/civictrace-processing-cell-geometry:20261121
+872c300db441a1805f03bb9818f77cd079ed3c344bbd0fc0cf1de5ec04cd0f2b
