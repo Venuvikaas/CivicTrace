@@ -1,5 +1,15 @@
 # CivicTrace deployment-readiness handoff
 
+## Actual rootless web image — 21 November 2026
+
+Code `a603500fca8c65073fad8047bd0a3a4ae2a448b9` now passes **34 actual production-image /
+TLS / Chromium / runtime-control checks** and 3 focused native compatibility checks,
+zero failures/errors/skips. The image uses a recorded immutable official Node base,
+non-root user, read-only root, bounded resources and fixture-only credentials. See
+[the measured image record](verification/rootless-web-image-2026-11-21.md). Image
+vulnerability/signing and independent review, actual deployment/IdP/services/secrets,
+and recovery infrastructure remain open. Earlier dated records below stay historical.
+
 ## Actual packaged web/browser repair — 21 November 2026
 
 Code `76506b023f07ca90b008e145e54113b845c9baaf`, branch

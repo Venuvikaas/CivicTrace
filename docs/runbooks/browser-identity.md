@@ -145,3 +145,19 @@ public Host/forwarded metadata before applying the configured canonical origin. 
 preserves the original body stream and CSRF/Origin requirements. Untrusted headers
 cannot choose the application origin, issuer or API URL. Deployment TLS termination
 and backend network isolation are still operator acceptance requirements.
+
+
+## Actual local web image gate
+
+Supply a reviewed immutable official Node base through `NODE_IMAGE` when building
+`apps/web/Dockerfile.production`, record the final image ID and run
+`scripts/verify_web_image_identity.py --state <owned-TLS-state.json> --web-image
+sha256:<local-image-ID> --browser-runtime <reviewed-native-browser-runtime.json>`.
+The gate pulls/deploys nothing and requires 34 actual passes with no skips. Its
+[measured record](../verification/rootless-web-image-2026-11-21.md) contains complete
+commands, images, kernel control observations, fixture-only network allowance and
+private credential boundaries. Do not copy that host-loopback topology into the
+processing appliance or use it as a production firewall template. Stop the owned
+TLS Redis fixture afterwards; the gate stops its app/browser/ingress processes.
+Automated functional/runtime evidence does not replace image CVE/SBOM/signing,
+registered-provider/deployment acceptance or independent security/release review.
