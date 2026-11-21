@@ -127,6 +127,9 @@ class PackagedHarness(Harness):
             "PORT": str(self.backends[i]),
             "NEXT_TELEMETRY_DISABLED": "1",
         }
+        return self.start_backend(i, environment)
+
+    def start_backend(self, i, environment):
         return subprocess.Popen(  # noqa:S603 -- fixed standalone artifact and private fixture env
             [self.node, str(ROOT / "apps/web/.next/standalone/start.cjs")],
             env=environment,

@@ -392,7 +392,7 @@ class Harness:
 
     def request_url(self, url, method="GET", body=None, headers=None):
         parts = urlsplit(url)
-        assert parts.hostname == "127.0.0.1"
+        assert parts.hostname in {"127.0.0.1", "localhost"}
         connection = http.client.HTTPSConnection(
             parts.hostname, parts.port, context=self.context, timeout=8
         )
