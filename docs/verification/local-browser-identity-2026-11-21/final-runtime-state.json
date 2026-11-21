@@ -1,0 +1,6 @@
+{
+  "owned_tls_redis_running": false,
+  "auth_processes_terminated_by_fixture": true,
+  "protocol_server_stopped_by_fixture": true,
+  "synthetic_data_retained": true
+}

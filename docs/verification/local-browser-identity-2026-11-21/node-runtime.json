@@ -1,0 +1,7 @@
+{
+  "node_version": "v24.22.3",
+  "archive": "node-v24.22.3-linux-x64.tar.xz",
+  "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
+  "source": "https://nodejs.org/dist/latest-v24.x/node-v24.22.3-linux-x64.tar.xz",
+  "verification": "SHA-256 matched official HTTPS release manifest; no release-signature claim"
+}

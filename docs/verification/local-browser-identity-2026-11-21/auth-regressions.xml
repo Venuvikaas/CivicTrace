@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites name="vitest tests" tests="73" failures="0" errors="0" time="0.235015307">
+    <testsuite name="lib/server-api-proxy.test.ts" timestamp="2026-11-21T08:55:20.547Z" hostname="DESKTOP-FME15ON" tests="7" failures="0" errors="0" skipped="0" time="0.029264964">
+        <testcase classname="lib/server-api-proxy.test.ts" name="production transport strips fake credentials, development and hop-by-hop headers" time="0.021371541">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 401 is preserved, never empty success" time="0.002079716">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 403 is preserved, never empty success" time="0.00069006">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 404 is preserved, never empty success" time="0.000509117">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="upstream HTTP 422 is preserved, never empty success" time="0.000601949">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="development forwards explicit identities; real bearers and stream bodies reach only configured origin" time="0.001318377">
+        </testcase>
+        <testcase classname="lib/server-api-proxy.test.ts" name="network/configuration failures never echo secrets" time="0.00065544">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/server-api-session.test.ts" timestamp="2026-11-21T08:55:20.548Z" hostname="DESKTOP-FME15ON" tests="6" failures="0" errors="0" skipped="0" time="0.027531644">
+        <testcase classname="lib/server-api-session.test.ts" name="cookie sessions select server credentials and strip all browser credential/cookie metadata" time="0.020933756">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="session denial 401 stops before forwarding any body" time="0.001103979">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="session denial 403 stops before forwarding any body" time="0.000557335">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="an unavailable session store cannot fall back to a supplied bearer" time="0.001514925">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="upstream 401 is preserved and only 401 revokes a browser session" time="0.000874662">
+        </testcase>
+        <testcase classname="lib/server-api-session.test.ts" name="upstream 403 is preserved and only 401 revokes a browser session" time="0.000558925">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/api-origin.test.ts" timestamp="2026-11-21T08:55:20.549Z" hostname="DESKTOP-FME15ON" tests="4" failures="0" errors="0" skipped="0" time="0.005286974">
+        <testcase classname="lib/auth/api-origin.test.ts" name="server-only API configuration wins and remains a runtime setting" time="0.001367337">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="browser sessions require an explicit API target" time="0.000912071">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="browser tokens require TLS outside loopback" time="0.000531246">
+        </testcase>
+        <testcase classname="lib/auth/api-origin.test.ts" name="invalid configured upstream credentials are never echoed" time="0.000415611">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/browser.test.ts" timestamp="2026-11-21T08:55:20.550Z" hostname="DESKTOP-FME15ON" tests="24" failures="0" errors="0" skipped="0" time="0.048639316">
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; tokens stay server-side, cookies are secured and public status is private" time="0.027094803">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; login is a same-origin POST and form bodies are bounded" time="0.002326773">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects wrong-state before exchange and consumes the attempt" time="0.001392613">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects duplicate-state before exchange and consumes the attempt" time="0.000929728">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects duplicate-code before exchange and consumes the attempt" time="0.000760891">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; callback rejects missing-code before exchange and consumes the attempt" time="0.000698482">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; a callback can be exchanged once; expired attempts fail" time="0.001252319">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; racing callbacks consume one shared attempt" time="0.000891879">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; an unauthenticated response cannot erase an in-progress login cookie" time="0.000932098">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; session IDs rotate and old cookies are revoked on logout" time="0.00248958">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; expired, duplicate and forged session cookies cannot authenticate" time="0.001210881">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects missing CSRF proof" time="0.001245869">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects wrong CSRF proof" time="0.000745858">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects cross-origin CSRF proof" time="0.000881423">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; browser mutation rejects cross-site CSRF proof" time="0.000656277">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; upstream authentication denial revokes the session" time="0.000912881">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="opaque shared browser sessions &gt; encrypted records cannot be moved to another session key" time="0.000912178">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location //attacker.test stays local" time="0.000116576">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location https://attacker.test stays local" time="0.000053354">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /\attacker.test stays local" time="0.000043708">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /%2fattacker.test stays local" time="0.000039605">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /auth/callback stays local" time="0.000052392">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="return location /login stays local" time="0.000042654">
+        </testcase>
+        <testcase classname="lib/auth/browser.test.ts" name="configuration and unavailable authentication fail closed without secret output" time="0.000946908">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/config.test.ts" timestamp="2026-11-21T08:55:20.553Z" hostname="DESKTOP-FME15ON" tests="16" failures="0" errors="0" skipped="0" time="0.007646801">
+        <testcase classname="lib/auth/config.test.ts" name="configuration preserves the exact issuer and separates browser/API audiences" time="0.00188025">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_APP_ORIGIN configuration is refused" time="0.000712305">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_APP_ORIGIN configuration is refused" time="0.000283387">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000202647">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000220183">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ISSUER configuration is refused" time="0.000150139">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_SESSION_REDIS_URL configuration is refused" time="0.000169632">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_SESSION_ENCRYPTION_KEY configuration is refused" time="0.000173641">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_CLIENT_SECRET configuration is refused" time="0.000288082">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_API_AUDIENCE configuration is refused" time="0.000308529">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_SCOPES configuration is refused" time="0.000203754">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_SCOPES configuration is refused" time="0.000156763">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_OIDC_ID_TOKEN_ALG configuration is refused" time="0.000168591">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="invalid CIVICTRACE_BROWSER_AUTH configuration is refused" time="0.000094164">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="disabled mode is explicit and cannot fabricate an identity" time="0.000213909">
+        </testcase>
+        <testcase classname="lib/auth/config.test.ts" name="malformed Redis URL errors cannot expose embedded credentials" time="0.000283025">
+        </testcase>
+    </testsuite>
+    <testsuite name="lib/auth/oidc.test.ts" timestamp="2026-11-21T08:55:20.555Z" hostname="DESKTOP-FME15ON" tests="16" failures="0" errors="0" skipped="0" time="0.116645608">
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK performs PKCE code exchange, signature/claims validation and bounded session expiry" time="0.026778556">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects nonce" time="0.004167615">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects token-issuer" time="0.002858645">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-audience" time="0.00248692">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-expired" time="0.002389092">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects signature" time="0.003039266">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects api-audience" time="0.003330856">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-subject" time="0.003621966">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-expired" time="0.004040906">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects authorized-party" time="0.003844054">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects id-future" time="0.00367175">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="real SDK/JWT verification rejects access-future" time="0.003895641">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses discovery-issuer without following a foreign endpoint" time="0.000932676">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses foreign-jwks without following a foreign endpoint" time="0.000623661">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses redirect without following a foreign endpoint" time="0.00050771">
+        </testcase>
+        <testcase classname="lib/auth/oidc.test.ts" name="discovery refuses oversize without following a foreign endpoint" time="0.000798959">
+        </testcase>
+    </testsuite>
+</testsuites>

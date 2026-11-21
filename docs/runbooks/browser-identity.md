@@ -98,11 +98,32 @@ In the chosen environment, execute actual sign-in/callback/API reads and writes,
 wrong/replayed state/nonce and expired-token denials, multi-replica callback races,
 logout/replay, Redis outage/restart/TTL, key rotation, permission revocation, streamed
 uploads/downloads and trusted-proxy handling. Record exact provider/client/scopes,
-CA/Redis/runtime versions and image digests without credentials. Linux processing
-containment and independent review remain required release gates. Strict processing
-must keep failing closed until its existing 27 Linux probes actually pass.
+CA/Redis/runtime versions and image digests without credentials. The [accepted local Linux containment record](../verification/linux-containment-2026-11-21.md)
+contains 27 actual passes for its pinned profile. A changed deployment runtime requires
+fresh acceptance; independent review remains open.
 
 References: [OIDC client flow](https://github.com/panva/openid-client/blob/main/examples/oidc.ts),
 [code grant API](https://github.com/panva/openid-client/blob/main/docs/functions/authorizationCodeGrant.md),
 [Redis GETDEL](https://redis.io/docs/latest/commands/getdel/),
 [Redis TLS](https://redis.io/docs/latest/operate/oss_and_stack/management/security/encryption/).
+
+
+## Owned local HTTPS/TLS fixture gate
+
+Use `scripts/disposable_browser_identity.py` only for a new private native Linux fixture
+with the reviewed rootless runtime and an already-local immutable Redis image ID.
+`start` generates short-lived fixture certificates, a separate session ACL and test-only
+credentials. Lifecycle actions refuse a foreign image/container/loopback binding.
+`resume` and `stop --state <owned-state.json>` operate only that guarded fixture.
+
+`python -B scripts/verify_browser_identity.py --state <owned-state.json>` rebuilds the
+current test adapter and requires **23 passes, zero failures/errors/skips**. It launches
+two auth-handler processes against a real HTTPS protocol fixture and real TLS Redis.
+Use the [measured record](../verification/local-browser-identity-2026-11-21.md) for exact
+commands, CA expiry, 73 regression checks and limits. Expired certificates require a
+fresh fixture; never disable certificate/hostname verification. Stop the owned Redis
+container after the gate. Keep every private state/config/key/data file outside Git.
+
+This gate does not replace registered-provider sign-in, real API/database membership,
+packaged Next/server/browser/proxy acceptance, production certificate rotation,
+secret distribution, backups or independent review. It never selects an IdP vendor.

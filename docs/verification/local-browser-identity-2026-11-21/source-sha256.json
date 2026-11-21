@@ -1,0 +1,8 @@
+{
+  "apps/web/scripts/browser-identity-worker.ts": "08df95e6e68e5253858d43138b2c6db628bae5d907a80089abdcf152e79dca53",
+  "apps/web/scripts/prepare-identity-fixture.mjs": "a97096e5580227a47b2f65693d83b5ab19634a1b3c893bc8548f896961d2dd1f",
+  "scripts/disposable_browser_identity.py": "a81bde8cfd6b1502bf5c544f352809e8f9e2e1581b5f84b34495275b3bca7296",
+  "scripts/verify_browser_identity.py": "62c0f2e8c7a566b396c9f5f1431cbefaf7ca5dced76dee0dfd8da221b6712bbf",
+  "tests/test_browser_identity_linux.py": "3fd59a6336db51c11ad6dcacb324bdcaff66ddf9269abd1e2deffdd849dec056",
+  "tests/conftest.py": "e55304a4bcc31112c2a17a3be20bab38aff67ba895b86fe8c5d7e829e3ae18c1"
+}

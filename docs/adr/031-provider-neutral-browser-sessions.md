@@ -38,3 +38,9 @@ See [verification](../browser-identity-verification.md) and the
 [operator runbook](../runbooks/browser-identity.md). Actual provider/Redis/TLS,
 Linux container/containment, deployment and independent security acceptance remain
 separate gates. Implementation and controlled tests are not production SSO proof.
+
+
+21 November local follow-up: [23 HTTPS protocol/TLS Redis/two-process checks and
+73 auth regressions](../verification/local-browser-identity-2026-11-21.md) now pass.
+The existing contract is unchanged; this adds isolated operator/test fixtures.
+Production provider, packaged web/ingress and independent acceptance remain separate.

@@ -1,5 +1,15 @@
 # CivicTrace deployment-readiness handoff
 
+## Local browser identity follow-up — 21 November 2026
+
+Code `58ee936e05dd0516f1ea3b0ee1cbf62870de4255`, branch
+`p3/local-browser-identity-20261121`: **23 real HTTPS protocol/TLS Redis/two-auth-process
+checks and 73 affected auth regressions pass**, without failures/errors/skips. See
+[the measured record and acceptance checklist](verification/local-browser-identity-2026-11-21.md).
+The local issuer/API are controlled fixtures; the adapter does not accept registered
+OIDC, packaged Next/browser/ingress, deployment services, recovery infrastructure or
+independent review. Production auth/proxy and schema are unchanged. Earlier records follow.
+
 ## Local real-service follow-up — 21 November 2026
 
 Code `34f13524003cb49466667c75fee9636121f1f8e2`, branch

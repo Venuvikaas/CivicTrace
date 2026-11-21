@@ -1,5 +1,15 @@
 # P1 provider-neutral browser identity — implementation checkpoint
 
+## Actual local Linux protocol follow-up — 21 November 2026
+
+Verified code `58ee936e05dd0516f1ea3b0ee1cbf62870de4255` on
+`p3/local-browser-identity-20261121`: **23 real HTTPS/two-process/TLS Redis cases and
+73 affected auth regressions pass**, zero failures/errors/skips. Lint and types pass.
+See [the measured local record](verification/local-browser-identity-2026-11-21.md).
+The issuer/API are controlled protocol fixtures and the web server is a test adapter;
+registered-provider, packaged Next/browser/ingress and production acceptance remain open.
+The original dated implementation record below remains historical.
+
 Date: 10 November 2026. Parent `ede271b`; branch `p1/production-identity`.
 User preference: provider-neutral OIDC. Codex implementation and self-review under
 the Sol handoff; no independent security certification is claimed.
