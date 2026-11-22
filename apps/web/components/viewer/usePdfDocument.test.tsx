@@ -4,10 +4,10 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy } from "pdfjs-dist";
 import { usePdfDocument } from "./usePdfDocument";
 
 const runtime = vi.hoisted(() => ({ load: vi.fn() }));
-vi.mock("./pdfjs", async (importOriginal) => ({
-  ...await importOriginal<typeof import("./pdfjs")>(),
-  loadPdfjs: runtime.load,
-}));
+vi.mock("./pdfjs", async (importOriginal) => {
+  const actual = await importOriginal();
+  return { ...(actual as typeof import("./pdfjs")), loadPdfjs: runtime.load };
+});
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

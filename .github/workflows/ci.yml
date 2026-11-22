@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with: { fetch-depth: 0 }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
@@ -28,9 +29,13 @@ jobs:
       # checksums file and verified with sha256sum before extraction.
       - name: Install scanners
         run: |
-          pip install "semgrep==1.179.0"
-          curl -sfL -o /tmp/install-trivy.sh https://raw.githubusercontent.com/aquasecurity/trivy/v0.75.0/contrib/install.sh
-          sh /tmp/install-trivy.sh -b /usr/local/bin v0.75.0
+          python -m venv "$RUNNER_TEMP/semgrep-venv"
+          "$RUNNER_TEMP/semgrep-venv/bin/pip" install "semgrep==1.179.0"
+          mkdir -p "$RUNNER_TEMP/security-bin"
+          ln -s "$RUNNER_TEMP/semgrep-venv/bin/semgrep" "$RUNNER_TEMP/security-bin/semgrep"
+          echo "$RUNNER_TEMP/security-bin" >> "$GITHUB_PATH"
+          curl -sfL -o /tmp/install-trivy.sh https://raw.githubusercontent.com/aquasecurity/trivy/v0.76.2/contrib/install.sh
+          sh /tmp/install-trivy.sh -b /usr/local/bin v0.76.2
           curl -sfL -o /tmp/install-syft.sh https://raw.githubusercontent.com/anchore/syft/v1.54.0/install.sh
           sh /tmp/install-syft.sh -b /usr/local/bin v1.54.0
           curl -sfL -o /tmp/gitleaks_8.30.1_linux_x64.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
@@ -103,14 +108,17 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: "3.12" }
       - run: pip install -e ".[dev]"
-      - run: python scripts/demo.py --offline --profile core
-      - run: python scripts/demo.py --offline --profile ai
+      - run: python scripts/demo.py --offline --profile core --unsafe-synthetic-fixtures
+      - run: python scripts/demo.py --offline --profile ai --unsafe-synthetic-fixtures
       - run: python scripts/verify_package.py --package build/canonical.zip
 
   deploy:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
       # No curl|bash: the installer is downloaded first, then executed with
       # a pinned version. get-helm-3 verifies the release tarball against
       # the published checksum by default (VERIFY_CHECKSUM=true) and fails
@@ -127,32 +135,12 @@ jobs:
           docker compose up -d --build db redis api
           docker compose up --wait --wait-timeout 300 api
           curl -sf http://localhost:8000/api/v1/health/live
-      # Dev-grade schema init: the same Base.metadata.create_all pattern the
-      # backend test harness uses (tests/conftest.py). The alembic version
-      # chain in migrations/versions/ is not wired to an upgrade path yet,
-      # so without this step the API boots against an empty database.
-      - name: Initialize database schema
-        run: >
-          docker compose run --rm api python -c
-          "import civictrace.infrastructure.models_ai,
-          civictrace.infrastructure.models_claims,
-          civictrace.infrastructure.models_control,
-          civictrace.infrastructure.models_corpus,
-          civictrace.infrastructure.models_export,
-          civictrace.infrastructure.models_processing,
-          civictrace.infrastructure.models_reconcile,
-          civictrace.infrastructure.models_retrieval,
-          civictrace.infrastructure.models_review,
-          civictrace.infrastructure.models_semantic;
-          from civictrace.infrastructure.models_identity import Base;
-          from sqlalchemy import create_engine;
-          import os;
-          Base.metadata.create_all(create_engine(os.environ['DATABASE_URL']))"
-      # DB-aware readiness: proves the API can write and read through RLS,
-      # which the dependency-free /health/live probe cannot detect. This is
-      # dev-grade compose validation, not production parity.
-      - name: Probe the API (liveness + DB-aware readiness)
-        run: python scripts/deploy_probe.py --api-base http://localhost:8000/api/v1 --timeout 300
+      # Legacy privileged Compose writes must fail closed. This is a negative
+      # security check, not positive production deployment acceptance.
+      - name: Verify privileged Compose writes are refused
+        run: python scripts/deploy_probe.py --expect-control-role-refusal --api-base http://127.0.0.1:8000/api/v1 --timeout 60
+      - name: Verify migrated separated-role disposable PostgreSQL and API
+        run: python scripts/verify_ci_postgres_probe.py --bin /usr/lib/postgresql/16/bin --parent "$RUNNER_TEMP"
       # Failure diagnostics: when boot or probing fails, capture service
       # state and container logs BEFORE teardown destroys them, so the next
       # failure is diagnosable from actual output instead of compose events
@@ -169,7 +157,7 @@ jobs:
         run: docker compose down -v
 
   e2e-live:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
@@ -180,32 +168,5 @@ jobs:
       - run: npm ci --prefix apps/web
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
-      - name: Create SQLite schema (same create_all pattern as tests/conftest.py)
-        run: >
-          DATABASE_URL=sqlite:////tmp/live-e2e.db python -c
-          "import civictrace.infrastructure.models_ai,
-          civictrace.infrastructure.models_claims,
-          civictrace.infrastructure.models_control,
-          civictrace.infrastructure.models_corpus,
-          civictrace.infrastructure.models_export,
-          civictrace.infrastructure.models_processing,
-          civictrace.infrastructure.models_reconcile,
-          civictrace.infrastructure.models_retrieval,
-          civictrace.infrastructure.models_review,
-          civictrace.infrastructure.models_semantic;
-          from civictrace.infrastructure.models_identity import Base;
-          from sqlalchemy import create_engine;
-          Base.metadata.create_all(create_engine('sqlite:////tmp/live-e2e.db'))"
-      - name: Start API
-        run: >
-          AUTH_MODE=fake DATABASE_URL=sqlite:////tmp/live-e2e.db
-          nohup python -m uvicorn apps.api.main:app --port 8000 > /tmp/live-api.log 2>&1 &
-          echo $! > /tmp/live-api.pid
-      # Pinned Playwright from apps/web (1.63.0 via npm ci above); the repo
-      # root has no package.json, so a root-level npx would resolve an
-      # unpinned registry CLI instead of the pinned installation.
-      - run: npx playwright test --config playwright.live.config.ts
-        working-directory: apps/web
-      - name: Stop API
-        if: always()
-        run: kill $(cat /tmp/live-api.pid) || true
+      - name: Live browser journey against migrated disposable PostgreSQL
+        run: python scripts/verify_ci_postgres_probe.py --bin /usr/lib/postgresql/16/bin --parent "$RUNNER_TEMP" --live-browser

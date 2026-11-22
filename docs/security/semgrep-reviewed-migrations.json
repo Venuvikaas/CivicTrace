@@ -1,0 +1,47 @@
+[
+  {
+    "path": "migrations/versions/0013_evidence_review_integrity.py",
+    "rule": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+    "start_line": 220,
+    "end_line": 220,
+    "sha256": "b46997bca5382770bb54688b089615a203cd9b1bfdfb3f831dbf835f478f5c9b",
+    "expires": "2026-12-22",
+    "reason": "Fixed TABLES tuple and fixed suffix enums; no user-supplied SQL identifiers."
+  },
+  {
+    "path": "migrations/versions/0013_evidence_review_integrity.py",
+    "rule": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+    "start_line": 224,
+    "end_line": 224,
+    "sha256": "b46997bca5382770bb54688b089615a203cd9b1bfdfb3f831dbf835f478f5c9b",
+    "expires": "2026-12-22",
+    "reason": "Fixed TABLES tuple and fixed suffix enums; no user-supplied SQL identifiers."
+  },
+  {
+    "path": "migrations/versions/0014_secure_disclosure.py",
+    "rule": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+    "start_line": 275,
+    "end_line": 275,
+    "sha256": "2d710875fbda7d098143006342431c077b5514c8c081ef1ea587c0bbd1c8c878",
+    "expires": "2026-12-22",
+    "reason": "Literal disclosure_bindings table and fixed insert/update/delete/immutable/scope suffix enums."
+  },
+  {
+    "path": "migrations/versions/0014_secure_disclosure.py",
+    "rule": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+    "start_line": 279,
+    "end_line": 279,
+    "sha256": "2d710875fbda7d098143006342431c077b5514c8c081ef1ea587c0bbd1c8c878",
+    "expires": "2026-12-22",
+    "reason": "Literal disclosure_bindings table and fixed insert/update/delete/immutable/scope suffix enums."
+  },
+  {
+    "path": "migrations/versions/0016_audit_context_integrity.py",
+    "rule": "python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text",
+    "start_line": 173,
+    "end_line": 178,
+    "sha256": "6f691623e7087a038b39e299ea70a543f42f8f192c5ec9c06f4908c7019bbac0",
+    "expires": "2026-12-22",
+    "reason": "The only interpolated SQL value is fingerprint(), a locally derived SHA-256 hex digest."
+  }
+]

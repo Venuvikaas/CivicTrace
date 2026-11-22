@@ -66,6 +66,8 @@ def main() -> int:
     if result:
         return result
     # Fixed local pytest report inside the guarded root, never an uploaded document.
+    # Only pytest-generated XML under the guarded owned fixture root.
+    # nosemgrep: use-defused-xml-parse
     suites = ET.parse(report).getroot().findall("testsuite")  # noqa:S314
     counts = {
         key: sum(int(suite.get(key, "0")) for suite in suites)

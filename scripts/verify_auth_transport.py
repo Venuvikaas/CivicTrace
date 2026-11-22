@@ -167,6 +167,8 @@ def main() -> int:
             assert len(seen) == 3
             report["checks"].append("upstream_access_denial_preserved")
             # Fetch decompresses upstream bytes; stale framing and cookies must not escape.
+            # Fixed loopback-only synthetic transport fixture; no external service.
+            # nosemgrep: insecure-request-object
             download = urllib.request.Request("http://127.0.0.1:3000/api/v1/transport/binary")
             with opener.open(download, timeout=15) as response:  # noqa: S310 -- loopback
                 assert response.read(len(payload) + 1) == payload
@@ -179,6 +181,8 @@ def main() -> int:
                 )
                 assert response.headers["Cache-Control"] == "private, no-store"
             report["checks"].append("compressed_binary_stream_and_safe_response_headers")
+            # Fixed loopback-only synthetic transport fixture; no external service.
+            # nosemgrep: insecure-request-object
             upload = urllib.request.Request(
                 "http://127.0.0.1:3000/api/v1/transport/upload",
                 data=payload,

@@ -225,6 +225,8 @@ def restore_disposable(
         target = copy.deepcopy(state)
         target["database"] = "ct_test_" + secrets.token_hex(8)
         with guarded_admin(state) as admin:
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             admin.execute(
                 sql.SQL("CREATE DATABASE {} OWNER ct_owner").format(
                     sql.Identifier(target["database"])

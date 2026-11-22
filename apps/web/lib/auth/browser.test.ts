@@ -58,6 +58,17 @@ async function signedIn(h: ReturnType<typeof harness>, priorJar = "") {
 }
 
 describe("opaque shared browser sessions", () => {
+  test.each([4, 8, 12, 13, 14, 15])("rejects an otherwise valid record with a truncated %i-byte GCM tag", async length => {
+    const h = harness();
+    await h.store.put("session", "truncated-tag", { subject: "synthetic-reviewer" }, 120);
+    const [key, record] = Array.from(h.raw.values.entries())[0];
+    const [iv, tag, ciphertext] = record.split(".");
+    const truncated = Buffer.from(tag, "base64url").subarray(0, length).toString("base64url");
+    h.raw.values.set(key, [iv, truncated, ciphertext].join("."));
+    expect(await h.store.get("session", "truncated-tag")).toBeNull();
+    expect(h.raw.values.has(key)).toBe(false);
+  });
+
   test("tokens stay server-side, cookies are secured and public status is private", async () => {
     const h = harness();
     const logged = await signedIn(h);

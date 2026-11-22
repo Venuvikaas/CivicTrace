@@ -5,13 +5,13 @@ import { IDS_PATH } from "./setup";
 /* Canonical LIVE journey (Phase-12 release gap T4).
  *
  * Unlike the stubbed specs, this runs against a REAL local backend
- * (SQLite file DB, AUTH_MODE=fake) through the real Next rewrite proxy:
- * browser -> Next /api/v1/* rewrite -> uvicorn -> SQLite, authenticated
+ * (migrated disposable PostgreSQL, AUTH_MODE=fake) through the real Next rewrite proxy:
+ * browser -> Next /api/v1/* rewrite -> uvicorn -> PostgreSQL, authenticated
  * with the same x-test-issuer/subject seeded in setup.ts.
  *
  * Seeding uses only public HTTP endpoints (workspaces -> cases -> packs);
- * the schema itself is created with Base.metadata.create_all, exactly as
- * the backend pytest harness does (tests/conftest.py).
+ * CI applies the frozen migrations with separate runtime and identity roles.
+ * Fake identity remains explicitly non-production.
  *
  * The journey is deliberately thin and deterministic: status page, empty
  * claims board (read path through auth + RLS + serialization), claim

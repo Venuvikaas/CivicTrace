@@ -289,6 +289,8 @@ def create(parent: Path, image: str) -> Path:
         with guarded_admin(pg) as admin:
             admin.execute("CREATE ROLE ct_owner NOLOGIN NOSUPERUSER NOBYPASSRLS")
             for role in ROLES:
+                # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+                # nosemgrep: sqlalchemy-execute-raw-query
                 admin.execute(
                     sql.SQL(
                         "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER "
@@ -296,12 +298,16 @@ def create(parent: Path, image: str) -> Path:
                     ).format(sql.Identifier(role), sql.Literal(pg["passwords"][role]))
                 )
             admin.execute("GRANT ct_owner TO ct_migrator")
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             admin.execute(
                 sql.SQL(
                     "CREATE ROLE ct_fixture_backup LOGIN REPLICATION NOINHERIT NOSUPERUSER "
                     "NOCREATEDB NOCREATEROLE NOBYPASSRLS PASSWORD {}"
                 ).format(sql.Literal(pg["backup_password"]))
             )
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             admin.execute(
                 sql.SQL("CREATE DATABASE {} OWNER ct_owner").format(sql.Identifier(pg["database"]))
             )
@@ -419,6 +425,8 @@ def backup(path: Path) -> dict[str, Any]:
             "archive_mode",
             "data_checksums",
         ):
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             result = admin.execute(sql.SQL("SHOW {}").format(sql.Identifier(setting))).fetchone()
             if result is None or result[0] != "on":
                 raise ValueError("Durable checksummed archived fixture required")

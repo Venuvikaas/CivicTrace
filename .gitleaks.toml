@@ -8,6 +8,10 @@
 # - `test_phase<N>_<name>.py`: test module filenames referenced in
 #   docs/traceability.md prose (not code, not credentials).
 # - `L2-normalized.`: docstring prose in civictrace/domain/modeling.py.
+# Additional reproduced findings: two API resource UUIDs (no authentication
+# semantics), twelve verified public artifact/source SHA-256 values, and the
+# Ed25519PrivateKey type name. Exact complete values only; no UUID/hash/path
+# wildcard is permitted. See docs/security/scanner-triage-2026-11-22.md.
 # No real secrets have ever been reported by this gate; do not extend
 # this allowlist without reproducing the finding and documenting it here.
 
@@ -16,10 +20,35 @@ title = "CivicTrace gitleaks config"
 [extend]
 useDefault = true
 
-[allowlist]
+[[allowlists]]
 description = "Synthetic CivicTrace fixture identifiers (template keys, test filenames, doc prose). Verified false positives of generic-api-key across full git history; no credentials."
+# Pinned upstream policy contains a PGP header regex (no key bytes) and
+# Slack's all-zero/all-X negative example URL; exact literals only.
+regexTarget = "secret"
 regexes = [
   '''quantity-variance-v1''',
   '''test_phase[0-9]+_[a-z_]+\.py''',
   '''L2-normalized\.''',
+  '''^1cda0257f669fe1044569931d1b795aaffeca5b12b03e1369091c583bd152f82$''',
+  '''^316cdecf9f29eddf9168d6d7719ad80fd97872cdbe0ee3dddcd938932870e469$''',
+  '''^3856bb21c513a0d7d850f6cc06b5684036c3db24a848cf65bb246dd2e19d4c5f$''',
+  '''^3d93842f\-618a\-47c9\-b67f\-c0a17ed19e5f$''',
+  '''^3e65ab5a1969120fae2af11da1babea3a7ea5f7f770f22a70f31b7d09c69e539$''',
+  '''^52756e53026a3ef4a8f3e54694f988769401a7f3a4aa8045c66b98dfcd877b79$''',
+  '''^66094fa157451562824bd3b61c9e013da5db73772b49e6d16bb50bb06b2a6647$''',
+  '''^678caa63f7bcdc66210de86dd83d6ff958f63e7054c9915b7d37c24c2534f03e$''',
+  '''^695813146c65b693478ac3eca53488c0d1f26a945748ea7cf4a1f62928f02dca$''',
+  '''^6b1b01c9\-f35a\-4e44\-be65\-777314031e09$''',
+  '''^6e9eecb0dc3dc2314160d76c727c78a5bcc14fbcc872a94e697d681cdf319a85$''',
+  '''^Ed25519PrivateKey$''',
+  '''^bd8631ed9a2bf3670c6b970a60ca4a3c7bad877820d194073c3d2f4df1e7e35e$''',
+  '''^e76973ae0acd09eed2b7b5e34aa797a179ed0b683b10939e6a8b14dbd75c8d3a$''',
+  '''^efc7f1d3684a59800b6792218fb1b6b5b01baae93009b450568a53af6e8c436d$''',
 ]
+
+[[allowlists]]
+description = "Pinned upstream detection regex header only; no private key bytes. Exact file and source line."
+condition = "AND"
+paths = ['''(?:^|/)tools/security/semgrep-default\.yaml$''']
+regexTarget = "line"
+regexes = ['''^  pattern-regex: '-----BEGIN PGP PRIVATE KEY BLOCK-----'$''']

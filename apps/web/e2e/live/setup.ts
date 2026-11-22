@@ -61,7 +61,7 @@ async function globalSetup(): Promise<void> {
   });
   seedWebWorkspaceEnv(workspace.id);
   // Claim templates come from the canonical pack; seeding is idempotent
-  // per fresh database (each CI run uses a throwaway SQLite file).
+  // per fresh database (each CI run uses a owned disposable PostgreSQL cluster).
   await api(`/packs/seed?workspace_id=${workspace.id}`, { method: "POST" });
   const kase = await api<{ id: string }>(
     `/workspaces/${workspace.id}/cases`,
