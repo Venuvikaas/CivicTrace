@@ -1,0 +1,33 @@
+{
+  "source_sha": "90c7d1ecb071bda9ca2c935eda9693b0a8b595ba",
+  "local_implementation_review": "approved",
+  "hosted_ci": "passed",
+  "overall_release_decision": "hold",
+  "production_acceptance": false,
+  "residual_high_critical_package_image_records": 294,
+  "unique_residual_cves": 39,
+  "rebuilt_web_image": "sha256:5a1ab7585c08685466bd2188d7bb5c5d46d8db7365a67614d0b7839bfb45b602",
+  "rebuilt_web_high_critical_records": 38,
+  "zlib_component_non_applicability_supported_records": 4,
+  "risk_exception_or_release_waiver_granted": false,
+  "open_gates": [
+    "residual_image_vulnerability_disposition",
+    "intended_linux_host_containment",
+    "real_postgresql_redis",
+    "registered_real_oidc",
+    "tls_sessions_secrets",
+    "off_host_backup_pitr_objects",
+    "key_kms_recovery",
+    "rendered_deployment_security",
+    "trusted_artifact_signing",
+    "authorized_human_release_approval"
+  ],
+  "protected_riverside_files_unchanged": 30,
+  "original_windows_checkout_clean": true,
+  "original_windows_sha": "aa221bf6b42c3eb1ea4144978cca7bcd9dd95569",
+  "documentation_checkpoint": {
+    "implementation_unchanged": true,
+    "full_ci_rerun": false,
+    "required_checks_waived": false
+  }
+}

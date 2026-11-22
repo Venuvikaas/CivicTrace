@@ -1,5 +1,7 @@
 # Security review and approval decision — 22 November 2026
 
+**Current acceptance update:** local implementation review and hosted CI now pass. Production release remains HOLD. See the [current approval checklist](release-approval-2026-11-22.md). Earlier review/evidence below remains historical.
+
 **Release decision: HOLD.** A separate GPT-6.2 Astra reviewer identified a confirmed
 HIGH defect in the earlier security gate. It has been reproduced, repaired and locally
 verified. Astra then reached its service usage limit before completing the review;

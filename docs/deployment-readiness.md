@@ -1,5 +1,7 @@
 # CivicTrace deployment-readiness handoff
 
+**Current acceptance update:** local implementation review and hosted CI now pass. Production release remains HOLD. See the [current approval checklist](verification/release-approval-2026-11-22.md). Earlier review/evidence below remains historical.
+
 ## Security review: confirmed false pass repaired; release on HOLD — 22 November 2026
 
 A separately authorized GPT-6.2 Astra reviewer found a HIGH false-pass defect in the
@@ -8,7 +10,7 @@ security flags and requires fixed-policy fresh scanning with pinned inputs and p
 analysis caches. **16 regression checks pass**; actual fresh scans of all four images
 correctly refuse clearance on **294 records / 39 unique CVEs**. Vendor/source versions
 and the three scanner-critical CVEs are reviewed in [the approval decision](verification/security-review-2026-11-22.md).
-Independent re-review is incomplete because Astra reached its service usage limit.
+Independent re-review was incomplete at this checkpoint because Astra reached its service usage limit.
 **No release approval is granted**; production targets, signer/recovery infrastructure
 and independent/human sign-off remain unverified. Earlier dated records are historical.
 

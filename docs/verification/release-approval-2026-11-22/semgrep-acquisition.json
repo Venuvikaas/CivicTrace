@@ -1,0 +1,25 @@
+{
+  "policy_sha256": "43b45d8719a2f40ca83a0b88750ca4bd3583baa9b48380ef9d28d4c51bae966e",
+  "pinned_rules": 1074,
+  "critical_paths_scanned": [
+    "apps/api/main.py",
+    "apps/web/lib/auth/store.ts",
+    "civictrace/infrastructure/auth_config.py",
+    "civictrace/infrastructure/postgres_context.py",
+    "migrations/versions/0013_evidence_review_integrity.py",
+    "migrations/versions/0014_secure_disclosure.py",
+    "migrations/versions/0015_postgres_tenant_security.py",
+    "migrations/versions/0016_audit_context_integrity.py",
+    "scripts/security.py",
+    "scripts/semgrep_gate.py",
+    "scripts/trivy_source_gate.py",
+    "scripts/verify_ci_postgres_probe.py",
+    "scripts/verify_runtime_image_security.py"
+  ],
+  "frozen_controls": 5,
+  "gcm_detection_control": true,
+  "blocking_findings": 0,
+  "recognized_template_diagnostics": 9,
+  "scanner_exit": 2,
+  "production_acceptance": false
+}

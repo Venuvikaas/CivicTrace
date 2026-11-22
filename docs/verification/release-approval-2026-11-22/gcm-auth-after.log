@@ -1,0 +1,17 @@
+
+> civictrace-web@0.0.1 test
+> vitest run --run lib/auth
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/home/venuvikaas/civictrace-linux-acceptance-20261121/CivicTrace/apps/web[39m
+
+ [32m✓[39m lib/auth/api-origin.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 4[2mms[22m[39m
+ [32m✓[39m lib/auth/config.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 6[2mms[22m[39m
+ [32m✓[39m lib/auth/oidc.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 116[2mms[22m[39m
+ [32m✓[39m lib/auth/browser.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 36[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m      Tests [22m [1m[32m66 passed[39m[22m[90m (66)[39m
+[2m   Start at [22m 06:35:40
+[2m   Duration [22m 335ms[2m (transform 156ms, setup 279ms, import 247ms, tests 162ms, environment 0ms)[22m
+

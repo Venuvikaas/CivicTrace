@@ -1,0 +1,102 @@
+[
+  {
+    "path": "application-mypy.log",
+    "sha256": "dc43c4a518c8b02be9b88992ec25413d8e874b5fe64eebf24c6e12d5007d2ccc"
+  },
+  {
+    "path": "approval-decision.json",
+    "sha256": "a4347ad9da1cbefb3185b272b4592b6e267dab503c2ee7d3bfccf3418d34eb09"
+  },
+  {
+    "path": "checkpoint-audit.json",
+    "sha256": "2af1334298186ec188372f0c296929b8993798e03ba6f0f2867cfd0b884a7f3b"
+  },
+  {
+    "path": "ci-followup-tests.xml",
+    "sha256": "9b1d9d3745d543f70d1abd6a234fae9bac9284bcec39e62e43dd535adbd3626b"
+  },
+  {
+    "path": "ci-format.log",
+    "sha256": "36cf8af8d105b4a260074246b932f4daff21638d0552a8d54fc9d92076312dfd"
+  },
+  {
+    "path": "ci-helper-mypy.log",
+    "sha256": "8228fcc5ce46d42d01caf3cd941f4e9c5f2bcc372bb5b147a2f0572d2dd675a8"
+  },
+  {
+    "path": "ci-ruff.log",
+    "sha256": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18"
+  },
+  {
+    "path": "ci-security-tests.xml",
+    "sha256": "e4436e7d033733ef0505385965dc53becb943dccfe1efbbd3b052696eb8248bc"
+  },
+  {
+    "path": "gcm-auth-after.log",
+    "sha256": "1f237aaa2e4cbde8ea20af6d18661a64975235314a5e083deb1d807bea9c16d0"
+  },
+  {
+    "path": "gcm-web-image-acceptance.xml",
+    "sha256": "74ad34cc677a785cf87afc7eb6862bcba2a2ebe4f909d3f73c1cb3a1f0657624"
+  },
+  {
+    "path": "gcm-web-lint.log",
+    "sha256": "ec02a0f136167c36d1d026b9edce2e147dc32b2e7188a41f25a2b47b8af11512"
+  },
+  {
+    "path": "gcm-web-types.log",
+    "sha256": "c95e5ef6be969b19defbcc7652f6d59ccb4d65541afdc596c713ba053a196d98"
+  },
+  {
+    "path": "gcm-web-vulnerability-result.json",
+    "sha256": "fc215754d4bf408fa6b4ba17df6969d7b5a2103836415abd8449190a8380a635"
+  },
+  {
+    "path": "gitleaks-controls.json",
+    "sha256": "8d4a7a07fd365bac03dee8daf72d98a34c8a1b9eda6ebd542a48ccab3eccaa60"
+  },
+  {
+    "path": "gitleaks-public-values-proof.json",
+    "sha256": "9a571052732ce4cb9fd67738b92f92ab0042a90c480748b6ff2dc6eb8db7d068"
+  },
+  {
+    "path": "hosted-ci.json",
+    "sha256": "744afb0934b55add7e7dce31969b4a5a468265534e64d1dab0dab01c358381df"
+  },
+  {
+    "path": "independent-review.json",
+    "sha256": "a7af4f6a1e5e1616bed2c8913f4808a3969f8ab24a1524d180d91248ff9f9b15"
+  },
+  {
+    "path": "migrations-check.log",
+    "sha256": "cd88cb5d13ca8c7ba551cd47ddc527c00fdcc041e4c0b3423c3caa272e31afab"
+  },
+  {
+    "path": "openapi-check.log",
+    "sha256": "24522285c20b3e77d955e09ecdad4b1edef89ce1f04be6edc6d8cf35558ec94a"
+  },
+  {
+    "path": "parser-web-lint.log",
+    "sha256": "ec02a0f136167c36d1d026b9edce2e147dc32b2e7188a41f25a2b47b8af11512"
+  },
+  {
+    "path": "parser-web-tests.log",
+    "sha256": "07c8ae2c79682d974c2ba784df2146d292c3d7e98d22f36d85cc66247685fa1b"
+  },
+  {
+    "path": "parser-web-types.log",
+    "sha256": "c95e5ef6be969b19defbcc7652f6d59ccb4d65541afdc596c713ba053a196d98"
+  },
+  {
+    "path": "semgrep-acquisition.json",
+    "sha256": "1848c11c41a99dcb83cc3bc37114dd158d59104a994f52ec82ac9ccdc83a17e3"
+  },
+  {
+    "path": "source-sha256.json",
+    "sha256": "6461354c7a708bc23696e3582f8a9706700de770ede5851bf4f7966add987bb9"
+  },
+  {
+    "path": "trivy-source-acquisition.json",
+    "sha256": "6e1a3fd460d9d57b61f2c9d64fc090a5648d4f3da1696728859c797dd5feba16"
+  }
+]

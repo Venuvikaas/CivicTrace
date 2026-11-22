@@ -1,0 +1,13 @@
+{
+  "scope": "fresh_source_scan",
+  "scanners": [
+    "vuln",
+    "secret"
+  ],
+  "web_lockfile_coverage": true,
+  "known_vulnerability_detected": true,
+  "findings": 0,
+  "scanner_exit": 0,
+  "python_source_lockfile": false,
+  "production_acceptance": false
+}

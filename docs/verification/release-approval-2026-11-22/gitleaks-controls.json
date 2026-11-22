@@ -1,0 +1,26 @@
+{
+  "head": "90c7d1ecb071bda9ca2c935eda9693b0a8b595ba",
+  "full_history_findings": 0,
+  "controls": [
+    {
+      "kind": "generic",
+      "expected_rule": "generic-api-key",
+      "detected": true,
+      "same_upstream_policy_path": true
+    },
+    {
+      "kind": "private-key",
+      "expected_rule": "private-key",
+      "detected": true,
+      "same_upstream_policy_path": true
+    },
+    {
+      "kind": "slack",
+      "expected_rule": "slack-webhook-url",
+      "detected": true,
+      "same_upstream_policy_path": true
+    }
+  ],
+  "raw_control_values_exported": false,
+  "usable_credentials_or_keys_created": false
+}

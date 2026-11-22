@@ -1,0 +1,56 @@
+{
+  "run_id": 44997158791,
+  "source_sha": "90c7d1ecb071bda9ca2c935eda9693b0a8b595ba",
+  "url": "https://github.com/Venuvikaas/CivicTrace/actions/runs/44997158791",
+  "observed_utc": "2026-11-22T12:02:28Z",
+  "jobs": [
+    {
+      "name": "deploy",
+      "id": 137130561378,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "e2e-live",
+      "id": 137130561539,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "demo",
+      "id": 137130561560,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "web",
+      "id": 137130561565,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "rls",
+      "id": 137130561569,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "check",
+      "id": 137130561610,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "security",
+      "id": 137130561995,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "python_suite": {
+    "passed": 1383,
+    "skipped": 622,
+    "failures": 0,
+    "duration_seconds": 1155.82
+  }
+}
