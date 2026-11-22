@@ -41,14 +41,8 @@ regexes = [
   '''^6b1b01c9\-f35a\-4e44\-be65\-777314031e09$''',
   '''^6e9eecb0dc3dc2314160d76c727c78a5bcc14fbcc872a94e697d681cdf319a85$''',
   '''^Ed25519PrivateKey$''',
+  '''^https://hooks\.slack\.com/services/T00000000/B00000000/XXXXXXXXXXXXXXXXXXXXXXXX$''',
   '''^bd8631ed9a2bf3670c6b970a60ca4a3c7bad877820d194073c3d2f4df1e7e35e$''',
   '''^e76973ae0acd09eed2b7b5e34aa797a179ed0b683b10939e6a8b14dbd75c8d3a$''',
   '''^efc7f1d3684a59800b6792218fb1b6b5b01baae93009b450568a53af6e8c436d$''',
 ]
-
-[[allowlists]]
-description = "Pinned upstream detection regex header only; no private key bytes. Exact file and source line."
-condition = "AND"
-paths = ['''(?:^|/)tools/security/semgrep-default\.yaml$''']
-regexTarget = "line"
-regexes = ['''^  pattern-regex: '-----BEGIN PGP PRIVATE KEY BLOCK-----'$''']

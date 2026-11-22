@@ -91,7 +91,7 @@ def create(bin_dir: Path, parent: Path) -> Path:
             "-l",
             str(root / "postgres.log"),
             "-o",
-            f"-h 127.0.0.1 -p {port} -c max_connections=40",
+            f"-h 127.0.0.1 -p {port} -c max_connections=40 -c unix_socket_directories=",
             "-w",
             "start",
         ],

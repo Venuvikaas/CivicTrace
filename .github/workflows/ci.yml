@@ -110,7 +110,15 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: python scripts/demo.py --offline --profile core --unsafe-synthetic-fixtures
       - run: python scripts/demo.py --offline --profile ai --unsafe-synthetic-fixtures
-      - run: python scripts/verify_package.py --package build/canonical.zip
+      # Each demo already verifies its separately held test-only trust policy.
+      # Without that policy, the independent CLI must retain the untrusted result.
+      - name: Refuse external signer trust without an operator policy
+        run: |
+          set +e
+          python scripts/verify_package.py --package build/canonical.zip
+          result=$?
+          set -e
+          test "$result" -eq 3
 
   deploy:
     runs-on: ubuntu-24.04

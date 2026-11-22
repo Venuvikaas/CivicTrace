@@ -163,7 +163,12 @@ def main() -> int:
         return run(args.bin, args.parent, args.live_browser)
     except Exception as error:
         # Database exceptions can contain URLs/passwords: report only their class.
-        print(json.dumps({"ok": False, "error_type": type(error).__name__}))
+        diagnostic: dict[str, object] = {"ok": False, "error_type": type(error).__name__}
+        if isinstance(error, subprocess.CalledProcessError):
+            diagnostic.update(
+                subprocess_program=Path(error.cmd[0]).name, exit_code=error.returncode
+            )
+        print(json.dumps(diagnostic))
         return 1
 
 
