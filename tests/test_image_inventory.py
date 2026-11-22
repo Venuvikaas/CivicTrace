@@ -73,8 +73,9 @@ def test_unfixed_and_vendor_ignored_findings_remain_visible(documents):
     before = copy.deepcopy(report)
     result = evaluate(report, sbom, IMAGE, {"next": "16.4.6"})
     assert result["raw_severity_counts"] == {"CRITICAL": 1, "HIGH": 2, "UNKNOWN": 1}
-    assert result["fixable_high_critical"] == 1
-    assert result["raw_high_critical"] == 3
+    assert result["fixable_high_critical_reported"] == 1
+    assert result["raw_high_critical_reported"] == 3
+    assert result["vulnerability_acquisition_verified"] is False
     assert result["findings_suppressed_by_this_validator"] == 0
     assert result["production_acceptance"] is False
     assert report == before
