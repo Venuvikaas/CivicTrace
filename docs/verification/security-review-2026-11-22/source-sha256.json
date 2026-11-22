@@ -1,0 +1,6 @@
+{
+  "scripts/verify_image_inventory.py": "486e65f53d44a7e699e6df7c8869d6857b156429062d22028cd8b51aa1d60eb7",
+  "scripts/verify_runtime_image_security.py": "670129abb547bec2f8d152708e9474ee6eb8de014d0853f0770a0d35a27f80db",
+  "tests/test_image_inventory.py": "adc4416cf7cfbcd0ffddc2954d0cef24f01359ac00d720ac0e233b37d68b7f4b",
+  "tests/test_runtime_image_security.py": "7cf13a086044b0eb23d18da0c47f3730b76bf4d168e9fd346eb1e504963e3dfd"
+}

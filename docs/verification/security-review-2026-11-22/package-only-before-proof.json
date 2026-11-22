@@ -1,0 +1,9 @@
+{
+  "source_head": "3dbde912422ab87c982460af48f2bc9d352518ef",
+  "original_finding_records": 237,
+  "removed_vulnerability_sections": true,
+  "expected_refusal": true,
+  "actual_exit_code": 0,
+  "false_pass_reproduced": true,
+  "production_security_accepted": false
+}

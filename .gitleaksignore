@@ -1,0 +1,5 @@
+# Exact immutable upstream rule-regex finding, not a private key.
+# The pinned public policy contains BEGIN/END detection patterns, no key bytes.
+# SHA-256 43b45d8719a2f40ca83a0b88750ca4bd3583baa9b48380ef9d28d4c51bae966e.
+# No commit, path or future policy revision is globally excluded.
+a999ebb34dd7bb8ac148eefbc27fdfc94683357d:tools/security/semgrep-default.yaml:private-key:1465

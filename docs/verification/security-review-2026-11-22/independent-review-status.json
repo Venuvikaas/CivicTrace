@@ -1,0 +1,23 @@
+{
+  "schema": "civictrace-independent-review-status-v1",
+  "model": "gpt-6.2-astra",
+  "substitution_explicitly_authorized_by_user": true,
+  "intended_role": "separate security reviewer in place of unavailable Gemini",
+  "status": "incomplete_service_usage_limit",
+  "confirmed_findings": [
+    {
+      "severity": "HIGH",
+      "source_commit": "3dbde912422ab87c982460af48f2bc9d352518ef",
+      "file": "scripts/verify_image_inventory.py",
+      "line": 55,
+      "problem": "Absent Vulnerabilities is treated as an empty result; package-only output can satisfy the old no-high security flag. Image identity does not prove scanner selection/filtering.",
+      "reproduced_by_implementation_agent": true,
+      "repair_commit": "89e51c08a078cfb3c3396d553daae2093bd10b02",
+      "repair_independent_rereview": "pending"
+    }
+  ],
+  "full_release_review_completed": false,
+  "independent_approval_granted": false,
+  "production_approval_granted": false,
+  "next_step": "Resume the already authorized Astra reviewer after its service usage limit resets; review this exact repair commit and current evidence."
+}

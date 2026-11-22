@@ -15,8 +15,8 @@ import sys
 IS_CI = os.environ.get("CI", "").lower() in ("1", "true", "yes")
 
 TOOLS = [
-    (["trivy", "fs", "--severity", "CRITICAL,HIGH", "."], "trivy"),
-    (["semgrep", "--config", "auto", "--error", "."], "semgrep"),
+    ([sys.executable, "scripts/trivy_source_gate.py"], "trivy"),
+    ([sys.executable, "scripts/semgrep_gate.py"], "semgrep"),
     (["gitleaks", "detect", "-v", "--config", ".gitleaks.toml"], "gitleaks"),
 ]
 

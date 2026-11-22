@@ -341,6 +341,8 @@ def create(parent: Path, postgres_image: str, redis_image: str) -> Path:
         with guarded_admin(pgstate) as admin:
             admin.execute("CREATE ROLE ct_owner NOLOGIN NOSUPERUSER NOBYPASSRLS")
             for role in ROLES:
+                # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+                # nosemgrep: sqlalchemy-execute-raw-query
                 admin.execute(
                     sql.SQL(
                         "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER "
@@ -348,6 +350,8 @@ def create(parent: Path, postgres_image: str, redis_image: str) -> Path:
                     ).format(sql.Identifier(role), sql.Literal(pgstate["passwords"][role]))
                 )
             admin.execute("GRANT ct_owner TO ct_migrator")
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             admin.execute(
                 sql.SQL("CREATE DATABASE {} OWNER ct_owner").format(
                     sql.Identifier(pgstate["database"])

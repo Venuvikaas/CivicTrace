@@ -44,7 +44,7 @@ export class AuthStore {
     if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 900) throw new Error("Invalid session lifetime.");
     const key = this.key(kind, identity);
     const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.config.encryptionKey, iv);
+    const cipher = createCipheriv("aes-256-gcm", this.config.encryptionKey, iv, { authTagLength: 16 });
     cipher.setAAD(Buffer.from(key));
     const clear = Buffer.from(JSON.stringify(value));
     if (clear.length > 65536) throw new Error("Session record exceeds its bound.");
@@ -59,9 +59,12 @@ export class AuthStore {
       if (value.length > 100000) throw new Error("Invalid session record.");
       const [iv, tag, encrypted, extra] = value.split(".");
       if (!iv || !tag || !encrypted || extra) throw new Error("Invalid session record.");
-      const decipher = createDecipheriv("aes-256-gcm", this.config.encryptionKey, Buffer.from(iv, "base64url"));
+      const ivBytes = Buffer.from(iv, "base64url");
+      const tagBytes = Buffer.from(tag, "base64url");
+      if (ivBytes.length !== 12 || tagBytes.length !== 16) throw new Error("Invalid session record.");
+      const decipher = createDecipheriv("aes-256-gcm", this.config.encryptionKey, ivBytes, { authTagLength: 16 });
       decipher.setAAD(Buffer.from(key));
-      decipher.setAuthTag(Buffer.from(tag, "base64url"));
+      decipher.setAuthTag(tagBytes);
       return JSON.parse(Buffer.concat([decipher.update(Buffer.from(encrypted, "base64url")), decipher.final()]).toString("utf8")) as T;
     } catch {
       await this.raw.delete(key);

@@ -1,5 +1,11 @@
 # Runtime image inventories and remediation — 22 November 2026
 
+> **Review correction:** The former JSON-only --require-no-high and
+> --require-no-fixable-high semantics below are historical and withdrawn. They could
+> accept package-only output without proving vulnerability acquisition. Use the fresh
+> scanner path in [the review repair and HOLD decision](security-review-2026-11-22.md).
+> The measured raw counts/image tests remain valid; independent release approval was never granted.
+
 **All fixable scanner findings are removed from the four measured runtime images.**
 The strict release security gate still refuses the remaining high/critical findings;
 this is not production security acceptance. Code `a362dc2458076e5b273b1e7232eae543314c17c3` on

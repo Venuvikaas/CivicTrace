@@ -1,0 +1,67 @@
+{
+  "verified_public_hashes": [
+    {
+      "manifest": "docs/verification/local-browser-identity-2026-11-21/SHA256SUMS.json",
+      "source": "auth-regressions.log",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/local-browser-identity-2026-11-21/SHA256SUMS.json",
+      "source": "auth-regressions.xml",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/real-service-recovery-2026-11-21/SHA256SUMS.json",
+      "source": "service-environment-keys.json",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/api-state.test.tsx",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/api-state.tsx",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/api.test.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/api.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/auth/api-origin.test.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/auth/api-origin.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/server-api-proxy.test.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/server-api-proxy.ts",
+      "sha256_verified": true
+    },
+    {
+      "manifest": "docs/verification/rootless-web-image-2026-11-21/web-build-source-sha256.json",
+      "source": "apps/web/lib/server-api-session.test.ts",
+      "sha256_verified": true
+    }
+  ],
+  "resource_ids": 2,
+  "type_names": 1,
+  "whole_values_only": true
+}

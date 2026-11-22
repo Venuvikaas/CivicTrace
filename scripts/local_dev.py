@@ -124,6 +124,8 @@ def setup() -> None:
 
 def register_models() -> Any:
     for name in MODEL_MODULES:
+        # MODEL_MODULES is a source-defined constant tuple, never user input.
+        # nosemgrep: non-literal-import
         importlib.import_module(f"civictrace.infrastructure.models_{name}")
     from civictrace.infrastructure.models_identity import Base
 

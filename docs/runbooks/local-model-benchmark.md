@@ -34,7 +34,9 @@ from huggingface_hub import snapshot_download
 profile = json.loads(Path("evals/local_models/qwen3-0.6b.json").read_text(encoding="utf-8"))
 for model in profile["models"].values():
     snapshot_download(
-        repo_id=model["model"], revision=model["revision"], token=False,
+        repo_id=model["model"],
+        revision=model["revision"],
+        token=False,
         cache_dir="<owned-hf-hub-cache>",
         allow_patterns=[item["file"] for item in model["files"]],
     )

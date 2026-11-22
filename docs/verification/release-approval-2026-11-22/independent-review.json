@@ -1,0 +1,21 @@
+{
+  "reviewer_model": "GPT-6.2 Astra",
+  "user_authorized_model_substitution": true,
+  "review_type": "independent_read_only_exact_commit_source_review",
+  "reviewed_commits": [
+    "a999ebb34dd7bb8ac148eefbc27fdfc94683357d",
+    "90c7d1ecb071bda9ca2c935eda9693b0a8b595ba"
+  ],
+  "local_implementation_decision": "approve",
+  "open_actionable_code_findings": 0,
+  "runtime_evidence_independently_rerun": false,
+  "statement": "Approve the five-file implementation delta at 90c7d1ecb071bda9ca2c935eda9693b0a8b595ba. No new actionable defect in the committed changes. The prior production HOLD and human approval requirement stand.",
+  "hosted_ci_at_review_time": "pending; subsequent observed results recorded separately",
+  "scope_limits": [
+    "rendered_manifest_security_unverified",
+    "production_infrastructure_unverified",
+    "off_host_disaster_and_key_recovery_unverified",
+    "human_release_authority_not_recorded"
+  ],
+  "production_release_approved": false
+}

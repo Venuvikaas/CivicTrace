@@ -1,0 +1,10 @@
+{
+  "web-scan.json": "90ac11a8edd29413088dc7558b11bde2bd94412e53cfa1835b03c21bfc6591b6",
+  "web-sbom.cdx.json": "2deea3426faced62d5bf0086b96de49c42ea92d3a62660a3d2b390da320577e5",
+  "processor-scan.json": "7fd84e9b75e9d8b88b1bb49899b0dd352c172029c33389a16a241f5c46d73800",
+  "processor-sbom.cdx.json": "50651dfe2ac648aab4fb942f299158e094769600fe8f8fcb0177fbb2e55a3a3b",
+  "postgres-scan.json": "a781435baa2f81583619be45b60a2510de4b50139c5437048ec939f21f1e8568",
+  "postgres-sbom.cdx.json": "062aba35d533d483d8a5fa1fa9eb4b1cf1821623500c2c1a01f9cb28fa92f7b7",
+  "redis-scan.json": "33eb8b2f62a1644786e1a11a73e581c93c952c345f6232e9674625eec27815bd",
+  "redis-sbom.cdx.json": "f327670f59e7b35c917fd988ed0b134d440ec70a8d85991baac8c7b1881227e5"
+}

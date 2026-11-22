@@ -1,0 +1,14 @@
+
+> civictrace-web@0.0.1 test
+> vitest run --run components/viewer/usePdfDocument.test.tsx
+
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/home/venuvikaas/civictrace-linux-acceptance-20261121/CivicTrace/apps/web[39m
+
+ [32m✓[39m components/viewer/usePdfDocument.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 15[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m1 passed[39m[22m[90m (1)[39m
+[2m      Tests [22m [1m[32m4 passed[39m[22m[90m (4)[39m
+[2m   Start at [22m 07:04:31
+[2m   Duration [22m 874ms[2m (transform 55ms, setup 107ms, import 50ms, tests 15ms, environment 617ms)[22m
+

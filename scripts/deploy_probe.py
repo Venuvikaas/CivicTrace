@@ -14,10 +14,10 @@ missing schema or unreachable database surfaces as a non-2xx and fails
 the probe. The probe rows live in the ephemeral CI volumes, which the
 deploy job destroys with `docker compose down -v`.
 
-This is dev-grade compose validation, not production parity: schema is
-initialized with the same Base.metadata.create_all pattern the backend
-test harness uses (tests/conftest.py); the alembic version chain in
-migrations/versions/ is not wired to an upgrade path yet.
+The positive probe requires real ordered migrations and separated runtime/control
+roles. CI creates an owned cluster for that path. The legacy privileged Compose
+profile is tested with --expect-control-role-refusal; its refusal is not a
+deployment-readiness pass.
 
 Stdlib only. Exits 0 only when every step passes; prints a JSON summary.
 """
@@ -64,6 +64,7 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=300.0)
     ap.add_argument("--issuer", default="deploy-probe")
     ap.add_argument("--subject", default="probe")
+    ap.add_argument("--expect-control-role-refusal", action="store_true")
     args = ap.parse_args()
 
     base = args.api_base.rstrip("/")
@@ -90,6 +91,19 @@ def main() -> int:
         return 1
 
     status, text = _request("POST", f"{base}/workspaces", {"name": "deploy-probe"}, auth)
+    if args.expect_control_role_refusal:
+        refused = status == 503 and json.loads(text).get("code") == "postgresql_control_required"
+        print(
+            json.dumps(
+                {
+                    "ok": refused,
+                    "scope": "privileged_compose_refusal",
+                    "workspace_status": status,
+                    "production_acceptance": False,
+                }
+            )
+        )
+        return 0 if refused else 1
     checks["db_write_workspace"] = status
     if status != 201:
         print(json.dumps({"ok": False, "checks": checks, "detail": text[:500]}))

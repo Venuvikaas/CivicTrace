@@ -1,7 +1,7 @@
 """Validate image-bound Trivy/CycloneDX inventories without hiding any findings.
 
-Reads existing local JSON only; never pulls, starts or signs an image. Passing this
-inventory/remediation check is not independent review or production acceptance.
+Reads existing local JSON only; never pulls, starts or signs an image. It cannot
+establish which scanners or filters produced an artifact and grants no security clearance.
 """
 
 from __future__ import annotations
@@ -71,16 +71,17 @@ def evaluate(
     if not expected <= packages or not expected <= components:
         raise InventoryError("required_package_coverage_missing")
     return {
-        "schema": "civictrace-image-inventory-v1",
+        "schema": "civictrace-image-inventory-v2",
+        "scope": "inventory_validation_only",
+        "vulnerability_acquisition_verified": False,
         "image": image,
         "required_packages_present_in_report_and_sbom": True,
         "package_records_by_type": dict(sorted(types.items())),
         "sbom_components": len(sbom["components"]),
         "raw_severity_counts": dict(sorted(severities.items())),
         "raw_status_counts": dict(sorted(statuses.items())),
-        "fixable_high_critical": fixable,
-        "no_fixable_high_critical": fixable == 0,
-        "raw_high_critical": severities["HIGH"] + severities["CRITICAL"],
+        "fixable_high_critical_reported": fixable,
+        "raw_high_critical_reported": severities["HIGH"] + severities["CRITICAL"],
         "findings_suppressed_by_this_validator": 0,
         "independent_security_review": False,
         "production_acceptance": False,
@@ -94,8 +95,6 @@ def main() -> int:
     parser.add_argument("--image", required=True)
     parser.add_argument("--required-package", action="append", default=[])
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--require-no-fixable-high", action="store_true")
-    parser.add_argument("--require-no-high", action="store_true")
     args = parser.parse_args()
     required = {}
     for item in args.required_package:
@@ -117,10 +116,7 @@ def main() -> int:
         json.dump(result, stream, indent=2)
         stream.write("\n")
     print(json.dumps(result))
-    return int(
-        (args.require_no_fixable_high and result["fixable_high_critical"] > 0)
-        or (args.require_no_high and result["raw_high_critical"] > 0)
-    )
+    return 0  # Inventory validation only. Security decisions require fresh acquisition.
 
 
 if __name__ == "__main__":

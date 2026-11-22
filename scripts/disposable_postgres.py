@@ -91,7 +91,7 @@ def create(bin_dir: Path, parent: Path) -> Path:
             "-l",
             str(root / "postgres.log"),
             "-o",
-            f"-h 127.0.0.1 -p {port} -c max_connections=40",
+            f"-h 127.0.0.1 -p {port} -c max_connections=40 -c unix_socket_directories=",
             "-w",
             "start",
         ],
@@ -116,6 +116,8 @@ def create(bin_dir: Path, parent: Path) -> Path:
     with guarded_admin(state) as admin:
         admin.execute("CREATE ROLE ct_owner NOLOGIN NOSUPERUSER NOBYPASSRLS")
         for name in ROLES:
+            # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+            # nosemgrep: sqlalchemy-execute-raw-query
             admin.execute(
                 sql.SQL(
                     "CREATE ROLE {} LOGIN NOINHERIT NOSUPERUSER NOCREATEDB "
@@ -123,6 +125,8 @@ def create(bin_dir: Path, parent: Path) -> Path:
                 ).format(sql.Identifier(name), sql.Literal(state["passwords"][name]))
             )
         admin.execute("GRANT ct_owner TO ct_migrator")
+        # psycopg composable SQL: Identifier/Literal quotes every substituted value.
+        # nosemgrep: sqlalchemy-execute-raw-query
         admin.execute(
             sql.SQL("CREATE DATABASE {} OWNER ct_owner").format(sql.Identifier(state["database"]))
         )

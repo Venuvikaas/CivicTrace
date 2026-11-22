@@ -1,0 +1,38 @@
+[
+  {
+    "role": "web",
+    "image": "sha256:82b71604b6b5750a0d58faef6cf21fbc58c86cc9e212165c6496ea2f8d1f741c",
+    "exit_code": 1,
+    "fresh_acquisition_verified": true,
+    "fresh_private_analysis_cache": true,
+    "raw_high_critical_reported": 38,
+    "release_approval": false
+  },
+  {
+    "role": "processor",
+    "image": "sha256:a25991b3a6df253ae6e641e4880c4cf6b043e52aabcbc37a090306b8661dac66",
+    "exit_code": 1,
+    "fresh_acquisition_verified": true,
+    "fresh_private_analysis_cache": true,
+    "raw_high_critical_reported": 101,
+    "release_approval": false
+  },
+  {
+    "role": "postgres",
+    "image": "sha256:c869a0da3d95b9c7c0e23b5c69fbca96d40439155946f93684f491dd81376415",
+    "exit_code": 1,
+    "fresh_acquisition_verified": true,
+    "fresh_private_analysis_cache": true,
+    "raw_high_critical_reported": 117,
+    "release_approval": false
+  },
+  {
+    "role": "redis",
+    "image": "sha256:3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa",
+    "exit_code": 1,
+    "fresh_acquisition_verified": true,
+    "fresh_private_analysis_cache": true,
+    "raw_high_critical_reported": 38,
+    "release_approval": false
+  }
+]
