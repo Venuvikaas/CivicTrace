@@ -1,0 +1,12 @@
+{
+  "metadata": {
+    "Version": 2,
+    "NextUpdate": "2026-11-23T01:10:45.128389399Z",
+    "UpdatedAt": "2026-11-22T01:10:45.128389923Z",
+    "DownloadedAt": "2026-11-22T05:14:12.987797303Z"
+  },
+  "sha256": "b1acb84c7552b79e3b3458664cb1c145542da75e5cca35860180aa43025ff79a",
+  "bytes": 1812348928,
+  "age_hours_at_start": 4.584,
+  "repository": "ghcr.io/aquasecurity/trivy-db:2"
+}

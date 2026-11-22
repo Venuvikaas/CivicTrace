@@ -1,0 +1,60 @@
+{
+  "schema": "civictrace-image-security-acceptance-v1",
+  "date": "2026-11-22",
+  "source_commit": "a362dc2458076e5b273b1e7232eae543314c17c3",
+  "branch": "p3/image-security-20261122",
+  "parent_commit": "bfe62a9e2ccbeea2e6e4a06087590bd89b6ec420",
+  "gates": {
+    "inventory-tests": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 0.028
+    },
+    "web-image-functional": {
+      "tests": 34,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 17.161
+    },
+    "final-containment": {
+      "tests": 27,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 37.857
+    },
+    "final-native-geometry": {
+      "tests": 2,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 2.793
+    },
+    "final-physical-recovery": {
+      "tests": 6,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "seconds": 48.988
+    }
+  },
+  "targeted_tests": 75,
+  "fixable_high_critical_records_cleared": 82,
+  "fixable_findings_remaining_any_severity": 0,
+  "raw_high_critical_records_remaining": 294,
+  "strict_release_security_gate_passed": false,
+  "independent_review": false,
+  "production_acceptance": false,
+  "protected_riverside_files_unchanged": 30,
+  "sqlite_companions": [],
+  "all_observed_owned_application_services_stopped": true,
+  "images": {
+    "web": "sha256:82b71604b6b5750a0d58faef6cf21fbc58c86cc9e212165c6496ea2f8d1f741c",
+    "processor": "sha256:a25991b3a6df253ae6e641e4880c4cf6b043e52aabcbc37a090306b8661dac66",
+    "postgres": "sha256:c869a0da3d95b9c7c0e23b5c69fbca96d40439155946f93684f491dd81376415",
+    "redis": "sha256:3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa"
+  }
+}

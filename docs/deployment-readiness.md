@@ -1,5 +1,17 @@
 # CivicTrace deployment-readiness handoff
 
+## Runtime inventories and measured remediation — 22 November 2026
+
+Code `a362dc2458076e5b273b1e7232eae543314c17c3` clears **82 fixable high/critical package findings**
+and all remaining available scanner fixes in the four recorded images. **75 targeted
+checks pass**, zero failures/errors/skips. Current image SBOMs, scanner signature/DB
+provenance and exact image IDs are recorded in [the measured handoff](verification/image-security-2026-11-22.md).
+The strict release gate **still fails** on 294 raw high/critical records; vendor
+applicability/exception review, native-code review, approved image signing and independent
+security/release review remain open alongside real production services/OIDC/TLS/secrets,
+deployment-host containment and independent backup/signing-key recovery. No production
+security acceptance or deployment is claimed. Earlier dated results remain historical.
+
 ## Physical WAL recovery and native geometry repair — 21 November 2026
 
 Code `49c3592b59f455d8cfe4a3c737240c8d0a05ec79` passes **6 actual physical backup/WAL recovery checks**,

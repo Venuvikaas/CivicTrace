@@ -1,0 +1,14 @@
+{
+  "source_image": "sha256:39d36505873241b90584a61078c0a3af0a226a363854fcc2d722a72ce7a00500",
+  "fixture_image": "sha256:c869a0da3d95b9c7c0e23b5c69fbca96d40439155946f93684f491dd81376415",
+  "user": "999:999",
+  "postgres_and_backup_tools_and_entrypoint_unchanged": true,
+  "gosu_absent": true,
+  "measured": [
+    "postgres (PostgreSQL) 17.12 (Debian 17.12-1.pgdg12+1)",
+    "5a497342435d67f84119f5de3ea7d5efe97a07ebca766505abebe6caa008be36  /usr/lib/postgresql/17/bin/postgres",
+    "17a7a2c7441f8d39878bca72d1f142aafdfe55bfea50a9a459d8e3e1ecdd6ecf  /usr/lib/postgresql/17/bin/pg_basebackup",
+    "99390e95d0109594b1321f789358e4827aa16db1c83a8efcc0a2e50bcc34f64e  /usr/lib/postgresql/17/bin/pg_verifybackup",
+    "48647812e68165e2943abe82a1a7cb8364d6e9f8b6b6aefc179868b66a327c46  /usr/local/bin/docker-entrypoint.sh"
+  ]
+}

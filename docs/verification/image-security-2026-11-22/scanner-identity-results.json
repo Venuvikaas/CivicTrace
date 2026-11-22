@@ -1,0 +1,5 @@
+{
+  "correct_workflow_identity_verified": true,
+  "wrong_workflow_identity_refused": true,
+  "wrong_identity_exit_code": 1
+}

@@ -1,0 +1,19 @@
+{
+  "postgres_source_running": false,
+  "postgres_targets_running": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+  ],
+  "web_containers_running": [
+    false,
+    false,
+    false,
+    false
+  ],
+  "tls_redis_running": false,
+  "all_observed_owned_application_services_stopped": true
+}

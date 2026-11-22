@@ -1,0 +1,7 @@
+{
+  "apps/web/Dockerfile.production": "7e52e374f47b93fe285968f228dafaac556cf37e91acbd5a16ad861e7c6d374f",
+  "deploy/processing/Containerfile": "de9523c2e7c3359fcb1a6bfb5b183ae572e6f07a39300a2c8bff4838541fe34b",
+  "deploy/testing/Postgres.Containerfile": "eb84f9cf4c4bf987265b93a44133a602f32e758febe04e0bbec8a62aff8ecae0",
+  "scripts/verify_image_inventory.py": "97e848dcb36dd127a6cd1705704b5e8a479ba239e74f644f59eb93da338bd37b",
+  "tests/test_image_inventory.py": "8152d5efc968e8107bcb9b8085abf0699243bad9f73d245b7ae7260bea20f033"
+}
