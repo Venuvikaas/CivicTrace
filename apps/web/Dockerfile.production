@@ -9,6 +9,8 @@ COPY . .
 RUN mkdir -p public && npm run build
 
 FROM ${NODE_IMAGE} AS runtime
+# The standalone server runs directly with node; npm/npx are build tools.
+RUN rm -rf /usr/local/lib/node_modules/npm && rm -f /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.next/standalone ./
