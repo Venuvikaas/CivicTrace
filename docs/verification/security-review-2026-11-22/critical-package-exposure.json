@@ -1,0 +1,41 @@
+[
+  {
+    "role": "web",
+    "image": "sha256:82b71604b6b5750a0d58faef6cf21fbc58c86cc9e212165c6496ea2f8d1f741c",
+    "package_and_linkage_readback": [
+      "libxml2||not-installed",
+      "zlib1g|1:1.2.13.dfsg-1|installed"
+    ],
+    "risk_exception_approved": false
+  },
+  {
+    "role": "processor",
+    "image": "sha256:a25991b3a6df253ae6e641e4880c4cf6b043e52aabcbc37a090306b8661dac66",
+    "package_and_linkage_readback": [
+      "libsqlite3-0|3.40.1-2+deb12u2|installed",
+      "libxml2||not-installed",
+      "zlib1g|1:1.2.13.dfsg-1|installed"
+    ],
+    "risk_exception_approved": false
+  },
+  {
+    "role": "postgres",
+    "image": "sha256:c869a0da3d95b9c7c0e23b5c69fbca96d40439155946f93684f491dd81376415",
+    "package_and_linkage_readback": [
+      "libsqlite3-0|3.40.1-2+deb12u2|installed",
+      "libxml2|2.9.14+dfsg-1.3~deb12u6|installed",
+      "zlib1g|1:1.2.13.dfsg-1|installed",
+      "libxml2.so.2 => /lib/x86_64-linux-gnu/libxml2.so.2"
+    ],
+    "risk_exception_approved": false
+  },
+  {
+    "role": "redis",
+    "image": "sha256:3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa",
+    "package_and_linkage_readback": [
+      "libxml2||not-installed",
+      "zlib1g|1:1.2.13.dfsg-1|installed"
+    ],
+    "risk_exception_approved": false
+  }
+]

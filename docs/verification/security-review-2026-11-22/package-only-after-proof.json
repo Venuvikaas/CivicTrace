@@ -1,0 +1,6 @@
+{
+  "false_pass_refused": true,
+  "obsolete_security_flag_exit_code": 2,
+  "security_verdict_file_created": false,
+  "scanner_not_run_by_inventory_reader": true
+}
