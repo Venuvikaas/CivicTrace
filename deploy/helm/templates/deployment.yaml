@@ -1,9 +1,13 @@
+{{- include "civictrace.validate" . }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "civictrace.fullname" . }}
   labels:
     {{- include "civictrace.labels" . | nindent 4 }}
+    civictrace.io/component: api
+  annotations:
+    civictrace.io/fixture-only: {{ .Values.fixtureOnly | quote }}
 spec:
   {{- if not .Values.autoscaling.enabled }}
   replicas: {{ .Values.replicaCount }}
@@ -14,64 +18,78 @@ spec:
   template:
     metadata:
       annotations:
+        civictrace.io/fixture-only: {{ .Values.fixtureOnly | quote }}
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       labels:
         {{- include "civictrace.selectorLabels" . | nindent 8 }}
+        civictrace.io/component: api
     spec:
+      automountServiceAccountToken: false
+      hostNetwork: false
+      hostPID: false
+      hostIPC: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "civictrace.serviceAccountName" . }}
       securityContext:
-        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
-        - name: {{ .Chart.Name }}
-          securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+        - name: api
+          image: {{ include "civictrace.apiImage" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            runAsNonRoot: true
+            privileged: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+            seccompProfile: { type: RuntimeDefault }
           ports:
-            - name: http
-              containerPort: {{ .Values.service.port }}
-              protocol: TCP
+            - { name: http, containerPort: 8000, protocol: TCP }
           livenessProbe:
-            {{- toYaml .Values.livenessProbe | nindent 12 }}
+            httpGet: { path: /api/v1/health/live, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 10
           readinessProbe:
-            {{- toYaml .Values.readinessProbe | nindent 12 }}
+            httpGet: { path: /api/v1/health/ready, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 5
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           env:
-            {{- range $key, $value := .Values.env }}
-            - name: {{ $key }}
-              value: {{ $value | quote }}
+            - { name: CIVICTRACE_ENV, value: production }
+            - { name: AUTH_MODE, value: oidc }
+            - { name: LOG_LEVEL, value: info }
+            - { name: CIVICTRACE_STORE, value: s3 }
+            - name: OIDC_ISSUER
+              value: {{ .Values.identity.issuer | quote }}
+            - name: OIDC_CLIENT_ID
+              value: {{ .Values.identity.audience | quote }}
+            - name: S3_ENDPOINT_URL
+              value: {{ .Values.storage.endpoint | quote }}
+            - name: S3_BUCKET_ORIGINALS
+              value: {{ .Values.storage.bucket | quote }}
+            {{- range $name, $key := dict "DATABASE_URL" .Values.existingSecret.keys.runtimeDatabaseUrl "CIVICTRACE_AUTH_DATABASE_URL" .Values.existingSecret.keys.identityDatabaseUrl "REDIS_URL" .Values.existingSecret.keys.brokerRedisUrl "AWS_ACCESS_KEY_ID" .Values.existingSecret.keys.objectAccessKeyId "AWS_SECRET_ACCESS_KEY" .Values.existingSecret.keys.objectSecretAccessKey }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.existingSecret.name | quote }}
+                  key: {{ required (printf "existing application secret key required for %s" $name) $key | quote }}
+                  optional: false
             {{- end }}
-            - name: POSTGRES_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "civictrace.fullname" . }}-secrets
-                  key: POSTGRES_PASSWORD
-            - name: MINIO_ROOT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "civictrace.fullname" . }}-secrets
-                  key: MINIO_ROOT_PASSWORD
-            - name: KEYCLOAK_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "civictrace.fullname" . }}-secrets
-                  key: KEYCLOAK_ADMIN_PASSWORD
-            - name: OIDC_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "civictrace.fullname" . }}-secrets
-                  key: OIDC_CLIENT_SECRET
           volumeMounts:
-            {{- toYaml .Values.volumeMounts | nindent 12 }}
+            - { name: tmp, mountPath: /tmp }
       volumes:
-        {{- toYaml .Values.volumes | nindent 8 }}
+        - name: tmp
+          emptyDir: { medium: Memory, sizeLimit: 128Mi }
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

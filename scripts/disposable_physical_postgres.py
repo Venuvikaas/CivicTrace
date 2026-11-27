@@ -48,14 +48,39 @@ def native_root(path: Path) -> Path:
     return root
 
 
+def selected_user(item: dict[str, Any], image: str, expected: str | None = None) -> str:
+    user = item.get("Config", {}).get("User")
+    if (
+        not re.fullmatch(r"sha256:[0-9a-f]{64}", image)
+        or item.get("Id", "").removeprefix("sha256:") != image.removeprefix("sha256:")
+        or user not in {"999:999", "70:70"}
+        or (expected is not None and user != expected)
+    ):
+        raise ValueError("PostgreSQL fixture image/default identity mismatch")
+    return str(user)
+
+
+def state_user(state: dict[str, Any]) -> str:
+    image = state["image"]
+    expected = state.get("postgres_user", "999:999")
+    if expected not in ("999:999", "70:70"):
+        raise ValueError("Invalid PostgreSQL fixture state identity")
+    try:
+        item = json.loads(control(["image", "inspect", image]))[0]
+    except RuntimeError as error:
+        raise ValueError("Cannot validate the pinned PostgreSQL fixture image") from error
+    return selected_user(item, image, expected)
+
+
 def inspected(state: dict[str, Any], node: dict[str, Any]) -> dict[str, Any]:
+    user = state_user(state)
     item = json.loads(control(["inspect", node["id"]]))[0]
     host = item["HostConfig"]
     if (
         item["Id"] != node["id"]
         or item["Image"].removeprefix("sha256:") != state["image"].removeprefix("sha256:")
         or item["Config"]["Labels"].get(LABEL) != state["root"]
-        or item["Config"]["User"] != "999:999"
+        or item["Config"]["User"] != user
         or host["Privileged"]
         or not host["ReadonlyRootfs"]
         or host["PortBindings"]
@@ -77,6 +102,7 @@ def load(path: Path) -> dict[str, Any]:
         raise ValueError("Unrecognized physical fixture state")
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", state["image"]):
         raise ValueError("Immutable local PostgreSQL image required")
+    state_user(state)  # Validate image default before any lifecycle mutation.
     for node in [state["source"], *state["targets"]]:
         nodepath = Path(node["state"]).resolve(strict=True)
         pg = load_state(nodepath)
@@ -145,6 +171,7 @@ def _new_container(
     point: str | None = None,
 ) -> dict[str, Any]:
     root = native_root(Path(state["root"]))
+    user = state_user(state)
     data = Path(pg["root"]) / "data"
     arguments = [
         "create",
@@ -152,7 +179,7 @@ def _new_container(
         "--name=ct-pitr-" + secrets.token_hex(6),
         "--label=" + LABEL + "=" + str(root),
         "--network=slirp4netns:port_handler=slirp4netns",
-        "--user=999:999",
+        "--user=" + user,
         "--cap-drop=ALL",
         "--security-opt=no-new-privileges",
         "--read-only",
@@ -237,6 +264,7 @@ def create(parent: Path, image: str) -> Path:
     item = json.loads(control(["image", "inspect", image]))[0]
     if item["Id"].removeprefix("sha256:") != image.removeprefix("sha256:"):
         raise ValueError("Local PostgreSQL image identity mismatch")
+    user = selected_user(item, image)
     root = Path(tempfile.mkdtemp(prefix="civictrace-pitr-", dir=parent))
     root.chmod(0o700)
     (root / ".owned").write_text(SCHEMA)
@@ -268,7 +296,7 @@ def create(parent: Path, image: str) -> Path:
         [
             "unshare",
             "chown",
-            "999:999",
+            user,
             *map(
                 str,
                 [
@@ -281,7 +309,13 @@ def create(parent: Path, image: str) -> Path:
             ),
         ]
     )
-    state: dict[str, Any] = {"schema": SCHEMA, "root": str(root), "image": image, "targets": []}
+    state: dict[str, Any] = {
+        "schema": SCHEMA,
+        "root": str(root),
+        "image": image,
+        "postgres_user": user,
+        "targets": [],
+    }
     path = root / "state.json"
     try:
         _new_container(state, pg, target=False)
@@ -324,8 +358,12 @@ def create(parent: Path, image: str) -> Path:
     return path
 
 
-def namespace_copy(root: Path, source: Path, target: Path) -> None:
+def namespace_copy(root: Path, source: Path, target: Path, user: str = "999:999") -> None:
     root = native_root(root)
+    expected = json.loads((root / "state.json").read_text()).get("postgres_user", "999:999")
+    if user not in {"999:999", "70:70"} or user != expected:
+        raise ValueError("Subordinate copy identity mismatch")
+    uid, gid = map(int, user.split(":"))
     source = source.resolve(strict=True)
     target = target.resolve()
     if not source.is_relative_to(root / "backup") or target.exists() or target.is_symlink():
@@ -335,14 +373,18 @@ def namespace_copy(root: Path, source: Path, target: Path) -> None:
         and target.parent.name.startswith("target-")
         and target.name == "data"
     ) or (target.parent == root / "backup" and target.name.startswith("negative-"))
-    if not allowed or any(p.is_symlink() for p in [source, *source.rglob("*")]):
+    if not allowed or any(
+        p.is_symlink() or (p.is_file() and p.stat().st_nlink != 1)
+        for p in [source, *source.rglob("*")]
+    ):
         raise ValueError("Only regular owned backup trees supported")
     shutil.copytree(source, target)
     for path in [target, *target.rglob("*")]:
-        os.chown(path, 999, 999)
+        os.chown(path, uid, gid)
 
 
 def privileged_copy(state: dict[str, Any], source: Path, target: Path) -> None:
+    user = state_user(state)
     control(
         [
             "unshare",
@@ -353,6 +395,7 @@ def privileged_copy(state: dict[str, Any], source: Path, target: Path) -> None:
             state["root"],
             str(source),
             str(target),
+            user,
         ],
         timeout=120,
     )
@@ -378,6 +421,7 @@ def namespace_digest(state: dict[str, Any], directory: Path) -> dict[str, Any]:
 
 
 def verify_backup(state: dict[str, Any], directory: Path) -> dict[str, Any]:
+    user = state_user(state)
     root = native_root(Path(state["root"]))
     if directory.parent != root / "backup" or not re.fullmatch(
         r"(?:base|negative)-[a-f0-9]+", directory.name
@@ -391,7 +435,7 @@ def verify_backup(state: dict[str, Any], directory: Path) -> dict[str, Any]:
                 "--rm",
                 "--pull=never",
                 "--network=none",
-                "--user=999:999",
+                "--user=" + user,
                 "--cap-drop=ALL",
                 "--security-opt=no-new-privileges",
                 "--read-only",
@@ -483,13 +527,13 @@ def recover(
     privileged_copy(state, backup, target_root / "data")
     # recovery.signal is a fresh file in the copied, never overwritten data directory.
     control(["unshare", "touch", str(target_root / "data/recovery.signal")])
-    control(["unshare", "chown", "999:999", str(target_root / "data/recovery.signal")])
+    control(["unshare", "chown", state_user(state), str(target_root / "data/recovery.signal")])
     target = copy.deepcopy(source)
     target.update(root=str(target_root), port=available_port())
     archive = root / "archive"
     if empty_archive:
         archive = Path(tempfile.mkdtemp(prefix="archive-missing-", dir=root))
-        control(["unshare", "chown", "999:999", str(archive)])
+        control(["unshare", "chown", state_user(state), str(archive)])
     _new_container(state, target, target=True, archive=archive, point=point)
     return target_root / "state.json"
 
@@ -521,7 +565,12 @@ def main() -> int:
             raise ValueError("Rootless subordinate namespace required")
         root = native_root(Path(sys.argv[2]))
         if sys.argv[1] == "_copy":
-            namespace_copy(root, Path(sys.argv[3]), Path(sys.argv[4]))
+            namespace_copy(
+                root,
+                Path(sys.argv[3]),
+                Path(sys.argv[4]),
+                sys.argv[5] if len(sys.argv) > 5 else "999:999",
+            )
         elif sys.argv[1] == "_digest":
             print(json.dumps(tree_digest(root, Path(sys.argv[3]))))
         else:
@@ -529,7 +578,7 @@ def main() -> int:
             if directory.parent != root / "backup" or not directory.name.startswith("negative-"):
                 raise ValueError("Negative copy required")
             file = directory / "PG_VERSION"
-            if file.is_symlink():
+            if file.is_symlink() or file.stat().st_nlink != 1:
                 raise ValueError("Backup link refused")
             data = file.read_bytes()
             file.write_bytes(bytes([data[0] ^ 1]) + data[1:])

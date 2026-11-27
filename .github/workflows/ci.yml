@@ -135,8 +135,36 @@ jobs:
         run: |
           curl -sfL -o /tmp/get-helm-3 https://raw.githubusercontent.com/helm/helm/v4.3.0/scripts/get-helm-3
           bash /tmp/get-helm-3 --version v4.3.0
-      - run: helm lint deploy/helm
-      - run: helm template release deploy/helm > /tmp/helm-rendered.yaml
+      - name: Check the rendered API fixture and fail-closed defaults
+        shell: bash
+        run: |
+          chart=deploy/helm
+          fixture=deploy/testing/helm-fixture-values.yaml
+          manifest="$RUNNER_TEMP/civictrace-helm-fixture.yaml"
+          expected_image=registry.civictrace.invalid/api@sha256:1111111111111111111111111111111111111111111111111111111111111111
+          helm lint "$chart" -f "$fixture"
+          helm template release "$chart" -f "$fixture" --namespace fixture-api > "$manifest"
+          python scripts/verify_rendered_deployment.py --manifest "$manifest" \
+            --expected-api-image "$expected_image" --namespace fixture-api --allow-synthetic-fixture
+          if helm template release "$chart"; then
+            echo "Chart rendered without required operator input"
+            exit 1
+          fi
+          if helm template release "$chart" -f "$fixture" --set image.tag=latest; then
+            echo "Chart accepted a mutable tag"
+            exit 1
+          fi
+          if python scripts/verify_rendered_deployment.py --manifest "$manifest" \
+            --expected-api-image "$expected_image" --namespace fixture-api; then
+            echo "Static checker accepted fixture data outside fixture mode"
+            exit 1
+          fi
+          wrong_image=registry.civictrace.invalid/api@sha256:2222222222222222222222222222222222222222222222222222222222222222
+          if python scripts/verify_rendered_deployment.py --manifest "$manifest" \
+            --expected-api-image "$wrong_image" --namespace fixture-api --allow-synthetic-fixture; then
+            echo "Static checker accepted a mismatched digest"
+            exit 1
+          fi
       - run: docker compose config --quiet
       - name: Boot core services and probe the API
         run: |

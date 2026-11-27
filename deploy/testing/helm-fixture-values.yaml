@@ -1,0 +1,42 @@
+# Offline renderer fixture only. No real resource, credential or API artifact.
+fixtureOnly: true
+image:
+  repository: registry.civictrace.invalid/api
+  digest: sha256:1111111111111111111111111111111111111111111111111111111111111111
+existingSecret:
+  name: existing-fixture-application-settings
+identity:
+  issuer: https://issuer.civictrace.invalid
+  audience: fixture-api
+storage:
+  endpoint: https://objects.civictrace.invalid
+  bucket: fixture-originals
+ingress:
+  className: fixture-ingress
+  hosts:
+    - host: api.civictrace.invalid
+      paths: [ { path: /, pathType: Prefix } ]
+  tls:
+    - secretName: existing-fixture-tls
+      hosts: [api.civictrace.invalid]
+networkPolicy:
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: fixture-ingress }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: fixture-ingress }
+      ports: [ { protocol: TCP, port: 8000 } ]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+          podSelector:
+            matchLabels: { k8s-app: kube-dns }
+      ports: [ { protocol: UDP, port: 53 }, { protocol: TCP, port: 53 } ]
+    - to: [ { ipBlock: { cidr: 192.0.2.10/32 } } ]
+      ports: [ { protocol: TCP, port: 5432 } ]
+    - to: [ { ipBlock: { cidr: 192.0.2.11/32 } } ]
+      ports: [ { protocol: TCP, port: 6379 } ]
+    - to: [ { ipBlock: { cidr: 192.0.2.12/32 } } ]
+      ports: [ { protocol: TCP, port: 443 } ]

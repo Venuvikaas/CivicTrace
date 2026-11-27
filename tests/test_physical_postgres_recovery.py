@@ -341,13 +341,17 @@ def test_forged_owned_state_cannot_stop_a_different_image(checkpoint):
     lifecycle(cp["path"], "source", "start")
     wait_database(cp["source"])
     original = cp["path"].read_bytes()
-    state = json.loads(original)
-    state["image"] = "sha256:" + "0" * 64
     try:
-        cp["path"].write_text(json.dumps(state))
-        cp["path"].chmod(0o600)
-        with pytest.raises(ValueError):
-            lifecycle(cp["path"], "all", "stop")
+        for overrides in (
+            {"image": "sha256:" + "0" * 64},
+            {"postgres_user": None},
+            {"postgres_user": "0:0"},
+        ):
+            state = json.loads(original) | overrides
+            cp["path"].write_text(json.dumps(state))
+            cp["path"].chmod(0o600)
+            with pytest.raises(ValueError):
+                lifecycle(cp["path"], "all", "stop")
     finally:
         cp["path"].write_bytes(original)
     with guarded_admin(cp["source"]) as admin:

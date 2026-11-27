@@ -58,3 +58,42 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/* Operator inputs replace the former unsafe placeholder defaults. */}}
+{{- define "civictrace.apiImage" -}}
+{{- $repo := required "image.repository must identify the API workload" .Values.image.repository -}}
+{{- $digest := required "image.digest must pin the reviewed API artifact" .Values.image.digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" $digest) -}}
+{{- fail "image.digest must be a complete sha256 digest" -}}
+{{- end -}}
+{{- if or (contains "@" $repo) (contains " " $repo) (regexMatch ":[^/]*$" $repo) (hasKey .Values.image "tag") -}}
+{{- fail "use image.repository and image.digest without a tag or embedded reference" -}}
+{{- end -}}
+{{- printf "%s@%s" $repo $digest -}}
+{{- end -}}
+
+{{- define "civictrace.validate" -}}
+{{- if or (hasKey .Values "secrets") (hasKey .Values "env") -}}
+{{- fail "legacy inline env/secrets are unsupported; supply existingSecret references" -}}
+{{- end -}}
+{{- $_ := include "civictrace.apiImage" . -}}
+{{- $_ := required "existingSecret.name required; this chart creates no credentials" .Values.existingSecret.name -}}
+{{- if eq .Values.existingSecret.keys.runtimeDatabaseUrl .Values.existingSecret.keys.identityDatabaseUrl -}}
+{{- fail "runtime and identity database secret keys must be separated" -}}
+{{- end -}}
+{{- if or (not (hasPrefix "https://" .Values.identity.issuer)) (not .Values.identity.audience) -}}
+{{- fail "registered HTTPS OIDC issuer and API audience are required" -}}
+{{- end -}}
+{{- if or (not (hasPrefix "https://" .Values.storage.endpoint)) (not .Values.storage.bucket) -}}
+{{- fail "HTTPS object-store endpoint and existing bucket are required" -}}
+{{- end -}}
+{{- if or (not .Values.networkPolicy.enabled) (not .Values.networkPolicy.ingress) (not .Values.networkPolicy.egress) -}}
+{{- fail "restricted ingress and DNS/service HTTPS egress are required" -}}
+{{- end -}}
+{{- if or (not .Values.ingress.enabled) (not .Values.ingress.className) (not .Values.ingress.hosts) (not .Values.ingress.tls) -}}
+{{- fail "ingress class, hosts and existing TLS secret references are required" -}}
+{{- end -}}
+{{- if and (not .Values.serviceAccount.create) (or (not .Values.serviceAccount.name) (eq .Values.serviceAccount.name "default")) -}}
+{{- fail "an explicit dedicated service account is required" -}}
+{{- end -}}
+{{- end -}}
