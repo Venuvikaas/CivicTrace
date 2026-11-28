@@ -2,13 +2,22 @@
 
 Claim-centric post-award evidence workbench for small public-interest investigation teams.
 
-## Current verification
+## Project status
 
-The localhost and hardening implementation passed all seven hosted CI jobs,
-with 1,386 Python tests passed and 622 skipped. Production remains **HOLD**
-pending final image, staging, identity and recovery acceptance.
-See the [current verification checkpoint](docs/verification/production-hardening-2026-11-29.md)
-and [local startup instructions](docs/runbooks/local-dev.md).
+CivicTrace runs locally with a Next.js frontend, FastAPI backend, SQLite and
+filesystem storage. The local profile supports workspace and case workflows
+using development authentication. Document processing has separate Linux
+containment requirements.
+
+The localhost and hardening updates are merged into `main`. All seven hosted
+CI jobs passed on implementation commit `8102c5ed`, with **1,386 Python tests
+passed and 622 skipped**. The corrected nightly demo, load, chaos and restore
+drills passed on `9d63108`. Production remains **HOLD** pending final image,
+staging, identity and recovery acceptance.
+
+[Implementation CI](https://github.com/Venuvikaas/CivicTrace/actions/runs/46177136324)
+· [Nightly drills](https://github.com/Venuvikaas/CivicTrace/actions/runs/46180874165)
+· [Verification checkpoint](docs/verification/production-hardening-2026-11-29.md)
 
 > **AI proposes evidence and structure. Deterministic software computes and enforces. Authorized humans judge and approve.**
 
@@ -64,7 +73,7 @@ flowchart TB
     subgraph INFRA["civictrace/infrastructure"]
         EXT[extract: PyMuPDF / heuristic fallback]
         OCR[OCR: PaddleOCR, lazy import]
-        DB[(Postgres + pgvector\nSQLite for tests)]
+        DB[(Postgres + pgvector\nSQLite for local development)]
         STORE[object store: fs / S3]
         OIDC[OIDC / fake issuer]
         SANDBOX[worker sandbox]
@@ -107,54 +116,113 @@ flowchart TB
 Implemented and tested controls (see `docs/threat-model/threat-model.md`):
 - Workspace/case scoping on every endpoint; cross-case reads return 404 and cross-case evidence citations are rejected (`source_version_mismatch`) — covered by `tests/test_security_release.py` with real foreign-case fixtures.
 - PostgreSQL RLS policies (`migrations/versions/0002_phase1_identity.py`) plus a direct-SQL integration test.
-- Keycloak OIDC (Authorization Code + PKCE) in production; allowlisted issuer schemes; deterministic fake issuer only under `AUTH_MODE=fake`.
+- Provider-neutral OIDC browser sessions with Authorization Code + PKCE, shared encrypted server-side sessions and CSRF protection. Registered issuer/client and production HTTPS integration require environment acceptance.
 - Hash-chained per-workspace audit log with tamper/link-break tests.
 - Signed export packages (Ed25519) with offline verification and key rotation.
 - CI supply chain: trivy/semgrep/gitleaks/SBOM gate, SHA-pinned GitHub Actions, checksum-verified tool installers, non-root container users, `read_only` runtime hardening.
 
-## Quickstart
+## Run locally on Windows
 
-For a populated localhost investigation, see the
-[Riverside live demonstration](docs/demo-investigation.md): five explicitly
-synthetic PDFs, stored evidence links, actual search, a provisional quantity
-comparison, and visible review/export blockers. It uses the persistent local
-API rather than the ephemeral canonical test harness.
+Use Python 3.12+ and Node.js 24 LTS (24.15+) from the repository root.
+The manual SQLite/filesystem profile runs without Docker, cloud credentials,
+a GPU or downloaded OCR models. Existing environment configuration takes precedence.
 
-For Windows, follow the [local development runbook](docs/runbooks/local-dev.md):
-`python scripts/local_dev.py setup`, then explicitly initialize a new local DB
-with `.venv-local\Scripts\python.exe scripts/local_dev.py init-db`. Run its
-`api` and `web` commands in separate terminals. This manual SQLite/filesystem
-profile needs no Docker or workspace placeholder and preserves existing config/data.
+Install dependencies, then initialize a **new** local database once.
+
+```powershell
+python scripts/local_dev.py setup
+.\.venv-local\Scripts\python.exe scripts/local_dev.py init-db
+.\.venv-local\Scripts\python.exe scripts/local_dev.py doctor
+```
+
+For an existing local database, run `doctor` and reuse it. The initializer
+refuses an existing database. Consult the local development runbook before
+changing an existing SQLite schema.
+
+Start the API in one terminal.
+
+```powershell
+.\.venv-local\Scripts\python.exe scripts/local_dev.py api
+```
+
+Start the frontend in a second terminal.
+
+```powershell
+.\.venv-local\Scripts\python.exe scripts/local_dev.py web
+```
+
+Open **http://127.0.0.1:3000** and keep that browser origin consistent.
+The API uses **http://127.0.0.1:8000/api/v1**, with interactive docs at
+**http://127.0.0.1:8000/api/v1/docs**. This loopback profile uses development
+identities. Authorization still requires workspace and case grants.
+
+To create a workspace and case through the real API and frontend proxy,
+run the opt-in smoke command. It retains the created records and prints
+the workspace ID to select in the UI.
+
+```powershell
+.\.venv-local\Scripts\python.exe scripts/local_dev.py smoke --confirm-write
+```
+
+For a populated investigation, follow the
+[synthetic Riverside demonstration](docs/demo-investigation.md).
+Processing uploaded documents requires the runtime and profile described in the
+[processing isolation runbook](docs/runbooks/processing-isolation.md).
+
+The [local development runbook](docs/runbooks/local-dev.md) covers configuration,
+health checks, troubleshooting and browser verification.
+
+## Development checks
+
+With dependencies installed and the intended virtual environment active,
+the existing Make targets provide the automation interface.
 
 ```bash
-make bootstrap   # install deps, generate API client, validate config
-make dev         # API :8000, web :3000
-make check       # ruff + mypy + migrations + OpenAPI drift + tsc
-make test        # pytest (344 tests, 1 postgres-gated skip)
-make demo        # canonical quantity-variance workflow, core profile
-make clean-room-demo  # both profiles from empty services
-make verify-package PACKAGE=build/canonical.zip
-make eval        # canonical@v1 dev-split harness
-make eval-data   # verify dataset reproducibility
-make security    # trivy/semgrep/gitleaks/SBOM (warn if missing)
+make check       # lint, types, migrations, OpenAPI drift and frontend types
+make test        # Python test suite
+make eval        # canonical dev-split evaluation
+make eval-data   # dataset reproducibility check
+make security    # source, dependency, secret and inventory checks
 ```
+
+Additional frontend checks run from `apps/web`.
+
+```bash
+npm run lint -- --max-warnings=0
+npm run typecheck
+npm test
+npm run build
+```
+
+Demo and drill commands require an explicit processing profile. Hosted fixture
+jobs use acknowledged, hash-pinned synthetic inputs. Follow the
+[frontend verification](docs/runbooks/frontend-verification.md) and
+[operations](docs/runbooks/operations.md) runbooks for each verification scope.
 
 ## Repository layout
 
-Modular monolith: `apps/api` (FastAPI routers + composition) + `civictrace/` (`domain/` pure rules, `application/` commands, `infrastructure/` adapters, `modules/`, `workers/`) + `apps/web` (Next.js workbench) + `packages/` (`api-client`, `schemas`) + `evals/` (datasets, gates, runner, reports) + `fixtures/` (`canonical_case`, `packs`) + `migrations/` (Alembic, 12 heads) + `deploy/` (compose, Helm placeholder) + `docs/` (ADRs, evaluation, runbooks, threat model).
+Modular monolith: `apps/api` (FastAPI routers + composition) + `civictrace/` (`domain/` pure rules, `application/` commands, `infrastructure/` adapters, `modules/`, `workers/`) + `apps/web` (Next.js workbench) + `packages/` (`api-client`, `schemas`) + `evals/` (datasets, gates, runner, reports) + `fixtures/` (`canonical_case`, `packs`) + `migrations/` (Alembic migrations) + `deploy/` (development Compose, guarded Helm templates) + `docs/` (ADRs, evaluation, runbooks, threat model).
 
 ## Product vocabulary
 
 case, claim, evidence requirement, corpus coverage, evidence link, evidence role, controlling source, superseded source, reconciliation, alternative explanation, challenge, review decision, correction, retraction, export package, audit event. Never render "not present in the collected corpus" as "missing"/"does not exist" in consequential UI or exports.
 
-## Validation (release `18c08a2`)
+## Verification
 
-Hosted CI (run `37196119440`), **7/7 jobs green** — check chain ruff → mypy → migrations → OpenAPI → pytest fully executed:
-- Tests: **344 passed / 1 skipped / 0 failed** (skip: postgres-gated integration)
-- Security: Semgrep **0 findings**, Gitleaks clean, SBOM generated
-- Deploy: DB/Redis/API healthy, schema init passed, DB-aware probe passed (`db_write 201, db_read 200`)
-- Live E2E: real-backend browser journey passed (status → workspace → claim board read → claim create → detail)
-- Demo core/AI + package verification passed; RLS execution passed; nightly load/chaos/backup-restore passed with artifacts
+The [recorded implementation CI](https://github.com/Venuvikaas/CivicTrace/actions/runs/46177136324)
+passed API lint, typing, migrations, OpenAPI drift and tests, frontend types,
+security checks, PostgreSQL RLS checks, demo profiles, deployment fixtures and
+a live browser journey against migrated disposable PostgreSQL.
+
+The [nightly verification](https://github.com/Venuvikaas/CivicTrace/actions/runs/46180874165)
+passed the synthetic demo, 20-iteration load probe, chaos scenarios and package
+backup/restore drill. These in-process fixtures exercise application behavior.
+Production infrastructure acceptance is tracked separately.
+
+See the [current checkpoint](docs/verification/production-hardening-2026-11-29.md)
+for exact commits, measurements, publisher evidence and remaining requirements.
+The test suite includes optional environment-specific checks, reflected in its
+recorded skips.
 
 ## Release
 
@@ -166,13 +234,25 @@ make release-manifest  # needs build/canonical.zip from make demo
 
 What a release may truthfully claim is listed under "Release claims" in `docs/traceability.md`: in particular, **no** production deployment, real model inference, measured production load, or passed held-out evaluation may be claimed from automated evidence alone.
 
-## Limitations / Deferred Work
+## Remaining acceptance work
 
-Explicitly out of scope for this release (see `docs/traceability.md` F-gaps and phase-12 notes):
-- The RLS job proves execution against Postgres, not complete policy-enforcement semantics.
-- Alembic migration wiring for upgrades remains deferred (test/dev use `create_all`).
-- Dependency/CVE maintenance (e.g., Next.js advisories) remains deferred.
-- Real PaddleOCR model inference is unvalidated by design (lazy import; heuristic/OCR-fallback paths covered).
-- The locked immutable test split (`make eval-release`, one run per release tag) remains intentionally unexecuted.
-- Nightly evidence is point-in-time validation (plus one observed scheduled run), not a perpetual guarantee.
-- Canonical evaluation uses the explicit deterministic extraction profile (`CIVICTRACE_OCR=heuristic`, recorded per report); it measures retrieval reproducibility, not production OCR quality.
+- Final immutable runtime images need vulnerability review, bundled-component
+  provenance and containment verification on the selected Linux host.
+- Production PostgreSQL role separation, Redis delivery and session storage,
+  ingress/network policies, trusted TLS and managed secrets need verification
+  in the actual staging environment.
+- Provider-neutral OIDC needs a registered issuer/client and real HTTPS
+  callback, token, expiry, replay, logout and session-outage checks.
+- Production backup/PITR, off-host object recovery and managed signing-key
+  recovery require isolated drills and measured recovery objectives.
+- Model weights are provisioned separately. Real OCR and model inference
+  acceptance follow their own recorded configurations and evaluation gates.
+- Canonical deterministic evaluation measures corpus and retrieval behavior.
+  The locked release split follows the existing one-run accounting policy.
+- Independent security review and human release approval are required for
+  the final production candidate.
+
+See [deployment readiness](docs/deployment-readiness.md),
+[browser identity](docs/runbooks/browser-identity.md),
+[restore drills](docs/runbooks/restore-drills.md) and
+[evaluation integrity](docs/evaluation-integrity-verification.md).
