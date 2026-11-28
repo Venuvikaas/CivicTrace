@@ -1,0 +1,48 @@
+{
+  "base_commit": "08f6eec5007a2db8ba822d0024ec9397cce427f7",
+  "branch": "p3/packaged-web-acceptance-20261121",
+  "counts": {
+    "packaged_and_browser": {
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "web_regressions": {
+      "tests": 365,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "framework_version": "16.4.6",
+  "playwright_version": "1.63.0",
+  "browser": {
+    "browser": "153.0.8010.12",
+    "untrusted_ca_denied": true,
+    "chromium_sandbox_enabled": true,
+    "ignored_certificate_errors": false,
+    "authenticated": true,
+    "secure_cookie_contract": true,
+    "csrf_denied": true,
+    "binary_upload_intact": true,
+    "logout_replay_denied": true,
+    "javascript_errors": 0
+  },
+  "ca_expires_ist": "2026-11-23T14:36:16+05:30",
+  "product_change": "Fixed configured public origin at actual Next auth/API route boundaries; CSRF and token policies unchanged",
+  "checks": {
+    "full_web_lint_zero_warnings": true,
+    "web_typescript": true,
+    "helper_mypy": true,
+    "python_lint": true,
+    "standalone_startup_and_bundle_probe": true
+  },
+  "production_acceptance": false,
+  "real_registered_provider": false,
+  "web_container_image_tested": false,
+  "independent_certification": false,
+  "windows_protected_files": 30,
+  "windows_protected_files_unchanged": true,
+  "verified_code_commit": "76506b023f07ca90b008e145e54113b845c9baaf"
+}

@@ -20,10 +20,14 @@ from civictrace.application.ingest import (
     dispatch_pending_outbox,
     finalize_upload,
     recover_stale_leases,
+    recover_unstarted_deliveries,
     retry_job,
     store_session_bytes,
 )
+from civictrace.application.operations import authorize_operations
 from civictrace.domain.identity import DomainError
+from civictrace.domain.integrity import IntegrityError
+from civictrace.infrastructure.delivery_broker import queue_publisher
 from civictrace.infrastructure.models_corpus import (
     AcquisitionAssertion,
     OriginalArtifact,
@@ -112,9 +116,20 @@ async def put_session_bytes(
     case_id: str = Query(...),
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
-    content = await request.body()
     try:
         get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        from civictrace.application.authz import require_case_capability
+        from civictrace.infrastructure.processing_contract import MAX_INPUT
+
+        require_case_capability(session, _ctx(principal, workspace_id, case_id), "source_write")
+        content_bytes = bytearray()
+        async for chunk in request.stream():
+            if len(content_bytes) + len(chunk) > MAX_INPUT:
+                return problem(
+                    413, "oversized", "Upload exceeds the processing input limit.", _cid(request)
+                )
+            content_bytes.extend(chunk)
+        content = bytes(content_bytes)
         us = store_session_bytes(
             session, _ctx(principal, workspace_id, case_id), session_id, content, default_store()
         )
@@ -373,16 +388,12 @@ def post_dispatch_outbox(
 ) -> APIResult:
     """Dispatcher hook: publish pending outbox rows (sweeper also calls this)."""
     set_rls_context(session, workspace_id, principal.user_id)
-    published: list[dict[str, object]] = []
-
-    def _publish(aggregate: str, payload: dict[str, object]) -> None:
-        published.append({"aggregate": aggregate, "payload": payload})
-
     try:
-        n = dispatch_pending_outbox(session, _publish)
-    except DomainError as e:
+        operator = authorize_operations(session, principal.user_id)
+        n = dispatch_pending_outbox(session, queue_publisher(), operator=operator)
+    except (DomainError, IntegrityError) as e:
         return _domain_error(request, e)
-    return {"dispatched": n}
+    return {"dispatched": n, "batch_limit": 20, "has_more": n == 20}
 
 
 @router.post("/ops/jobs/sweep", response_model=None)
@@ -393,9 +404,14 @@ def post_sweep_leases(
     workspace_id: str = Query(...),
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id)
-    n = recover_stale_leases(session)
+    try:
+        operator = authorize_operations(session, principal.user_id)
+        n = recover_stale_leases(session, operator=operator)
+        redelivery = recover_unstarted_deliveries(session, operator=operator, force=True)
+    except (DomainError, IntegrityError) as e:
+        return _domain_error(request, e)
     _ = _cid(request)
-    return {"requeued": n}
+    return {"requeued": n, "redelivery_scheduled": redelivery}
 
 
 @router.get("/upload-sessions/{session_id}", response_model=None)

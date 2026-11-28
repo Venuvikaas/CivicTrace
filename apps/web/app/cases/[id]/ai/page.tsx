@@ -90,7 +90,11 @@ function renderScalar(value: unknown): string {
 }
 
 export default function AIPage() {
-  const { workspaceId: ws, caseId } = useCase();
+  const { workspaceId, caseId } = useCase();
+  return <AIWorkspace key={`${workspaceId}:${caseId}`} ws={workspaceId} caseId={caseId} />;
+}
+
+function AIWorkspace({ ws, caseId }: { ws: string; caseId: string }) {
   const [operations, setOperations] = useState<OperationItem[]>([]);
   const [opsLoading, setOpsLoading] = useState(true);
   const [opsError, setOpsError] = useState<ApiError | null>(null);
@@ -115,60 +119,53 @@ export default function AIPage() {
 
   const selectedOperation = operations.find((op) => op.operation === operation) ?? null;
 
-  const refreshProposals = useCallback(async () => {
-    // Tie the response to the case that initiated it (MED-3): a slow
-    // response for a previous case is dropped, along with its loading and
-    // error state, so it can never overwrite the current case.
+  const loadProposals = useCallback(() => {
     const myCase = caseId;
-    const my = (proposalsSeq.current += 1);
-    setProposalsLoading(true);
-    setProposalsError(null);
-    try {
-      const body = await apiFetch<{ items: ProposalDto[] }>(
-        `/cases/${caseId}/ai/proposals?workspace_id=${ws}`,
-      );
+    const my = ++proposalsSeq.current;
+    return apiFetch<{ items: ProposalDto[] }>(
+      `/cases/${caseId}/ai/proposals?workspace_id=${ws}`,
+    ).then((body) => {
       if (my !== proposalsSeq.current || myCase !== caseIdRef.current) return;
       setProposals(body.items);
-    } catch (e) {
+    }).catch((e) => {
       if (my !== proposalsSeq.current || myCase !== caseIdRef.current) return;
       setProposalsError(e as ApiError);
-    } finally {
+    }).finally(() => {
       if (my === proposalsSeq.current && myCase === caseIdRef.current) setProposalsLoading(false);
-    }
+    });
   }, [ws, caseId]);
 
-  const refreshOperations = useCallback(async () => {
-    const my = (requestSeq.current += 1);
-    setOpsLoading(true);
-    setOpsError(null);
-    try {
-      const body = await apiFetch<{ items: OperationItem[] }>(
-        `/ai/operations?workspace_id=${ws}`,
-      );
-      if (my !== requestSeq.current) return;
-      setOperations(body.items);
-      setOperation((prev) =>
-        prev && body.items.some((op) => op.operation === prev)
-          ? prev
-          : (body.items[0]?.operation ?? ""),
-      );
-    } catch (e) {
-      if (my !== requestSeq.current) return;
-      setOpsError(e as ApiError);
-    } finally {
-      if (my === requestSeq.current) setOpsLoading(false);
-    }
+  // Event refreshes reset their loading/error state; initial mounting already
+  // starts empty/loading and only subscribes to the asynchronous response.
+  const refreshProposals = useCallback(() => {
+    setProposalsLoading(true);
+    setProposalsError(null);
+    return loadProposals();
+  }, [loadProposals]);
+
+  const loadOperations = useCallback(() => {
+    const my = ++requestSeq.current;
+    return apiFetch<{ items: OperationItem[] }>(`/ai/operations?workspace_id=${ws}`)
+      .then((body) => {
+        if (my !== requestSeq.current) return;
+        setOperations(body.items);
+        setOperation((prev) => prev && body.items.some((op) => op.operation === prev)
+          ? prev : (body.items[0]?.operation ?? ""));
+      }).catch((e) => {
+        if (my === requestSeq.current) setOpsError(e as ApiError);
+      }).finally(() => {
+        if (my === requestSeq.current) setOpsLoading(false);
+      });
   }, [ws]);
 
   useEffect(() => {
-    // Publish the active case identity before loading, and clear the
-    // previous case's list immediately so stale rows are never shown as
-    // current while the new case loads.
-    caseIdRef.current = caseId;
-    setProposals([]);
-    void refreshOperations();
-    void refreshProposals();
-  }, [refreshOperations, refreshProposals]);
+    void loadOperations();
+    void loadProposals();
+    return () => {
+      requestSeq.current += 1;
+      proposalsSeq.current += 1;
+    };
+  }, [loadOperations, loadProposals]);
 
   async function propose(): Promise<void> {
     if (!operation || proposingRef.current) return;

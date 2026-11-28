@@ -1,6 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { presentationSignature, presentationVerificationResult } from "./current-contract";
 
 /* T6 export journeys with fully stubbed API data (no backend):
  * A. Blocked export: a claim that is not export-eligible -> the exact
@@ -25,6 +26,8 @@ interface StubPackage {
   package_hash: string | null;
   signature: Record<string, unknown> | null;
   supersedes_package_id: string;
+  disclosure_current: boolean;
+  disclosure_problems: string[];
 }
 
 interface StubRedaction {
@@ -109,7 +112,7 @@ async function stubT6Api(page: Page, opts: { claimState?: string } = {}): Promis
         id: `pkg-${pkgN}`, claim_id: "claim-1", profile: "standard", status: "requested",
         error_code: null, requested_by: "tester", approved_by: null,
         snapshot_digest: null, manifest_digest: null, package_hash: null,
-        signature: null, supersedes_package_id: "",
+        signature: null, supersedes_package_id: "", disclosure_current: false, disclosure_problems: [],
       };
       packages.push(pkg);
       return route.fulfill(json(pkg, 201));
@@ -142,7 +145,8 @@ async function stubT6Api(page: Page, opts: { claimState?: string } = {}): Promis
       pkg.snapshot_digest = "snapdigest";
       pkg.manifest_digest = "manifestdigest";
       pkg.package_hash = "packagehash";
-      pkg.signature = { signed: true, key_id: "key-1" };
+      pkg.signature = presentationSignature;
+      pkg.disclosure_current = true;
       return route.fulfill(json(pkg));
     },
   );
@@ -155,16 +159,7 @@ async function stubT6Api(page: Page, opts: { claimState?: string } = {}): Promis
     (url) => url.pathname === "/api/v1/exports/verify",
     async (route) =>
       route.fulfill(
-        json({
-          ok: true,
-          checks: [
-            { name: "zip_parse", pass: true, detail: "" },
-            { name: "layout", pass: true, detail: "" },
-          ],
-          errors: [],
-          warnings: [],
-          disclaimer: "verification attests integrity, never claim truth",
-        }),
+        json(presentationVerificationResult),
       ),
   );
 }
@@ -207,6 +202,7 @@ test("T6 redaction/export happy path: approve, request, build, verify", async ({
 
   // Inspect and approve the proposed redaction.
   await expect(page.getByTestId("redaction-status-red-1")).toContainText("proposed");
+  await page.getByTestId("redaction-approve-reason-red-1").fill("Reviewed the exact synthetic disclosure field");
   await page.getByTestId("redaction-approve-red-1").click();
   await expect(page.getByTestId("redaction-status-red-1")).toContainText("approved");
 
@@ -224,7 +220,7 @@ test("T6 redaction/export happy path: approve, request, build, verify", async ({
   // Download through the backend flow and verify integrity only.
   await page.getByTestId("package-download-pkg-1").click();
   await expect(page.getByTestId("package-verification-pkg-1")).toBeVisible();
-  await expect(page.getByTestId("package-verdict-pkg-1")).toContainText("Integrity holds");
+  await expect(page.getByTestId("package-verdict-pkg-1")).toContainText("Package integrity valid — signer not externally trusted.");
   await expect(page.getByTestId("package-disclaimer-pkg-1")).toContainText("never claim truth");
   await expect(page.getByTestId("package-verdict-pkg-1")).not.toContainText(/finding/i);
 

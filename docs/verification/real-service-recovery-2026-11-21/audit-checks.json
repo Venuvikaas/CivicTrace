@@ -1,0 +1,38 @@
+{
+  "test_real_ack_then_dispatcher_0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 8 events; 0 legacy events without context binding"
+  },
+  "test_actual_queued_cancellatio0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 7 events; 0 legacy events without context binding"
+  },
+  "test_real_broker_outage_retain0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 8 events; 0 legacy events without context binding"
+  },
+  "test_fixture_guard_cannot_stop0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 3 events; 0 legacy events without context binding"
+  },
+  "test_actual_timeout_attempt_bu0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 14 events; 0 legacy events without context binding"
+  },
+  "test_real_worker_death_after_p0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 9 events; 0 legacy events without context binding"
+  },
+  "test_actual_delivery_and_dupli0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 8 events; 0 legacy events without context binding"
+  },
+  "test_actual_grant_revocation_b0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 7 events; 0 legacy events without context binding"
+  },
+  "test_real_redis_loss_rearmed_b0/audit-check.json": {
+    "ok": true,
+    "detail": "chain ok: 8 events; 0 legacy events without context binding"
+  }
+}

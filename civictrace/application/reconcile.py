@@ -9,15 +9,29 @@ never complete.
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.evidence_verification import verification_for_citation, verify_value
+from civictrace.application.integrity import (
+    bind,
+    binding,
+    computation_parameters,
+    current_version,
+    guarded,
+    require_scope,
+    schema_available,
+    target,
+)
+from civictrace.application.transactions import command_commit, workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import METADATA_FIELDS
 from civictrace.domain.identity import DomainError, utcnow
+from civictrace.domain.integrity import IntegrityError
 from civictrace.domain.reconcile import (
     CODE_VERSION,
     RECIPE_VERSIONS,
@@ -29,11 +43,7 @@ from civictrace.domain.reconcile import (
     compute_quantity_variance,
 )
 from civictrace.infrastructure.models_claims import ClaimVersion
-from civictrace.infrastructure.models_control import (
-    ControllingSourceDecision,
-    DependencyRecord,
-    SupersessionRelationship,
-)
+from civictrace.infrastructure.models_control import ControllingSourceDecision
 from civictrace.infrastructure.models_corpus import Source, SourceVersion
 from civictrace.infrastructure.models_processing import (
     CorrectionAnnotation,
@@ -99,6 +109,7 @@ class ComputationError(DomainError):
         self.code = code
 
 
+@workspace_guarded("membership_manage")
 def seed_recipes(session: Session, ctx: ActorContext) -> list[Recipe]:
     from civictrace.application.authz import require_workspace_capability
 
@@ -155,7 +166,7 @@ def seed_recipes(session: Session, ctx: ActorContext) -> list[Recipe]:
         ctx.workspace_id,
         after={"recipes": len(rows)},
     )
-    session.commit()
+    command_commit(session)
     return rows
 
 
@@ -181,7 +192,9 @@ def _check_citation(
             raise ComputationError("invalid_input", f"{role}: citation missing {field}")
     version = (
         session.query(SourceVersion)
-        .filter_by(id=citation["source_version_id"], case_id=ctx.case_id)
+        .filter_by(
+            id=citation["source_version_id"], workspace_id=ctx.workspace_id, case_id=ctx.case_id
+        )
         .one_or_none()
     )
     if version is None:
@@ -191,7 +204,12 @@ def _check_citation(
     if target_type == "region":
         region_row = (
             session.query(Region)
-            .filter_by(id=target_id, source_version_id=version.id)
+            .filter_by(
+                id=target_id,
+                source_version_id=version.id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
             .one_or_none()
         )
         if region_row is None:
@@ -200,7 +218,12 @@ def _check_citation(
     elif target_type == "table_cell":
         cell_row = (
             session.query(TableCell)
-            .filter_by(id=target_id, source_version_id=version.id)
+            .filter_by(
+                id=target_id,
+                source_version_id=version.id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
             .one_or_none()
         )
         if cell_row is None:
@@ -209,7 +232,12 @@ def _check_citation(
     elif target_type == "image_region":
         image_row = (
             session.query(ImageRegion)
-            .filter_by(id=target_id, source_version_id=version.id)
+            .filter_by(
+                id=target_id,
+                source_version_id=version.id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
             .one_or_none()
         )
         if image_row is None:
@@ -226,14 +254,7 @@ def _check_citation(
     source = session.query(Source).filter_by(id=version.source_id).one_or_none()
     if source is not None and source.duplicate_of_artifact_id:
         warnings.append(f"{role}: duplicate acquisition bytes; not independent corroboration")
-    superseded_earlier = {
-        r.earlier_version_id
-        for r in session.query(SupersessionRelationship)
-        .filter_by(case_id=ctx.case_id, status="confirmed")
-        .all()
-    }
-    if version.id in superseded_earlier:
-        warnings.append(f"{role}: cited source is superseded")
+    # Supersession is role/scope-aware in control_problems, never version-global.
     return text, warnings
 
 
@@ -248,67 +269,58 @@ def _check_verification(
     verification = str(citation.get("verification", ""))
     if verification not in VERIFICATION_STATES:
         raise ComputationError("invalid_input", f"{role}: unknown verification state")
-    if verification == "corrected":
+    if citation.get("correction_annotation_id"):
         annotation_id = str(citation.get("correction_annotation_id", ""))
         annotation = (
             session.query(CorrectionAnnotation)
-            .filter_by(id=annotation_id, case_id=ctx.case_id, status="accepted")
+            .filter_by(
+                id=annotation_id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+                region_id=citation.get("target_id"),
+                status="accepted",
+            )
             .one_or_none()
         )
-        if annotation is None:
+        if annotation is None or citation.get("target_type") != "region":
             raise ComputationError(
                 "invalid_input", f"{role}: corrected input needs an accepted correction"
             )
-    if verification == "manual" and not str(citation.get("reviewer", "")).strip():
-        raise ComputationError("invalid_input", f"{role}: manual input needs a reviewer")
-    if required and verification == "extracted_unverified":
-        reasons.append(f"{role}: required input is unverified extraction")
+    record = verification_for_citation(session, ctx, citation)
+    if record is None:
+        reasons.append(f"{role}: input has no durable target-bound reviewer verification")
+    # All supplied inputs affect arithmetic, including optional tax/retention.
+    _ = required
     return reasons
 
 
 def _check_control(
     session: Session,
     ctx: ActorContext,
-    claim_id: str,
+    claim_version_id: str,
     roles: list[str],
-    cited_versions: set[str],
+    inputs: dict[str, Any],
+    params: dict[str, Any],
 ) -> list[str]:
-    reasons: list[str] = []
-    for role in roles:
-        decision = (
-            session.query(ControllingSourceDecision)
-            .filter_by(case_id=ctx.case_id, claim_id=claim_id, input_role=role)
-            .order_by(ControllingSourceDecision.created_at.desc())
-            .first()
-        )
-        if decision is None or decision.status != "confirmed":
-            reasons.append(
-                f"{role}: no confirmed controlling source "
-                f"({'missing' if decision is None else decision.status})"
-            )
-            continue
-        invalidated = (
-            session.query(DependencyRecord)
-            .filter_by(
-                case_id=ctx.case_id,
-                dependent_type="controlling_decision",
-                dependent_id=decision.id,
-                status="invalidated",
-            )
-            .count()
-        )
-        if invalidated:
-            reasons.append(f"{role}: controlling decision invalidated by newer version")
-    for version_id in cited_versions:
-        stale = (
-            session.query(DependencyRecord)
-            .filter_by(case_id=ctx.case_id, status="invalidated")
-            .all()
-        )
-        if any(d.source_version_id == version_id or version_id in str(d.reason) for d in stale):
-            reasons.append(f"cited source {version_id[:8]} has invalidated dependencies")
-            break
-    return reasons
+    from civictrace.application.control import control_problems
+
+    return control_problems(session, ctx, claim_version_id, inputs, roles, params)
+
+
+def _control_id(session: Session, ctx: ActorContext, claim_version_id: str, role: str) -> str:
+    if not schema_available(session):
+        return ""
+    ids = []
+    for row in session.query(ControllingSourceDecision).filter_by(
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id,
+        input_role=role,
+        status="confirmed",
+    ):
+        proof = binding(session, ctx, "control", row.id)
+        if proof is not None and proof.claim_version_id == claim_version_id:
+            ids.append(row.id)
+    return ids[0] if len(ids) == 1 else ""
 
 
 def _execute(
@@ -320,6 +332,7 @@ def _execute(
     tolerance: dict[str, Any],
     params: dict[str, Any],
     claim_id: str,
+    claim_version_id: str,
 ) -> dict[str, Any]:
     schema = RECIPE_SCHEMAS.get(recipe_key)
     if schema is None:
@@ -332,7 +345,6 @@ def _execute(
     warnings: list[str] = []
     provisional: list[str] = []
     raws: dict[str, Any] = {}
-    cited_versions: set[str] = set()
     normalized_inputs: dict[str, Any] = {}
     for role in schema["required"] + schema["optional"]:
         if role not in inputs:
@@ -345,29 +357,68 @@ def _execute(
         provisional.extend(
             _check_verification(session, ctx, role, citation, required=role in schema["required"])
         )
-        cited_versions.add(str(citation["source_version_id"]))
         raw_value = citation.get("raw", "")
         if (raw_value is None or raw_value == "") and target_text:
             raw_value = target_text  # fall back to cited text deterministically
         if raw_value is None or raw_value == "":
             raise ComputationError("invalid_input", f"{role}: no value to compute")
         raws[role] = raw_value
+        verification_record = verification_for_citation(
+            session, ctx, {**citation, "raw": raw_value}
+        )
+        resolved = (
+            target(
+                session,
+                ctx,
+                str(citation["source_version_id"]),
+                str(citation["target_type"]),
+                str(citation["target_id"]),
+            )
+            if citation["target_type"] in ("region", "table_cell", "image_region")
+            else None
+        )
+        if resolved is None or not resolved["processable"]:
+            provisional.append(f"{role}: extraction target is unsupported, stale or incomplete")
+        control_id = _control_id(session, ctx, claim_version_id, role)
+        if citation.get("control_decision_id") and citation["control_decision_id"] != control_id:
+            provisional.append(f"{role}: controlling decision changed; create a new run")
         normalized_inputs[role] = {
             "raw": str(raw_value),
             "source_version_id": citation["source_version_id"],
             "target_type": citation["target_type"],
             "target_id": citation["target_id"],
-            "verification": citation.get("verification", ""),
-            "reviewer": citation.get("reviewer", ""),
-            "correction_annotation_id": citation.get("correction_annotation_id", ""),
+            "verification": (
+                "corrected"
+                if verification_record.correction_annotation_id
+                else "extracted_verified"
+            )
+            if verification_record
+            else "extracted_unverified",
+            "reviewer": verification_record.reviewer_id if verification_record else "",
+            "verification_id": verification_record.id if verification_record else "",
+            "correction_annotation_id": verification_record.correction_annotation_id
+            if verification_record
+            else citation.get("correction_annotation_id", ""),
+            "processing_run_id": resolved["processing_run_id"] if resolved else "",
+            "target_digest": resolved["digest"] if resolved else "",
+            "control_decision_id": control_id,
         }
     if any("superseded" in w for w in warnings):
         provisional.append("cited source is superseded")
     provisional.extend(
         _check_control(
-            session, ctx, claim_id, list(schema.get("controlled_roles", [])), cited_versions
+            session,
+            ctx,
+            claim_version_id,
+            list(schema.get("controlled_roles", [])),
+            normalized_inputs,
+            params,
         )
     )
+    if params.get("conversion_rule"):
+        provisional.append(
+            "Ad-hoc conversion reviewer/authority fields are not an approved rule record"
+        )
     try:
         if recipe_key == "quantity_permitted_vs_invoiced":
             raw_rule = params.get("conversion_rule")
@@ -425,9 +476,7 @@ def validate_computation(
     params: dict[str, Any],
     assumptions: list[str],
 ) -> dict[str, Any]:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_read"
-    )
+    require_scope(session, ctx)
     _require_claim_version(session, ctx, claim_id, claim_version_id)
     result = _execute(
         session,
@@ -437,6 +486,7 @@ def validate_computation(
         tolerance=tolerance,
         params=params,
         claim_id=claim_id,
+        claim_version_id=claim_version_id,
     )
     result["state"] = "provisional" if result["provisional"] else "complete"
     result["result_digest"] = result["digest"]
@@ -444,7 +494,7 @@ def validate_computation(
     return result
 
 
-def run_computation(
+def _run_computation(
     session: Session,
     ctx: ActorContext,
     *,
@@ -455,10 +505,8 @@ def run_computation(
     tolerance: dict[str, Any],
     params: dict[str, Any],
     assumptions: list[str],
+    _commit: bool = True,
 ) -> Computation:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
     _require_claim_version(session, ctx, claim_id, claim_version_id)
     recipe = (
         session.query(Recipe)
@@ -475,6 +523,18 @@ def run_computation(
         tolerance=tolerance,
         params=params,
         claim_id=claim_id,
+        claim_version_id=claim_version_id,
+    )
+    previous = (
+        session.query(Computation)
+        .filter_by(
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+            claim_version_id=claim_version_id,
+            recipe_id=recipe.id,
+        )
+        .order_by(Computation.created_at.desc(), Computation.id.desc())
+        .first()
     )
     computation = Computation(
         id=new_id(),
@@ -492,11 +552,31 @@ def run_computation(
         provisional_reasons=list(result["provisional"]),
         result_digest=str(result["digest"]),
         code_version=CODE_VERSION,
+        supersedes_id=previous.id if previous else "",
         created_by=ctx.user_id,
         created_at=utcnow(),
     )
     session.add(computation)
     session.flush()
+    if schema_available(session):
+        version = session.query(ClaimVersion).filter_by(id=claim_version_id).one()
+        bind(
+            session,
+            ctx,
+            "computation",
+            computation.id,
+            version,
+            {
+                "inputs": computation.inputs,
+                "outputs": computation.outputs,
+                "tolerance": computation.tolerance,
+                "assumptions": computation.assumptions,
+                "params": params,
+                "result_digest": computation.result_digest,
+                "recipe_version": recipe.version,
+                "code_version": computation.code_version,
+            },
+        )
     from civictrace.application.review import invalidate_active_snapshots
 
     invalidate_active_snapshots(session, ctx, claim_id, "computation run")
@@ -514,8 +594,35 @@ def run_computation(
         },
         case_id=ctx.case_id,
     )
-    session.commit()
+    if _commit:
+        command_commit(session)
     return computation
+
+
+@guarded("source_write")
+def run_computation(
+    session: Session,
+    ctx: ActorContext,
+    *,
+    recipe_key: str,
+    claim_id: str,
+    claim_version_id: str,
+    inputs: dict[str, Any],
+    tolerance: dict[str, Any],
+    params: dict[str, Any],
+    assumptions: list[str],
+) -> Computation:
+    return _run_computation(
+        session,
+        ctx,
+        recipe_key=recipe_key,
+        claim_id=claim_id,
+        claim_version_id=claim_version_id,
+        inputs=inputs,
+        tolerance=tolerance,
+        params=params,
+        assumptions=assumptions,
+    )
 
 
 def _require_claim_version(
@@ -524,13 +631,23 @@ def _require_claim_version(
     claim_id: str,
     claim_version_id: str,
 ) -> None:
+    require_scope(session, ctx)
     version = (
         session.query(ClaimVersion)
-        .filter_by(id=claim_version_id, claim_id=claim_id, case_id=ctx.case_id)
+        .filter_by(
+            id=claim_version_id,
+            claim_id=claim_id,
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+        )
         .one_or_none()
     )
     if version is None:
         raise DomainError("claim version not found")
+    if current_version(session, ctx, claim_id).id != version.id:
+        raise IntegrityError(
+            "stale_claim_version", "New computations require the current claim version.", 409
+        )
 
 
 def replay_computation(
@@ -556,8 +673,9 @@ def replay_computation(
         recipe_key=recipe.recipe_key,
         inputs=dict(inputs),
         tolerance=dict(computation.tolerance or {}),
-        params={},
+        params=computation_parameters(session, ctx, computation.id),
         claim_id=computation.claim_id,
+        claim_version_id=computation.claim_version_id,
     )
     match = recomputed["digest"] == computation.result_digest
     return {
@@ -570,6 +688,7 @@ def replay_computation(
     }
 
 
+@guarded("review", schema=True)
 def verify_computation_input(
     session: Session,
     ctx: ActorContext,
@@ -580,36 +699,79 @@ def verify_computation_input(
     reviewer: str = "",
     corrected_raw: str = "",
     correction_annotation_id: str = "",
+    verification_id: str = "",
+    reason: str = "",
+    visually_verified: bool = False,
 ) -> Computation:
     """Reviewer verification creates a NEW computation version superseding
     the old one — runs are immutable."""
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
+    if reviewer and reviewer != ctx.user_id:
+        raise IntegrityError(
+            "reviewer_is_server_owned", "A submitted reviewer name cannot establish identity."
+        )
     old = session.query(Computation).filter_by(id=computation_id, case_id=ctx.case_id).one_or_none()
     if old is None:
         raise DomainError("computation not found")
     if old.state == "invalidated":
         raise ComputationError("unsupported_type", "invalidated runs cannot be verified")
+    latest = (
+        session.query(Computation)
+        .filter_by(
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+            claim_version_id=old.claim_version_id,
+            recipe_id=old.recipe_id,
+        )
+        .order_by(Computation.created_at.desc(), Computation.id.desc())
+        .first()
+    )
+    if latest is None or latest.id != old.id:
+        raise IntegrityError(
+            "state_conflict", "Input verification requires the current computation head.", 409
+        )
     recipe = session.query(Recipe).filter_by(id=old.recipe_id).one_or_none()
     if recipe is None:
         raise DomainError("recipe not found")
     raw_inputs = old.inputs if isinstance(old.inputs, dict) else {}
-    inputs: dict[str, Any] = {str(k): v for k, v in raw_inputs.items()}
+    _require_claim_version(session, ctx, old.claim_id, old.claim_version_id)
+    inputs: dict[str, Any] = deepcopy({str(k): v for k, v in raw_inputs.items()})
     if role not in inputs:
         raise ComputationError("invalid_input", f"no input {role} on this computation")
     raw_updated = inputs[role] if isinstance(inputs[role], dict) else {}
     updated: dict[str, Any] = {str(k): v for k, v in raw_updated.items()}
-    updated["verification"] = verification
-    updated["reviewer"] = reviewer or ctx.user_id
+    updated.pop("reviewer", None)
     if corrected_raw:
         updated["raw"] = corrected_raw
     if correction_annotation_id:
         updated["correction_annotation_id"] = correction_annotation_id
+    if verification_id:
+        updated["verification_id"] = verification_id
+        record = verification_for_citation(session, ctx, updated)
+        if record is None:
+            raise IntegrityError("invalid_verification", "A durable verification is required.")
+    else:
+        record = verify_value(
+            session,
+            ctx,
+            source_version_id=str(updated["source_version_id"]),
+            target_type=str(updated["target_type"]),
+            target_id=str(updated["target_id"]),
+            confirmed_value=str(updated["raw"]),
+            reason=reason,
+            visually_verified=visually_verified,
+            correction_annotation_id=correction_annotation_id,
+            commit=False,
+        )
+        updated["verification_id"] = record.id
+    updated["reviewer"] = record.reviewer_id
+    updated["verification"] = (
+        "corrected" if record.correction_annotation_id else "extracted_verified"
+    )
+    _ = verification  # A deprecated caller flag is never authority.
     inputs[role] = updated
     raw_assumptions = list(old.assumptions) if isinstance(old.assumptions, list) else []
     assumptions: list[str] = [str(a) for a in raw_assumptions]
-    new = run_computation(
+    new = _run_computation(
         session,
         ctx,
         recipe_key=recipe.recipe_key,
@@ -617,12 +779,13 @@ def verify_computation_input(
         claim_version_id=old.claim_version_id,
         inputs=inputs,
         tolerance=dict(old.tolerance or {}),
-        params={},
+        params=computation_parameters(session, ctx, old.id),
         assumptions=assumptions,
+        _commit=False,
     )
     new.supersedes_id = old.id
     session.flush()
-    session.commit()
+    command_commit(session)
     return new
 
 

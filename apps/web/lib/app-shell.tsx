@@ -5,6 +5,7 @@
  */
 
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { AiAvailabilityBanner } from "./ai-availability";
 import { CaseNav, WorkspaceBadge } from "./workspace-context";
 
@@ -12,6 +13,7 @@ const NAV_LINKS = [
   { href: "/", label: "Status" },
   { href: "/cases", label: "Cases" },
   { href: "/cases/new", label: "New case" },
+  { href: "/login", label: "Account" },
 ] as const;
 
 const CASE_ROUTE = /^\/cases\/([^/?#]+)(?:\/([^/?#]+))?/;
@@ -44,14 +46,14 @@ export function AppShell({ children }: { children: React.ReactNode }): React.JSX
         className="sticky top-0 z-30 border-b border-rule/80 bg-paper/95 backdrop-blur"
       >
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3 sm:px-6">
-          <a href="/" className="group flex items-baseline gap-2.5">
+          <Link href="/" className="group flex items-baseline gap-2.5">
             <span className="font-display text-[1.35rem] font-semibold leading-none tracking-[-0.02em] text-ink">
               CivicTrace
             </span>
             <span className="hidden font-mono text-[0.58rem] font-semibold uppercase tracking-[0.24em] text-stamp sm:inline">
               Case ledger
             </span>
-          </a>
+          </Link>
           <nav
             data-testid="app-nav"
             aria-label="Primary"

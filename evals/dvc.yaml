@@ -1,2 +1,2 @@
-[core]
-  repositoryformatversion = 0
+# No DVC stages are defined; model evaluation uses the explicit runbooks.
+stages: {}

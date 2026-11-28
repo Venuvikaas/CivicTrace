@@ -1,0 +1,19 @@
+# Build-only profile contains no provider credentials. Inject them at runtime.
+ARG NODE_IMAGE=node:24-slim
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+ENV NEXT_TELEMETRY_DISABLED=1 CIVICTRACE_BROWSER_AUTH=disabled
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts
+COPY . .
+RUN mkdir -p public && npm run build
+
+FROM ${NODE_IMAGE} AS runtime
+# The standalone server runs directly with node; npm/npx are build tools.
+RUN rm -rf /usr/local/lib/node_modules/npm && rm -f /usr/local/bin/npm /usr/local/bin/npx
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+COPY --from=build --chown=node:node /app/.next/standalone ./
+USER node
+EXPOSE 3000
+CMD ["node", "start.cjs"]

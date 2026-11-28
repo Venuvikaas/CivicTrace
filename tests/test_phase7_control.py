@@ -4,6 +4,7 @@ decisions, invalidation, benchmark."""
 from __future__ import annotations
 
 from tests.conftest import TestingSession, headers_for
+from tests.evidence_fixtures import verify_input
 
 A = headers_for("alice-p7")
 B = headers_for("bob-p7")
@@ -91,6 +92,54 @@ def _contract(client, ws, case, headers, identifier="CT-DEMO-001"):  # type: ign
     ).json()
 
 
+def _claim(client, ws, case, headers):  # type: ignore[no-untyped-def]
+    seeded = client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=headers)
+    assert seeded.status_code == 200, seeded.text
+    response = client.post(
+        f"/api/v1/cases/{case}/claims?workspace_id={ws}",
+        json={
+            "template_key": "quantity-variance-v1",
+            "title": "LI-042 variance",
+            "wording": "The invoiced quantity differs from the schedule under review.",
+            "assertion": {
+                "line_item_ref": "LI-042",
+                "milestone_ref": "M-04",
+                "permitted_quantity": "1200 m",
+                "invoiced_quantity": "1260 m",
+                "unit": "m",
+            },
+            "scope": "M-04 / LI-042",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+def _target(version_id):  # type: ignore[no-untyped-def]
+    from civictrace.infrastructure.models_processing import TableCell
+
+    with TestingSession() as session:
+        cell = session.query(TableCell).filter_by(source_version_id=version_id, row=0, col=1).one()
+        return {"target_type": "table_cell", "target_id": cell.id}
+
+
+def _reviewed_target(client, ws, case, headers, version_id):  # type: ignore[no-untyped-def]
+    from civictrace.infrastructure.models_processing import TableCell
+
+    citation = _target(version_id)
+    with TestingSession() as session:
+        raw = session.get(TableCell, citation["target_id"]).raw_value
+    return verify_input(
+        client,
+        ws,
+        case,
+        headers,
+        {**citation, "source_version_id": version_id, "raw": raw},
+        visually_verified=True,
+    )
+
+
 def _propose(client, ws, case, headers, earlier, later, scope=None):  # type: ignore[no-untyped-def]
     return client.post(
         f"/api/v1/supersession/propose?workspace_id={ws}&case_id={case}",
@@ -98,8 +147,9 @@ def _propose(client, ws, case, headers, earlier, later, scope=None):  # type: ig
             "earlier_version_id": earlier,
             "later_version_id": later,
             "applicability": scope if scope is not None else dict(SCOPE),
-            "basis_earlier": {"target_type": "region", "note": "BOQ row LI-042"},
-            "basis_later": {"target_type": "table_cell", "note": "A2 row LI-042"},
+            # The fixture owner reviews the basis; investigators still cannot confirm it.
+            "basis_earlier": _reviewed_target(client, ws, case, A, earlier),
+            "basis_later": _reviewed_target(client, ws, case, A, later),
         },
         headers=headers,
     )
@@ -227,12 +277,13 @@ def test_controlling_decision_happy_path_and_ambiguous(client, store_dir):  # ty
     decision = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "permitted_quantity",
             "scope_label": "M-04 / LI-042 permitted quantity",
             "dimensions": dict(SCOPE),
             "candidate_version_ids": [v1["version_id"], v2["version_id"]],
             "selected_version_id": v2["version_id"],
-            "selected_target": {"target_type": "table_cell", "note": "A2 LI-042 row"},
+            "selected_target": _reviewed_target(client, ws, case, A, v2["version_id"]),
             "reason": "reviewer: A2 explicitly replaces the BOQ row",
         },
         headers=A,
@@ -248,6 +299,7 @@ def test_controlling_decision_happy_path_and_ambiguous(client, store_dir):  # ty
     ambiguous = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "acceptance",
             "scope_label": "acceptance evidence",
             "dimensions": dict(SCOPE),
@@ -269,11 +321,13 @@ def test_superseded_source_cannot_control(client, store_dir):  # type: ignore[no
     blocked = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "permitted_quantity",
             "scope_label": "LI-042",
             "dimensions": dict(SCOPE),
             "candidate_version_ids": [v1["version_id"], v2["version_id"]],
             "selected_version_id": v1["version_id"],
+            "selected_target": _reviewed_target(client, ws, case, A, v1["version_id"]),
             "reason": "reviewer: trying the old schedule",
         },
         headers=A,
@@ -296,11 +350,13 @@ def test_conflicting_amendments_block_control(client, store_dir):  # type: ignor
     blocked = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "permitted_quantity",
             "scope_label": "LI-042",
             "dimensions": dict(SCOPE),
             "candidate_version_ids": [v1["version_id"], v2["version_id"], v3["version_id"]],
             "selected_version_id": v2["version_id"],
+            "selected_target": _reviewed_target(client, ws, case, A, v2["version_id"]),
             "reason": "reviewer: picking A2",
         },
         headers=A,
@@ -342,11 +398,13 @@ def test_new_version_invalidates_decision_and_links(client, store_dir):  # type:
     decision = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "permitted_quantity",
             "scope_label": "LI-042",
             "dimensions": dict(SCOPE),
             "candidate_version_ids": [v1["version_id"]],
             "selected_version_id": v1["version_id"],
+            "selected_target": _reviewed_target(client, ws, case, A, v1["version_id"]),
             "reason": "reviewer: only schedule on file",
         },
         headers=A,
@@ -398,11 +456,13 @@ def test_clear_decision_retains_history(client, store_dir):  # type: ignore[no-u
     decision = client.post(
         f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
         json={
+            "claim_id": _claim(client, ws, case, A),
             "input_role": "permitted_quantity",
             "scope_label": "LI-042",
             "dimensions": dict(SCOPE),
             "candidate_version_ids": [v1["version_id"]],
             "selected_version_id": v1["version_id"],
+            "selected_target": _reviewed_target(client, ws, case, A, v1["version_id"]),
             "reason": "reviewer: initial",
         },
         headers=A,

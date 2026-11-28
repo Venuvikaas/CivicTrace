@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Badge,
   Button,
+  ButtonLink,
   FIELD_CONTROL_CLASS,
   Field,
   LedgerPanel,
@@ -36,26 +37,39 @@ const CLAIM_STATE_TONES: Record<string, BadgeTone> = {
 };
 
 export default function ClaimsBoardPage() {
+  const { workspaceId, caseId } = useCase();
+  return <ClaimsBoard key={`${workspaceId}:${caseId}`} ws={workspaceId} caseId={caseId} />;
+}
+
+function ClaimsBoard({ ws, caseId }: { ws: string; caseId: string }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [hasLoaded, setHasLoaded] = useState(false);
-  const { workspaceId: ws, caseId } = useCase();
 
-  async function refresh() {
-    setError(null);
-    try {
-      const body = await apiFetch<{ items: Claim[] }>(
-        `/cases/${caseId}/claims?workspace_id=${ws}`,
-      );
+  const requestSequence = useRef(0);
+  const refresh = useCallback((signal?: AbortSignal) => {
+    const sequence = ++requestSequence.current;
+    return apiFetch<{ items: Claim[] }>(
+      `/cases/${caseId}/claims?workspace_id=${ws}`, { signal },
+    ).then((body) => {
+      if (signal?.aborted || sequence !== requestSequence.current) return;
+      setError(null);
       setClaims(body.items);
       setHasLoaded(true);
-    } catch (e) {
+    }).catch((e) => {
+      if (signal?.aborted || sequence !== requestSequence.current) return;
       setError(e as ApiError);
       setMessage(`load failed: ${(e as ApiError).status}`);
-    }
-  }
+    });
+  }, [ws, caseId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void refresh(controller.signal);
+    return () => { requestSequence.current += 1; controller.abort(); };
+  }, [refresh]);
 
   async function create() {
     setMessage("creating…");
@@ -95,9 +109,12 @@ export default function ClaimsBoardPage() {
         title="Claim board"
         description="Assertions under review in this case, with their authoritative workflow state and version trail."
         actions={
+          <div className="flex flex-wrap gap-3">
+          <ButtonLink href={`/cases/${caseId}`} variant="quiet">Case overview</ButtonLink>
           <Button variant="secondary" onClick={() => void refresh()}>
             Refresh
           </Button>
+          </div>
         }
       />
 

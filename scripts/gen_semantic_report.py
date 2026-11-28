@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 os.environ["AUTH_MODE"] = "fake"
+os.environ["CIVICTRACE_ENV"] = "test"
 
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine  # noqa: E402

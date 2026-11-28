@@ -1,0 +1,29 @@
+{
+  "image": "sha256:872c300db441a1805f03bb9818f77cd079ed3c344bbd0fc0cf1de5ec04cd0f2b",
+  "source_files": {
+    "civictrace/__init__.py": "d20db1d25407b46efc67d44e259c08d17a48b548c9e9b8ec2ce708f94afdc380",
+    "civictrace/domain/__init__.py": "924cdfbe2ec1a1a0da8ebea23dcb36e32fb7c562936366c7dbd5992bac9baf5f",
+    "civictrace/domain/processing.py": "9177c90c749e908976d55827a7fb200344a6fe053b85652057c72bcaeece5c63",
+    "civictrace/domain/corpus.py": "75f9be130bbf3ec9ce7f8be11acf293574b49ad873d850633cb15b12895ccef3",
+    "civictrace/infrastructure/__init__.py": "f9655be73ed41f8fe1af7012df8b60d4344cdb65daa4cfc05394c3e0be0c6660",
+    "civictrace/infrastructure/processing_contract.py": "9e36c0fe5a8d3297a6a71b57099bf2467747e626ba31cc2c69b76f49f6004164",
+    "civictrace/infrastructure/processor_worker.py": "327234f9e72bf5c41cb8d29d447775192abb89f70eb06c879957922eb137dcb4",
+    "civictrace/infrastructure/document_engine.py": "07ae3adccbc9840ea772d46a32728252ebb0108b5ae3c506b35b4a5e39da21e6",
+    "civictrace/infrastructure/safety.py": "a9dfaa4bec08d09b6b27b7e050b0f0e10290c6930b23106c27ade1b64a471972",
+    "civictrace/infrastructure/report_renderer.py": "35704b04648b03e364b07ee424336f152d889e3abe647351bffd94e7f9cede4f",
+    "civictrace/infrastructure/report_worker.py": "05e7135de7cfe6e7816c322a0d397df03db67195252364fab50e30f562627c5e",
+    "civictrace/infrastructure/sandbox_probe.py": "196f564793ff380a897e1df2d92331975525d750735056da3fa57b0558409740"
+  },
+  "source_matches_actual_image": true,
+  "user": "65532:65532",
+  "entrypoint": [
+    "/usr/local/bin/python",
+    "-I",
+    "/opt/processor/civictrace/infrastructure/processor_worker.py",
+    "--strict"
+  ],
+  "created": "2026-11-21T17:56:42.217859246Z",
+  "architecture": "amd64",
+  "os": "linux",
+  "containerfile_sha256": "f0ce5225f96c68bbecc3d32b825fd9406f43c98e5e3225844fc82f33cf709ca6"
+}

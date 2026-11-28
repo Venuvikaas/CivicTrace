@@ -1,0 +1,12 @@
+{
+  "browser": "153.0.8010.12",
+  "untrusted_ca_denied": true,
+  "chromium_sandbox_enabled": true,
+  "ignored_certificate_errors": false,
+  "authenticated": true,
+  "secure_cookie_contract": true,
+  "csrf_denied": true,
+  "binary_upload_intact": true,
+  "logout_replay_denied": true,
+  "javascript_errors": 0
+}

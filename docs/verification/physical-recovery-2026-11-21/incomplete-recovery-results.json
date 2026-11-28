@@ -1,0 +1,16 @@
+[
+  {
+    "case": "missing-wal",
+    "container": "7b062b361f92308f9b50001d82dbcbd52ef98cbcc8de5ec3ff5df72c57680fd1",
+    "running": false,
+    "exit_code": 1,
+    "required_diagnostic": "recovery ended before configured recovery target was reached"
+  },
+  {
+    "case": "missing-target",
+    "container": "8da8377664da8347830cb736316089c89528746bbc7a576198185945da014f6e",
+    "running": false,
+    "exit_code": 1,
+    "required_diagnostic": "recovery ended before configured recovery target was reached"
+  }
+]

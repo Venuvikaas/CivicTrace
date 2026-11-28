@@ -1,5 +1,226 @@
 # Traceability (F-09: one row per PRODUCT_SPEC requirement)
 
+## Deployment-readiness handoff
+
+The current code checkpoint is 5ba48df, with model, frontend lifecycle and
+development dependency verification preserved in separate commits. Final strict
+processing preflight returned exit 1/sandbox_unavailable before any Linux probe;
+no actual containment result is claimed. [Deployment readiness](deployment-readiness.md)
+records the current candidate, concrete external service/Linux/independent gates,
+protected-data and teardown state. Production acceptance remains open.
+
+## Development dependency security acceptance
+
+The 14-entry development audit backlog is remediated: clean lockfile install,
+full and production-only zero-vulnerability npm audits, 79 unchanged production
+lock entries, strict lint/types, 350 tests, production build and 22 presentation
+browser journeys pass. Vitest 4.1.12/Vite 6.4.6 replace the old test stack; a scoped
+lint-parser minimatch 11.0.5 override and compatible Undici 8.12.4 address remaining
+findings. See [dependency verification](development-tool-security-verification.md).
+The next stage is actual deployment/service/Linux/independent acceptance.
+
+## Frontend lifecycle and full lint acceptance
+
+The full frontend lint backlog (17 errors/7 warnings) is repaired without relaxing
+rules: strict lint/types, 350 unit tests, production build, 22 presentation browser
+journeys plus the real synthetic native-PDF P1 journey pass. The PDF task leak and
+stuck-busy checks fail in the pre-change isolated checkout and pass after repair.
+Scope-keyed state and a hydration-safe workspace preference store preserve stale
+response/abort protections. See [frontend verification](frontend-lifecycle-verification.md).
+The development dependency audit is the next local repair, not declared accepted.
+
+## P3 actual local retrieval models and observed ordering
+
+ADR035 records hash-pinned offline GPU embedding/reranker development benchmarks,
+an isolated reproducible runtime, actual returned-order measurement and stable
+equal-score ordering. Nonfinite rerank scores fail closed to explicit fallback.
+Both the CLI and case-level semantic evaluator measure applied reranks. The real
+embedding underperformed the fused baseline; reranking matched recall with better
+MRR but met no recall-gain/confidence promotion threshold. Neither model is
+promoted. See [model verification](local-model-benchmark-verification.md) and its
+runbook for evidence and remaining release/production acceptance.
+
+## P3 truthful evaluation baseline
+
+ADR034 repairs durable input/control setup, actual digest replay equality, typed
+gold comparison, measured cross-case denial and requested/effective OCR reporting.
+The final affected selection passed 157 tests, including the older failures and
+metric fault injection. Gold data, thresholds and the locked release ledger remain
+unchanged; no official test split was executed. See
+[evaluation verification](evaluation-integrity-verification.md). Real-model,
+production and independent acceptance remain open.
+
+## P3 measured metadata lookup optimization
+
+The scoped metadata-parent lookup uses bounded 500-ID batches without changing
+field/selected-corpus/order semantics. Measured SELECTs for twelve versions fell
+from 25 to 3 on SQLite and restricted PostgreSQL; 513 versions required four.
+The focused eight checks and expanded 516-check PostgreSQL gate passed. Two older
+evaluation failure causes were independently reproduced before optimization and
+remain the next repair slice. See [query-cost verification](metadata-query-cost-verification.md).
+This is database-query evidence, not a production latency or real-model claim.
+
+## P2 operational restore evidence
+
+ADR033 adds actual guarded PostgreSQL logical restore, public-row fingerprints,
+row/object hashes, all workspace audit chains, signed-export verification and
+restored restricted-runtime RLS/new-append acceptance. The portable drill now
+preserves sources and restores an explicitly supplied store. See
+[operational restore verification](operational-restore-verification.md). This is
+local synthetic logical recovery, not production PITR/S3/KMS or cluster-loss
+acceptance; Riverside remains untouched. Canonical fixture proof repairs preserve
+the product's provenance, review and strict-processing gates.
+
+## P2 durable delivery and bounded crash recovery
+
+ADR032 supplements Phase 2 transactional outbox and RLB-09/10/13 with event-bound
+broker receipts, explicit job envelopes, separate maintenance/consumer workloads,
+finite generation leases, atomic stale recovery, queued redelivery backoff and
+native attempt limits. Controlled broker tests and actual restricted PostgreSQL
+checks are recorded in [queue verification](queue-delivery-verification.md).
+Real Redis outage/persistence/TLS/ACL and deployment acceptance remain open; no
+legacy authority/lease backfill or Riverside mutation is performed. The historical
+RLB-13 done row is not a claim of operational recovery acceptance.
+
+## P1 provider-neutral browser identity
+
+ADR031 supplements SEC-01/02/05/09/12 with a confidential OIDC BFF, cryptographically
+verified ID/API tokens, shared encrypted opaque sessions, CSRF, logout/replay denial,
+private token transport and a validated production startup artifact. Local evidence:
+343 unit/contract tests and 21 production browser journeys, with the one existing
+model-weight skip explicit. Actual provider/Redis/TLS/container and independent
+acceptance remain open; no Riverside identity/data conversion occurs. See
+[browser identity verification](browser-identity-verification.md) and the operator
+runbook. This supersedes the older absence of a browser login implementation,
+without turning historical demo/CI/deployment rows into production claims.
+
+## P1 composed command transactions and current workflow fixtures
+
+ADR030 closes nested command commits during AI acceptance and other guarded
+command composition, supplementing SEC-01/02/09/11/12 and atomic outbox rules.
+Focused checks: 65 passed; actual PostgreSQL gate: 467 passed. The broad regression
+passed 783 with one reproduced baseline fixture failure; the final repaired
+Phase 4/7/8/9 selection passed all 36, closing the eleven reproduced legacy fixture
+failures noted below. Product proof/approval gates are unchanged. See
+[nested command verification](nested-command-verification.md). Production identity,
+Linux containment and final release/independent acceptance remain open.
+
+## P1 audit context and append integrity
+
+ADR029 supplements SEC-09/11 and the atomic audit/outbox requirements with protected
+v2 metadata, workspace checks, monotonic graph-head append and database-issued
+single-use positions. Forward migration 0016 preserves valid history and refuses
+corruption without repair; frozen 0015 is unchanged. The final actual PostgreSQL
+gate passed 461 checks; broader P1 regression passed 326. Nested-command atomicity,
+legacy fixture debt and full release/independent acceptance remain open. See
+[audit verification](audit-context-verification.md).
+
+## P1 command transaction and revocation ordering
+
+ADR028 repairs the reproduced stale case/claim and caught-audit-failure defects.
+SEC-01/02/11/12 and Phase 1 optimistic-concurrency/atomic-outbox requirements have
+20 independent-session SQLite/PostgreSQL checks, including both revocation race
+orders. The shared guard refreshes cached write state and covered commands roll
+back failures. Actual PostgreSQL acceptance is retained in the standard runner.
+Ten pre-existing Phase 4/7/8 workflow tests fail identically at f8efe98; wider audit
+content integrity and release acceptance remain open. See
+[transaction verification](transaction-revocation-verification.md).
+
+## P1 Next.js security upgrade
+
+SEC-10 framework remediation is verified locally with Next.js and the matching
+ESLint preset pinned to 16.4.6. Production dependency audit: zero known findings;
+the full tree retains 15 existing development-tool findings. Verification includes
+273 frontend unit tests, production build/transport/SSR/hydration, 18 passing
+production browser regressions (one existing model-weights skip), and the actual
+disposable P1 browser journey. Updated browser fixtures preserve explicit proof,
+review material and v2 disclosure contracts. Full lint retains its unchanged
+19 errors/7 warnings. Linux containment and full release acceptance remain open.
+See [upgrade verification](nextjs-security-upgrade-verification.md).
+
+## P1 untrusted-file isolation (ADR027)
+
+ARC-06/SEC-03 are **partial / actual Linux gate blocked**. The old callback helper
+was not OS isolation. Strict processing now fails closed without a local rootless
+Linux Podman/cgroup-v2/seccomp backend. Closed request/result contracts, environment
+allowlisting, bounded pipe handoff, generation/current-actor rechecks and atomic
+import supplement SEC-01/02/04/09/11/12 and RLB-10/13. Windows synthetic compatibility
+is explicitly unsafe and pinned; it is not OS evidence. See ADR027, the parser
+inventory, `docs/runbooks/processing-isolation.md` and
+`docs/processing-isolation-verification.md`. No Riverside migration/reprocessing.
+
+## PostgreSQL runtime and RLS
+
+ADR026, the frozen 0015 ownership contract and `docs/postgresql-rls-inventory.md`
+account for all persistence tables. SEC-01/02/05/09/11/12 and P1 evidence/review/
+disclosure boundaries have actual PostgreSQL 17 restricted-role SQL, migration,
+pool/savepoint, API/signed-export and worker evidence in `test_postgres_runtime.py`
+and the corrected `test_rls_postgres.py`. See `docs/postgresql-runtime-verification.md`
+for exact execution, migration states and residual risks; the runbook is
+`docs/runbooks/disposable-postgresql.md`. Production rollout, database covert-channel
+elimination, full domain enforcement for arbitrary SQL and external certification
+are not implied. Riverside remains unmigrated local SQLite.
+
+## P1 authentication and workspace isolation
+
+ADR025 and `docs/runbooks/authentication-profiles.md` cover the focused SEC-01/02/05/
+09/12 identity and application-authorization slice, with CASE-03/06/07/08,
+EVT-03, REC and EXP review/disclosure boundary regressions. Tests:
+`test_authentication_boundary.py` (local real JWT/discovery/JWKS),
+`test_authz_workspace_isolation.py` (persisted resource/grant matrix), existing P1
+verification/control/review and secure-disclosure tests, API client/proxy UI tests.
+See `docs/authz-workspace-isolation-verification.md` for exact executed evidence.
+No migration or Riverside identity/data conversion is performed. Production login,
+PostgreSQL/RLS, full transaction linearizability and file sandbox certification are
+not implied by these application-boundary results or historical "done" rows.
+
+## Secure disclosure/export v2
+
+EXP-01–06/08–10 and the ADR023 review/export-boundary slice have focused v2
+implementation evidence in `test_secure_package_integrity.py`,
+`test_secure_report_renderer.py`, `test_secure_disclosure_integration.py` and
+`test_secure_disclosure_migration.py`, with updated Phase11/signing/canonical
+regressions, export UI tests and opt-in secure-export Playwright journeys.
+ADR024 and `docs/disclosure-content-inventory-v2.md` specify inclusion/exclusion,
+redaction, passive rendering, exhaustive signatures and external trust.
+`docs/secure-disclosure-export-verification.md` records executed checks and limits.
+This supplements historical rows; it does not certify production isolation,
+PostgreSQL/RLS, universal PII discovery, model accuracy or factual truth.
+
+## P1 evidence and review integrity
+
+EVT-03/CASE-04, REC-01–07, REV-04–06/09 and the EXP-01/06 approval-boundary
+slice now have exact-target, authenticated verification and current-material
+bindings (ADR 023). `tests/test_p1_evidence_verification.py`,
+`test_p1_control_integrity.py`, `test_p1_review_integrity.py`,
+`test_p1_integrity_migration.py` and `test_p1_readonly.py` cover forgery,
+staleness, reviewer independence/quorum, atomic conflicts and legacy behavior.
+The opt-in `apps/web/playwright.p1.config.ts` exercises real native PDFs, explicit
+verification/control actions and deterministic reconciliation on disposable data.
+See [P1 contract and verification](p1-evidence-review-integrity.md) for commands,
+results and migration boundaries. This does not close PostgreSQL runtime/RLS,
+OIDC, worker, redaction, signing or model-evaluation limitations.
+
+## Live investigation milestone
+
+CASE-01/02, EVT-03/05, RET-01/03/08 and the REC-02/07 partial local journey have
+live evidence in [Riverside demonstration](demo-investigation.md), backed by
+`tests/test_investigation_demo.py` and the opt-in investigation Playwright suite.
+Actual uploaded native PDFs, versions, proposed citations and provisional
+computations persist. Human confirmation, independent review and trustworthy
+disclosure remain blocked/unverified; no broader security or production gate is
+closed by this milestone. ADR 022 records these boundaries.
+
+## P0 localhost recovery
+
+FND-01/FND-02 and the CASE-01 local slice have focused coverage in
+`tests/test_p0_local_dev.py`, `tests/test_api_health.py`, workspace-context tests
+and opt-in `apps/web/playwright.p0.config.ts` real-backend journeys. ADR 021 and
+the local-dev runbook define setup, configuration precedence, initialization
+safety, workspace gating and verification. This supplements historical rows;
+it does not close the broader security, RLS, domain, worker or export findings.
+Current commands and executed results: [P0 verification record](p0-localhost-verification.md).
+
 Source: `CivicTrace_Revised_Product_Idea.md`. Status: done = verified by test/artifact;
 partial = implemented with known gap; pending = not yet started.
 
@@ -133,7 +354,7 @@ partial = implemented with known gap; pending = not yet started.
 | ARC-03 | Content-addressed object storage for originals | Phase 2 | tests/test_phase2_ingest.py | done |
 | ARC-04 | Transactional relational DB for state/permissions | Phase 1 | tests/test_phase1_authz.py | done |
 | ARC-05 | Derivatives keyed by source hash + parser/model version | Phase 2 | tests/test_phase2_ingest.py | done |
-| ARC-06 | Sandboxed processing boundary | Phase 3 | tests/test_phase3_processing.py, civictrace/infrastructure/sandbox.py | done |
+| ARC-06 | Sandboxed processing boundary | Phase 3 / ADR027 | processing_runner.py; boundary/integration/Linux attack tests; isolation ledger | partial — strict fail-closed; actual Linux gate blocked |
 | ARC-07 | Federated retrieval behind common interface | Phase 5,6 | civictrace/application/retrieval.py | done |
 | ARC-08 | Versioned rule/jurisdiction packs | Phase 4 | tests/test_phase4_claims.py | done |
 | ARC-09 | AI providers behind adapters with capability/cost/policy | Phase 9 | civictrace/infrastructure/models_*.py | done |
@@ -146,7 +367,7 @@ partial = implemented with known gap; pending = not yet started.
 |---|---|---|---|---|
 | SEC-01 | Workspace/case isolation across storage, indexes, caches, jobs | Phase 1 | tests/test_phase1_authz.py, test_rls_postgres.py | done |
 | SEC-02 | Least-privilege roles | Phase 1 | tests/test_phase1_authz.py | done |
-| SEC-03 | Sandboxed parsing (MIME verify, malware scan, limits) | Phase 3 | tests/test_phase3_processing.py | done |
+| SEC-03 | Sandboxed parsing (MIME verify, malware scan, limits) | Phase 3 / ADR027 | parser inventory; processing boundary and actual Linux attack gate | partial — no Linux runtime evidence; external scanner unsupported |
 | SEC-04 | Content hashing + source-version preservation | Phase 2 | tests/test_phase2_ingest.py | done |
 | SEC-05 | Authorization filtering before retrieval/generation | Phase 5,9 | tests/test_phase5_retrieval.py, test_phase9_ai.py | done |
 | SEC-06 | Document content as untrusted data (no instruction execution) | Phase 9 | tests/test_phase9_ai.py | done |
@@ -195,7 +416,7 @@ partial = implemented with known gap; pending = not yet started.
 | Finding | Blocker | Notes |
 |---|---|---|
 | F-05 | Real compose deployment | Load test needs live services for meaningful probe; deploy/helm is a self-described placeholder (Chart.yaml), images are dev-grade. A CI deploy job now exists (helm lint/template, compose config/boot, create_all schema init, liveness + DB-aware probe via scripts/deploy_probe.py) but has never executed in Actions, and the probe is validated only against a local SQLite-backed API — job existence is not deployment validation |
-| F-06 | Real embedding/visual models | Semantic/visual gates need real model adapters + promotion run |
+| F-06 | Real embedding/visual models | Real embedding/reranker dev runs measured and unpromoted; visual/generative and release/production acceptance remain open |
 | F-07 | Product UI epic | Frontend workbench (PDF.js viewer, overlay, claim board, challenge pane) |
 
 ## Release claims (demo-validated only)

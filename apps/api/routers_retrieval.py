@@ -26,6 +26,7 @@ from civictrace.application.retrieval import (
     seed_gold_queries,
 )
 from civictrace.domain.identity import DomainError
+from civictrace.domain.retrieval import rerank_order
 from civictrace.infrastructure.models_retrieval import (
     GoldQuery,
     RetrievalCandidate,
@@ -73,11 +74,13 @@ def _run_dto(session: Session, run: RetrievalRun) -> dict[str, Any]:
     rerank: dict[str, Any] = {"status": "not_requested"}
     if rerank_row is not None:
         scores = rerank_row.scores if isinstance(rerank_row.scores, dict) else {}
-        ordered = sorted(scores.items(), key=lambda kv: (-float(str(kv[1])), str(kv[0])))
+        ordered = rerank_order(
+            [c.id for c in fused], {cid: float(str(score)) for cid, score in scores.items()}
+        )
         rerank = {
             "status": rerank_row.status,
             "model_revision": rerank_row.model_revision,
-            "order": [cid for cid, _ in ordered],
+            "order": ordered,
             "scores": scores,
             "truncation": rerank_row.truncation,
         }

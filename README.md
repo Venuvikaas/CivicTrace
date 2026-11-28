@@ -2,6 +2,14 @@
 
 Claim-centric post-award evidence workbench for small public-interest investigation teams.
 
+## Current verification
+
+The localhost and hardening implementation passed all seven hosted CI jobs,
+with 1,386 Python tests passed and 622 skipped. Production remains **HOLD**
+pending final image, staging, identity and recovery acceptance.
+See the [current verification checkpoint](docs/verification/production-hardening-2026-11-29.md)
+and [local startup instructions](docs/runbooks/local-dev.md).
+
 > **AI proposes evidence and structure. Deterministic software computes and enforces. Authorized humans judge and approve.**
 
 CivicTrace helps reviewers turn piles of contract documents — schedules, amendments, invoices, measurements, site photos — into structured, traceable claims about what was agreed, what changed, and what the evidence actually supports. Every assertion links to the exact source version, page, and region it came from, and nothing consequential happens without human approval.
@@ -105,6 +113,18 @@ Implemented and tested controls (see `docs/threat-model/threat-model.md`):
 - CI supply chain: trivy/semgrep/gitleaks/SBOM gate, SHA-pinned GitHub Actions, checksum-verified tool installers, non-root container users, `read_only` runtime hardening.
 
 ## Quickstart
+
+For a populated localhost investigation, see the
+[Riverside live demonstration](docs/demo-investigation.md): five explicitly
+synthetic PDFs, stored evidence links, actual search, a provisional quantity
+comparison, and visible review/export blockers. It uses the persistent local
+API rather than the ephemeral canonical test harness.
+
+For Windows, follow the [local development runbook](docs/runbooks/local-dev.md):
+`python scripts/local_dev.py setup`, then explicitly initialize a new local DB
+with `.venv-local\Scripts\python.exe scripts/local_dev.py init-db`. Run its
+`api` and `web` commands in separate terminals. This manual SQLite/filesystem
+profile needs no Docker or workspace placeholder and preserves existing config/data.
 
 ```bash
 make bootstrap   # install deps, generate API client, validate config

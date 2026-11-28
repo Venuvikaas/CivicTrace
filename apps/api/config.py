@@ -13,8 +13,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://civictrace:civictrace@localhost:5432/civictrace"
     redis_url: str = "redis://localhost:6379/0"
     s3_endpoint_url: str = "http://localhost:9000"
-    oidc_issuer: str = "http://localhost:8080/realms/civictrace"
-    oidc_client_id: str = "civictrace-web"
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
 
 
 settings = Settings()

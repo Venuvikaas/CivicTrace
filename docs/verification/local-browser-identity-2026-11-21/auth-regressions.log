@@ -1,0 +1,16 @@
+
+[1m[30m[46m RUN [49m[39m[22m [36mv4.1.12 [39m[90m/home/venuvikaas/civictrace-linux-acceptance-20261121/CivicTrace/apps/web[39m
+
+ [32m✓[39m lib/auth/api-origin.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 5[2mms[22m[39m
+ [32m✓[39m lib/auth/config.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m lib/server-api-session.test.ts [2m([22m[2m6 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m lib/server-api-proxy.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m lib/auth/oidc.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 117[2mms[22m[39m
+ [32m✓[39m lib/auth/browser.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 49[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m6 passed[39m[22m[90m (6)[39m
+[2m      Tests [22m [1m[32m73 passed[39m[22m[90m (73)[39m
+[2m   Start at [22m 08:55:20
+[2m   Duration [22m 483ms[2m (transform 386ms, setup 853ms, import 484ms, tests 235ms, environment 0ms)[22m
+
+JUNIT report written to /home/venuvikaas/civictrace-browser-acceptance-20261121/evidence/auth-regressions.xml

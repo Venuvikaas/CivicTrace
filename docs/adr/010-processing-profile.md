@@ -1,5 +1,10 @@
 # ADR 010 — Processing profile, sandbox contract, heuristic extractors
 
+**Current status:** ADR027 supersedes the execution boundary. The historical
+in-process helper below was not OS isolation; it now refuses parser callbacks.
+Native work requires the strict appliance or an explicitly pinned unsafe synthetic
+profile. Actual Linux containment remains blocked on the Windows verification host.
+
 **Implementation decision:** Phase 3 ships a versioned `ProcessingProfile`
 (`profile-v1`, schema `processing-normalized-v1`) and a deterministic
 heuristic extraction path (native-text spans, pipe-marker tables, PNG image
@@ -8,11 +13,10 @@ PyMuPDF/Docling/PaddleOCR adapters. Every run persists raw engine output and
 normalized JSON as hash-addressed derivatives with processor versions, plus a
 canonical result digest, so future adapter swaps stay benchmark-comparable.
 
-**Implementation decision:** the in-process `sandbox.execute_stage` enforces
-the trust-boundary contract (no network, no secrets in outputs/errors,
-read-only input bytes, output schema/size/file-count validation, time limits)
-until OCI sandbox profiles land with production deployment. Stage outputs are
-validated before DB import; violations fail the stage, never the original.
+**Historical implementation:** `sandbox.execute_stage` checked outputs after
+executing a callable in the worker. It did not restrict the callable's filesystem,
+network, memory or elapsed execution. These were unfulfilled security claims,
+replaced by ADR027's fail-closed supervisor and bounded observation contract.
 
 Required stages (`inspect`, `render`, `extract`, `normalize`) block
 completeness; optional stages (`layout`, `tables`, `images`) degrade to

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import re
 import time
+from itertools import batched
 from typing import Any
 
 from sqlalchemy.orm import Query, Session
@@ -74,6 +75,7 @@ def capability_fingerprint(session: Session, ctx: ActorContext) -> str:
 
 def authorized_regions_query(session: Session, ctx: ActorContext) -> Query[Region]:
     """Region query with the case predicate applied before any scoring."""
+    require_case_capability(session, ctx, "source_read")
     return session.query(Region).filter(
         Region.workspace_id == ctx.workspace_id, Region.case_id == ctx.case_id
     )
@@ -114,6 +116,7 @@ def corpus_snapshot(session: Session, ctx: ActorContext) -> dict[str, Any]:
 def _versions_in_scope(
     session: Session, ctx: ActorContext, version_ids: set[str] | None
 ) -> list[SourceVersion]:
+    require_case_capability(session, ctx, "source_read")
     q = session.query(SourceVersion).filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id)
     rows = q.all()
     if version_ids is not None:
@@ -124,10 +127,40 @@ def _versions_in_scope(
 def _source_facts(
     session: Session, ctx: ActorContext, version_ids: set[str] | None = None
 ) -> dict[str, dict[str, Any]]:
+    # Resolve current authority and selected corpus before fetching parent data.
+    # Keep version iteration order unchanged so tied metadata hits retain their
+    # existing corpus order. Bound parameter counts even for large corpora.
+    versions = _versions_in_scope(session, ctx, version_ids)
+    if not versions:
+        return {}
+    sources = {}
+    for identities in batched(sorted({version.source_id for version in versions}), 500):
+        sources.update(
+            {
+                row.id: row
+                for row in session.query(Source.id, Source.source_type, Source.original_filename)
+                .filter(
+                    Source.workspace_id == ctx.workspace_id,
+                    Source.case_id == ctx.case_id,
+                    Source.id.in_(identities),
+                )
+                .all()
+            }
+        )
+    artifacts = {}
+    for identities in batched(sorted({version.artifact_id for version in versions}), 500):
+        artifacts.update(
+            {
+                row.id: row
+                for row in session.query(OriginalArtifact.id, OriginalArtifact.detected_mime)
+                .filter(OriginalArtifact.id.in_(identities))
+                .all()
+            }
+        )
     facts: dict[str, dict[str, Any]] = {}
-    for v in _versions_in_scope(session, ctx, version_ids):
-        source = session.query(Source).filter_by(id=v.source_id).one_or_none()
-        artifact = session.query(OriginalArtifact).filter_by(id=v.artifact_id).one_or_none()
+    for v in versions:
+        source = sources.get(v.source_id)
+        artifact = artifacts.get(v.artifact_id)
         facts[v.id] = {
             "source_id": v.source_id,
             "source_type": source.source_type if source else "",
@@ -358,6 +391,7 @@ def search_table(
     query_text: str,
     version_ids: set[str] | None = None,
 ) -> list[dict[str, Any]]:
+    require_case_capability(session, ctx, "source_read")
     out: list[dict[str, Any]] = []
     from civictrace.domain.retrieval import NUMBER_UNIT_RE
 

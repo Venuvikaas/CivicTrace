@@ -664,7 +664,8 @@ def post_confirm(
             _ctx(principal, workspace_id, case_id),
             link_id,
             reason=str(body.get("reason", "")),
-            visual_verified=bool(body.get("visual_verified", False)),
+            visual_verified=body.get("visual_verified") is True,
+            verification_id=str(body.get("verification_id", "")),
         )
     except ClaimsError as e:
         return _claims_error(request, e)

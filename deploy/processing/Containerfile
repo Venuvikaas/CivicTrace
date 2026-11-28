@@ -1,0 +1,24 @@
+# Build only on a reviewed Linux rootless Podman host. Runtime accepts the resulting
+# local sha256 image ID, never this mutable base tag or an automatically pulled tag.
+ARG PYTHON_IMAGE=docker.io/library/python:3.12.16-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
+FROM ${PYTHON_IMAGE}
+RUN python -m pip install --no-cache-dir --timeout 120 --retries 5 "PyMuPDF==2.1" "pydantic==2.14.1"
+# The sealed processing runtime never installs packages.
+RUN python -m pip uninstall -y pip
+WORKDIR /opt/processor
+COPY civictrace/__init__.py civictrace/__init__.py
+COPY civictrace/domain/__init__.py civictrace/domain/__init__.py
+COPY civictrace/domain/processing.py civictrace/domain/processing.py
+COPY civictrace/domain/corpus.py civictrace/domain/corpus.py
+COPY civictrace/infrastructure/__init__.py civictrace/infrastructure/__init__.py
+COPY civictrace/infrastructure/processing_contract.py civictrace/infrastructure/processing_contract.py
+COPY civictrace/infrastructure/processor_worker.py civictrace/infrastructure/processor_worker.py
+COPY civictrace/infrastructure/document_engine.py civictrace/infrastructure/document_engine.py
+COPY civictrace/infrastructure/safety.py civictrace/infrastructure/safety.py
+COPY civictrace/infrastructure/report_renderer.py civictrace/infrastructure/report_renderer.py
+COPY civictrace/infrastructure/report_worker.py civictrace/infrastructure/report_worker.py
+COPY civictrace/infrastructure/sandbox_probe.py civictrace/infrastructure/sandbox_probe.py
+# Checkout umasks must not make immutable code unreadable to the appliance UID.
+RUN chmod -R u=rwX,go=rX /opt/processor
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/python", "-I", "/opt/processor/civictrace/infrastructure/processor_worker.py", "--strict"]

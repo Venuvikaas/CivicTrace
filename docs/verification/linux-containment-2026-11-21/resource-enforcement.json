@@ -1,0 +1,125 @@
+{
+  "cpu_before": {
+    "usage_usec": 131203,
+    "user_usec": 79517,
+    "system_usec": 51686,
+    "nice_usec": 0,
+    "nr_periods": 2,
+    "nr_throttled": 0,
+    "throttled_usec": 0,
+    "nr_bursts": 0,
+    "burst_usec": 0
+  },
+  "cpu_after": {
+    "usage_usec": 1716571,
+    "user_usec": 1660552,
+    "system_usec": 56018,
+    "nice_usec": 0,
+    "nr_periods": 18,
+    "nr_throttled": 16,
+    "throttled_usec": 4748893,
+    "nr_bursts": 0,
+    "burst_usec": 0
+  },
+  "memory_before": {
+    "low": 0,
+    "high": 0,
+    "max": 0,
+    "oom": 0,
+    "oom_kill": 0,
+    "oom_group_kill": 0
+  },
+  "memory_after": {
+    "low": 0,
+    "high": 0,
+    "max": 178,
+    "oom": 1,
+    "oom_kill": 1,
+    "oom_group_kill": 0
+  },
+  "memory_child_signal": 9,
+  "memory_peak": "536870912",
+  "memory_swap_max": "0",
+  "memory_swap_current": "0",
+  "mounts": [
+    "788 736 0:87 / / ro,relatime - overlay overlay rw,lowerdir=/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/EHDWBUUN36WGVQNINTAPV6KJTH:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/EHDWBUUN36WGVQNINTAPV6KJTH/../diff1:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/CYYZ2JKJP4TFEVLOJ35C435SPH:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/TUZVXG76VQHSD6LQLWALS6GLSB:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/GLIGDUIYSC2FAYTC2XU6H57JFV:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/ICVQRQVWWPBFAMIB6TGVYLKKRH:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/TWZDJBTQ3MWGR7HCFEJKCI3CC6:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/JU67RQHW6CBI4YB4QYNLHND7K4:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/RK73LRXTJMAJLUNKWGKHIVHPTF:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/7UALY6O34KF6IJQIPOYQDLUUGK:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/2OPBOICXP7ER7WEC7YU5GYSXS2:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/R3JA6KQQPWQYRFRZNYE4J7V7OP:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/VKXF4BPFGKA4Y6E6MLBW26C6PG:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/MEFNAELFX6WOYOMVLTLD37CGK5:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/GI6H43EU2CTOEHOW6H3UOS6QMC:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/VLKLLDABQDM3H4YNKQOU5KFGJR:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/T36ODKKJTWPNAN6HBIOFFABFRV:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/7IXVYS5PLIP3Z4VIO2YKHA4FZ6:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/RW5TJFAMLBQXB64J5ZJYBVYZDB:/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/l/KIOPBPTPHM3KKRXFJR2VO6ARZN,upperdir=/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/b19cbc0c5628421233f1e5482e74f9d5640fa3538f88633bada7aac315d33e87/diff,workdir=/home/venuvikaas/civictrace-linux-acceptance-20261121/runtime-data/containers/storage/overlay/b19cbc0c5628421233f1e5482e74f9d5640fa3538f88633bada7aac315d33e87/work,redirect_dir=nofollow,uuid=on,userxattr",
+    "791 788 0:95 / /tmp rw,nosuid,nodev,noexec,relatime - tmpfs tmpfs rw,size=65536k,uid=100000,gid=100000",
+    "792 788 0:97 / /dev ro,nosuid - tmpfs tmpfs rw,size=65536k,mode=755,uid=100000,gid=100000",
+    "797 792 0:86 / /dev/shm ro,nosuid,nodev,noexec,relatime - tmpfs shm rw,size=64000k,uid=1000,gid=1000"
+  ],
+  "packages": [
+    {
+      "name": "PyYAML",
+      "version": "6.0.3"
+    },
+    {
+      "name": "annotated-types",
+      "version": "0.8.0"
+    },
+    {
+      "name": "flatbuffers",
+      "version": "25.12.19"
+    },
+    {
+      "name": "networkx",
+      "version": "3.7"
+    },
+    {
+      "name": "numpy",
+      "version": "2.5.5"
+    },
+    {
+      "name": "onnxruntime",
+      "version": "1.32.0"
+    },
+    {
+      "name": "packaging",
+      "version": "26.3"
+    },
+    {
+      "name": "pip",
+      "version": "25.0.1"
+    },
+    {
+      "name": "protobuf",
+      "version": "7.36.2"
+    },
+    {
+      "name": "psutil",
+      "version": "7.2.2"
+    },
+    {
+      "name": "pydantic",
+      "version": "2.14.1"
+    },
+    {
+      "name": "pydantic_core",
+      "version": "2.50.1"
+    },
+    {
+      "name": "pymupdf",
+      "version": "2.1"
+    },
+    {
+      "name": "pymupdf4llm",
+      "version": "2.1"
+    },
+    {
+      "name": "pymupdf_layout",
+      "version": "2.1"
+    },
+    {
+      "name": "tabulate",
+      "version": "0.10.0"
+    },
+    {
+      "name": "typing-inspection",
+      "version": "0.4.5"
+    },
+    {
+      "name": "typing_extensions",
+      "version": "4.16.0"
+    }
+  ],
+  "result": "passed"
+}

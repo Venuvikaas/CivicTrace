@@ -1,0 +1,21 @@
+{
+  "acceptance.json": "e19e562bfb5e2ad39a9748f7fef358207cb9ecec148de29cc2cf56c42a4504cf",
+  "source-sha256.json": "5a9bb6d4b997b949f2bc3a596d74282a107608304852b2c1109e67ca665dfed6",
+  "origin-reproduction.json": "4860c5cef37fa032ab8c3d67c66fc62d805b733d93036c68fe0a63e4db724082",
+  "packaged-final.xml": "ba8cc9eb48d691f6ae0f31996f54c792045996ef4c8dad809a9af41918f5d7f8",
+  "packaged-final.log": "faa1a1c5ab05fa292c0c56723c6ce30fd63d6dd3c21f8fadf9c16bb743d82ae4",
+  "browser-report.json": "dd286e5d338c80013c2526705a96d9a7a451664ef2dba977b7ae2d060be7a6b8",
+  "web-regressions.xml": "36844f6d80c5fd8f6a00d394c8ad3cb9c12acacdcbf095f64404ade8e3057ef7",
+  "web-regressions.log": "79f318ff30b9e0f0b1eaf1d522a43fc9d69fdf7699c2d205b42145af3a289253",
+  "standalone-build-repaired.log": "080be1a46d3971f240d56b73cdea704ef0b6c63b0a09981d739dfc1f4635c8c9",
+  "startup-bundle-security.json": "27876e90f9389fa2a414896267c42835120d4e59c73ab925baa315ada78c9be9",
+  "web-lint.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "typescript.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "helper-types.log": "5d4b6d285b77932e3d08212c3b4974d0a803f98ec60408ac6ccf6a063fa6c19e",
+  "python-lint.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+  "final-runtime-state.json": "468a9d943f3ecd5843d3a1f8fc1144365d98193fc1378e2992de644451f7fd48",
+  "browser-library-sha256.txt": "1ef57b471e3d8ccd7571eacc23f08b03783cc2c4c1f55c2e1be7a91825a4e27f",
+  "browser-install.log": "cfe1eb1f8cad26f0f105ac9f688748d19b61eaf48d1971499ec83d6aa1c37466",
+  "packaged-login-desktop.png": "0a42d8f0b743993aeac9e521bbaa303de3613c0e028e9eec3c455e2e8245673a",
+  "packaged-account-mobile.png": "ad4e1cca1858d84ddcd9764481abef2097931ecb042a3c0cd2b90bfdaf87f0fc"
+}

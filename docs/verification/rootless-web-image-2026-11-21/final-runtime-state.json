@@ -1,0 +1,12 @@
+{
+  "owned_web_containers_running": 0,
+  "owned_web_container_ids": [
+    "b608e57cda71eba39523a29381cd58d6b0b7bb417030e4f45705345d1ded6222",
+    "c788afa38e5aadb5cc8fc89c21a0340cb3d5e7e8bcdea60436469c68746bad28",
+    "803f9df0b7185487431827196750448619de1dec0518d099e6e58aed6f5ee117",
+    "0947c6ed7890214fca97c695b3e2faaec5da5ed689c9fc07cacdcfe5a29a359c"
+  ],
+  "owned_tls_redis_running": false,
+  "chromium_and_protocol_fixture_stopped": true,
+  "synthetic_files_retained": true
+}

@@ -14,6 +14,7 @@ from apps.api.errors import problem
 from apps.api.routers_cases import APIResult, _cid, _domain_error
 from civictrace.application.authz import ActorContext
 from civictrace.application.cases import get_case_for_read
+from civictrace.application.integrity import current_version, require_scope
 from civictrace.application.review import (
     ReviewError,
     approve_export,
@@ -33,6 +34,7 @@ from civictrace.application.review import (
     review_change_role,
     review_queue,
     review_reject_link,
+    review_status,
     set_policy,
     snapshot_freshness,
 )
@@ -69,9 +71,10 @@ def get_full_readiness(
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
         gates = full_gates(session, _ctx(principal, workspace_id, case_id), claim_id)
+        status = review_status(session, _ctx(principal, workspace_id, case_id), claim_id)
     except DomainError as e:
         return _domain_error(request, e)
-    return {"unmet_gates": gates, "ready": len(gates) == 0}
+    return {"unmet_gates": gates, "ready": len(gates) == 0, **status}
 
 
 @router.post("/claims/{claim_id}/challenge/prepare", response_model=None)
@@ -104,10 +107,10 @@ def get_freshness(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
-        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        require_scope(session, _ctx(principal, workspace_id, case_id))
         snapshot = (
             session.query(ChallengeSnapshot)
-            .filter_by(id=snapshot_id, case_id=case_id)
+            .filter_by(id=snapshot_id, workspace_id=workspace_id, case_id=case_id)
             .one_or_none()
         )
         if snapshot is None:
@@ -115,9 +118,10 @@ def get_freshness(
         fresh, reasons = snapshot_freshness(
             session, _ctx(principal, workspace_id, case_id), snapshot
         )
+        status = review_status(session, _ctx(principal, workspace_id, case_id), snapshot.claim_id)
     except DomainError as e:
         return _domain_error(request, e)
-    return {"fresh": fresh, "reasons": reasons, "status": snapshot.status}
+    return {"fresh": fresh, "reasons": reasons, "status": snapshot.status, **status}
 
 
 @router.post("/challenge/{snapshot_id}/decide", response_model=None)
@@ -239,10 +243,18 @@ def list_alternatives(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
-        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        current_version(session, _ctx(principal, workspace_id, case_id), claim_id)
     except DomainError as e:
         return _domain_error(request, e)
-    rows = session.query(AlternativeExplanation).filter_by(claim_id=claim_id).all()
+    rows = (
+        session.query(AlternativeExplanation)
+        .filter_by(
+            claim_id=claim_id,
+            workspace_id=workspace_id,
+            case_id=case_id,
+        )
+        .all()
+    )
     return {
         "items": [
             {
@@ -369,10 +381,18 @@ def list_disputes(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
-        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        current_version(session, _ctx(principal, workspace_id, case_id), claim_id)
     except DomainError as e:
         return _domain_error(request, e)
-    rows = session.query(Dispute).filter_by(claim_id=claim_id).all()
+    rows = (
+        session.query(Dispute)
+        .filter_by(
+            claim_id=claim_id,
+            workspace_id=workspace_id,
+            case_id=case_id,
+        )
+        .all()
+    )
     return {
         "items": [
             {
@@ -528,12 +548,12 @@ def list_decisions(
 ) -> APIResult:
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
-        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        current_version(session, _ctx(principal, workspace_id, case_id), claim_id)
     except DomainError as e:
         return _domain_error(request, e)
     rows = (
         session.query(ReviewDecision)
-        .filter_by(claim_id=claim_id)
+        .filter_by(claim_id=claim_id, workspace_id=workspace_id, case_id=case_id)
         .order_by(ReviewDecision.created_at)
         .all()
     )
@@ -596,11 +616,15 @@ def put_approval_policy(
     set_rls_context(session, workspace_id, principal.user_id, case_id)
     try:
         policy_body = body.get("policy", {})
+        if not isinstance(policy_body, dict):
+            raise ReviewError("invalid_policy", "policy must be an object")
         row = set_policy(
             session,
             _ctx(principal, workspace_id, case_id),
-            dict(policy_body) if isinstance(policy_body, dict) else {},
+            dict(policy_body),
         )
+    except ReviewError as e:
+        return _review_error(request, e)
     except DomainError as e:
         return _domain_error(request, e)
     return {"policy": row.policy}

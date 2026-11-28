@@ -1,0 +1,25 @@
+{
+  "Id": "4bd92e37d1766f678b68ab10fbd49b019a28a3dd44007b4b4103af80dbad9062",
+  "Digest": "sha256:9592a63c7bfb46af2eb8761b05c89fdce5fff77d79cdafa5e032b4255b00aea0",
+  "RepoDigests": [
+    "localhost/civictrace-web-fixture@sha256:9592a63c7bfb46af2eb8761b05c89fdce5fff77d79cdafa5e032b4255b00aea0"
+  ],
+  "Created": "2026-11-21T13:12:07.946005189Z",
+  "Architecture": "amd64",
+  "Os": "linux",
+  "Size": 279025344,
+  "user": "node",
+  "command": [
+    "node",
+    "start.cjs"
+  ],
+  "environment_keys": [
+    "PATH",
+    "NODE_VERSION",
+    "YARN_VERSION",
+    "NODE_ENV",
+    "NEXT_TELEMETRY_DISABLED",
+    "HOSTNAME",
+    "PORT"
+  ]
+}

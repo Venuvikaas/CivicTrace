@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from apps.api.config import settings
@@ -19,14 +23,29 @@ from apps.api.routers_reconcile import router as reconcile_router
 from apps.api.routers_retrieval import router as retrieval_router
 from apps.api.routers_review import router as review_router
 from apps.api.routers_semantic import router as semantic_router
+from apps.api.routers_verification import router as verification_router
+from civictrace.infrastructure.auth_config import auth_settings
 
 configure_logging(settings.log_level)
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    identity = auth_settings()  # Fail startup, without opening the database or contacting an IdP.
+    application.state.auth_profile = identity.profile
+    if identity.mode == "fake":
+        logging.getLogger("civictrace.api").warning(
+            "NON-PRODUCTION development identity selection enabled"
+        )
+    yield
+
 
 app = FastAPI(
     title="CivicTrace Cases API",
     version=settings.app_version,
     docs_url="/api/v1/docs",
     openapi_url="/api/v1/openapi.json",
+    lifespan=lifespan,
 )
 install_problem_handlers(app)
 app.include_router(router, prefix="/api/v1")
@@ -41,3 +60,4 @@ app.include_router(claims_router, prefix="/api/v1")
 app.include_router(processing_router, prefix="/api/v1")
 app.include_router(retrieval_router, prefix="/api/v1")
 app.include_router(semantic_router, prefix="/api/v1")
+app.include_router(verification_router, prefix="/api/v1")

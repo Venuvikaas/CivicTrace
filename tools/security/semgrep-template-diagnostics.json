@@ -1,0 +1,65 @@
+[
+  {
+    "path": "deploy/helm/templates/deployment.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "3839ce3710a80af0499e1450e7721e843d5d9febe1c9a8ef7ac2f88172f8dfd7",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/hpa.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "e61480e14fd0d6062cc9f0907704bd7b716d3fdee15151d7630fb0a1c9ce0c37",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/ingress.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "c3f83fbd4867119c4a9ca7780c95e876000d68362791a201893dc81829e6f60a",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/networkpolicy.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "9f789fafdf4d7d91e133e145bc0768fcba117e7f0ab07fe36a491e9ba533c7fe",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/poddisruptionbudget.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "3d5eb3e40152b05bddc321c69b5bae7763bf745c0f4989e34a429093455e47cb",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/service.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "904150fcff7425804c0dbc4d3113daec921447453afd6e1533ec3b39b2a4fb53",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  },
+  {
+    "path": "deploy/helm/templates/serviceaccount.yaml",
+    "code": 2,
+    "level": "warn",
+    "type": "Other syntax error",
+    "sha256": "945b5d3f92b71de163ec96006931bac49efbfb1e885eb986c0cbe5094bdcffcc",
+    "expires": "2026-12-22",
+    "reason": "Raw Go template is not YAML; deploy CI Helm lint and template validate rendered syntax. No production containment claim."
+  }
+]

@@ -12,17 +12,18 @@
  *
  * Real contracts used (apps/api/routers_export.py — no invented endpoints):
  * - GET /cases/{id}/redactions, POST /cases/{id}/redactions/detect,
- *   POST /cases/{id}/redactions/custom {target_type, target_id, literal},
- *   POST /redactions/{id}/approve (approve-only; no reject endpoint exists)
+ *   POST /cases/{id}/redactions/custom {target_type, target_id, literal, reason},
+ *   POST /redactions/{id}/approve {reason} (approve-only)
+ * - GET /claims/{id}/disclosure-inventory?workspace_id&case_id (v2 fields)
  * - POST /claims/{id}/exports/request {supersedes_package_id?} -> package DTO
  * - GET /cases/{id}/exports -> package DTOs
  *   {id, claim_id, profile, status, error_code, requested_by, approved_by,
  *    snapshot_digest, manifest_digest, package_hash, signature,
- *    supersedes_package_id}
+ *    supersedes_package_id, disclosure_current, disclosure_problems}
  * - POST /exports/{id}/approve {reason (required)}
  * - POST /exports/{id}/build -> DTO (status ready/failed + error_code)
- * - GET /exports/{id}/download -> zip bytes (ready packages only)
- * - POST /exports/verify (raw zip bytes) -> {ok, checks, errors, warnings,
+ * - GET /exports/{id}/download -> zip bytes (current signed v2 disclosure only)
+ * - POST /exports/verify (raw zip bytes) -> {ok, status, trusted, signer, checks, errors, warnings,
  *   disclaimer: "verification attests integrity, never claim truth"}
  * Supporting read-only signals (labelled as such, never treated as the
  * export verdict): GET /claims/{id}, GET /claims/{id}/readiness/full,
@@ -32,6 +33,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
   Badge,
   Button,
@@ -45,9 +47,6 @@ import {
 import { ApiError, apiFetch } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
-
-/** Backend package states (domain/export_pkg.py EXPORT_STATES). */
-const PACKAGE_STATUSES = ["requested", "building", "failed", "ready", "superseded", "retracted"] as const;
 
 const PACKAGE_STATUS_TONES: Record<string, BadgeTone> = {
   requested: "accent",
@@ -77,6 +76,23 @@ interface RedactionDto {
   pattern: string;
   status: string;
   approved_by?: string | null;
+  current?: boolean;
+  unmet_reason?: string | null;
+}
+
+interface DisclosureField {
+  field_id: string;
+  path: string;
+  value: unknown;
+  redactable: boolean;
+  content_digest: string;
+}
+
+interface DisclosureInventory {
+  schema: "disclosure-inventory-v2";
+  policy: "whole-field-redaction-v2";
+  fields: DisclosureField[];
+  excluded: string[];
 }
 
 interface PackageDto {
@@ -92,6 +108,8 @@ interface PackageDto {
   package_hash?: string | null;
   signature?: Record<string, unknown> | null;
   supersedes_package_id?: string | null;
+  disclosure_current?: boolean;
+  disclosure_problems?: string[];
 }
 
 interface VerifyCheck {
@@ -102,6 +120,9 @@ interface VerifyCheck {
 
 interface VerifyResult {
   ok: boolean;
+  status: "cryptographically_consistent" | "trusted_signer" | "invalid";
+  trusted: boolean;
+  signer: { signer_id: string; key_id: string; fingerprint: string } | null;
   checks: VerifyCheck[];
   errors: string[];
   warnings: string[];
@@ -131,6 +152,24 @@ function renderScalar(value: unknown): string {
   return String(value);
 }
 
+const RECIPIENT_MAX_BYTES = 16 * 1024 * 1024;
+
+function isVerifyResult(value: unknown): value is VerifyResult {
+  if (!value || typeof value !== "object") return false;
+  const result = value as VerifyResult;
+  return typeof result.ok === "boolean" && typeof result.trusted === "boolean"
+    && ["cryptographically_consistent", "trusted_signer", "invalid"].includes(result.status)
+    && Array.isArray(result.checks) && result.checks.every((check) => check
+      && typeof check.name === "string" && typeof check.pass === "boolean"
+      && (check.detail === undefined || typeof check.detail === "string"))
+    && Array.isArray(result.errors) && result.errors.every((error) => typeof error === "string")
+    && Array.isArray(result.warnings) && result.warnings.every((warning) => typeof warning === "string")
+    && typeof result.disclaimer === "string"
+    && (result.signer === null || (typeof result.signer === "object" && result.signer !== null
+      && [result.signer.signer_id, result.signer.key_id, result.signer.fingerprint]
+        .every((field) => typeof field === "string")));
+}
+
 export default function ExportPage() {
   const { workspaceId: ws, caseId } = useCase();
 
@@ -144,6 +183,9 @@ export default function ExportPage() {
   const [undecidedAlternatives, setUndecidedAlternatives] = useState<AlternativeDto[]>([]);
   const [contextLoading, setContextLoading] = useState(false);
   const [contextError, setContextError] = useState<ApiError | null>(null);
+  const [inventory, setInventory] = useState<DisclosureInventory | null>(null);
+  const [inventoryLoading, setInventoryLoading] = useState(false);
+  const [inventoryError, setInventoryError] = useState<ApiError | null>(null);
 
   // Case-scoped lists.
   const [redactions, setRedactions] = useState<RedactionDto[]>([]);
@@ -168,6 +210,7 @@ export default function ExportPage() {
   const [customTargetType, setCustomTargetType] = useState("region");
   const [customTargetId, setCustomTargetId] = useState("");
   const [customLiteral, setCustomLiteral] = useState("");
+  const [customReason, setCustomReason] = useState("");
   const [customMessage, setCustomMessage] = useState("");
   const [customError, setCustomError] = useState<ApiError | null>(null);
   const [customBusy, setCustomBusy] = useState(false);
@@ -181,6 +224,7 @@ export default function ExportPage() {
   const packagesSeq = useRef(0);
   const redactionsSeq = useRef(0);
   const contextSeq = useRef(0);
+  const inventorySeq = useRef(0);
 
   const refreshPackages = useCallback(async () => {
     const myCase = caseId;
@@ -256,22 +300,78 @@ export default function ExportPage() {
     [ws, caseId],
   );
 
+  const loadInventory = useCallback(async (id: string) => {
+    const myCase = caseId;
+    const my = (inventorySeq.current += 1);
+    setInventory(null);
+    setInventoryLoading(true);
+    setInventoryError(null);
+    setCustomTargetId("");
+    setCustomLiteral("");
+    setCustomReason("");
+    setCustomError(null);
+    try {
+      const body = await apiFetch<DisclosureInventory>(
+        `/claims/${id}/disclosure-inventory?workspace_id=${ws}&case_id=${caseId}`,
+      );
+      if (my !== inventorySeq.current || myCase !== caseIdRef.current) return;
+      if (!body || body.schema !== "disclosure-inventory-v2" || body.policy !== "whole-field-redaction-v2"
+        || !Array.isArray(body.fields) || !Array.isArray(body.excluded)
+        || !body.excluded.every((item) => typeof item === "string")
+        || !body.fields.every((field) => field && typeof field.field_id === "string" && field.field_id
+          && typeof field.path === "string" && typeof field.redactable === "boolean"
+          && typeof field.content_digest === "string" && field.content_digest && "value" in field)
+        || new Set(body.fields.map((field) => field.field_id)).size !== body.fields.length) {
+        throw new ApiError({ status: 422, code: "unsupported_disclosure_inventory",
+          detail: "A supported v2 disclosure inventory is required for exact field redaction." });
+      }
+      setInventory(body);
+    } catch (e) {
+      if (my !== inventorySeq.current || myCase !== caseIdRef.current) return;
+      setInventoryError(e as ApiError);
+    } finally {
+      if (my === inventorySeq.current && myCase === caseIdRef.current) setInventoryLoading(false);
+    }
+  }, [ws, caseId]);
+
   useEffect(() => {
     caseIdRef.current = caseId;
+    contextSeq.current += 1;
+    inventorySeq.current += 1;
+    // Intentional synchronous scope reset: never retain prior-case disclosure
+    // data/selection while sequence-guarded requests load the new case.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPackages([]);
     setRedactions([]);
     setClaim(null);
     setClaimId("");
     setClaimInput("");
+    setInventory(null);
+    setInventoryError(null);
+    setInventoryLoading(false);
+    setContextError(null);
+    setContextLoading(false);
+    setCustomTargetId("");
+    setCustomLiteral("");
+    setCustomReason("");
+    setCustomMessage("");
+    setCustomError(null);
     void refreshPackages();
     void refreshRedactions();
-  }, [refreshPackages, refreshRedactions]);
+  }, [caseId, refreshPackages, refreshRedactions]);
 
   function openClaim(id: string): void {
     const trimmed = id.trim();
     if (!trimmed) return;
     setClaimId(trimmed);
+    setClaim(null);
+    setCustomMessage("");
     void loadClaimContext(trimmed);
+    void loadInventory(trimmed);
+  }
+
+  async function refreshDisclosure(): Promise<void> {
+    await Promise.all([refreshRedactions(), refreshPackages()]);
   }
 
   async function requestExport(): Promise<void> {
@@ -307,7 +407,7 @@ export default function ExportPage() {
         { method: "POST" },
       );
       setDetectMessage(`detector proposed ${body.items.length} redaction(s)`);
-      await refreshRedactions();
+      await refreshDisclosure();
     } catch (e) {
       setDetectError(e as ApiError);
     } finally {
@@ -317,7 +417,7 @@ export default function ExportPage() {
   }
 
   async function proposeCustom(): Promise<void> {
-    if (customBusyRef.current) return;
+    if (customBusyRef.current || !canProposeCustom) return;
     customBusyRef.current = true;
     setCustomBusy(true);
     setCustomError(null);
@@ -327,13 +427,14 @@ export default function ExportPage() {
         `/cases/${caseId}/redactions/custom?workspace_id=${ws}`,
         {
           method: "POST",
-          body: { target_type: customTargetType, target_id: customTargetId, literal: customLiteral },
+          body: { target_type: customTargetType, target_id: customTargetId.trim(), literal: customLiteral, reason: customReason.trim() },
         },
       );
       setCustomTargetId("");
       setCustomLiteral("");
+      setCustomReason("");
       setCustomMessage(`proposed redaction ${shortId(body.id)} (${body.status})`);
-      await refreshRedactions();
+      await refreshDisclosure();
     } catch (e) {
       setCustomError(e as ApiError);
     } finally {
@@ -343,6 +444,11 @@ export default function ExportPage() {
   }
 
   const proposedRedactions = redactions.filter((r) => r.status === "proposed");
+  const staleRedactions = redactions.filter((r) => r.status === "approved" && r.current !== true);
+  const selectedField = inventory?.fields.find((field) => field.field_id === customTargetId);
+  const canProposeCustom = ["region", "table_cell", "field"].includes(customTargetType)
+    && Boolean(customTargetId.trim() && customLiteral.trim() && customReason.trim())
+    && (customTargetType !== "field" || (!inventoryLoading && !inventoryError && selectedField?.redactable === true));
 
   return (
     <div className="space-y-8">
@@ -360,6 +466,15 @@ export default function ExportPage() {
         Export is consequential: approval, disclosure, and integrity are decided by the backend.
         Verification attests package integrity only — never the truth of any claim.
       </p>
+
+      <section data-testid="export-audit-limitations" className="border border-stamp/40 bg-stamp/10 p-4 text-sm leading-6">
+        <strong>Disclosure and signer trust.</strong> Pending or stale redactions and stale current
+        review block disclosure. Historical packages without current v2 disclosure metadata cannot
+        be downloaded. Cryptographic consistency alone does not establish signer identity;
+        signer trust is configured externally by the operator, never from package keys or UI flags.
+        {" "}<Link href={`/cases/${caseId}/sources`} className="underline">Browse sources</Link>
+        {" "}for manual inspection, including when the disclosure schema is unavailable.
+      </section>
 
       <LedgerPanel aria-label="Claim context">
         <PanelHeader
@@ -392,6 +507,15 @@ export default function ExportPage() {
           {contextError ? (
             <div className="mt-5">
               <ApiErrorView error={contextError} />
+            </div>
+          ) : null}
+          {inventoryError ? (
+            <div data-testid="export-inventory-unavailable" className="mt-5">
+              <ApiErrorView error={inventoryError} />
+              <p className="mt-2 text-sm leading-6 text-ink-soft">
+                Exact field redaction is unavailable. A missing secure-disclosure schema
+                requires operator migration; source and manual browsing remain available.
+              </p>
             </div>
           ) : null}
           {claim ? (
@@ -489,6 +613,9 @@ export default function ExportPage() {
               >
                 Proposed (unapproved) redactions in this case: {proposedRedactions.length}
               </p>
+              <p data-testid="export-stale-redactions" className="mt-2 text-sm leading-6 text-stamp">
+                Approved but not current: {staleRedactions.length}
+              </p>
             </div>
           </div>
         </LedgerPanel>
@@ -548,7 +675,7 @@ export default function ExportPage() {
                     redaction={r}
                     ws={ws}
                     caseId={caseId}
-                    onMutated={refreshRedactions}
+                    onMutated={refreshDisclosure}
                   />
                 ))}
               </ul>
@@ -558,23 +685,92 @@ export default function ExportPage() {
               <p className="ledger-kicker">Propose custom redaction</p>
               <div className="mt-3 grid gap-4">
                 <Field label="Target type" htmlFor="redaction-target-type-input">
-                  <input
+                  <select
                     id="redaction-target-type-input"
                     aria-label="custom redaction target type"
                     value={customTargetType}
-                    onChange={(e) => setCustomTargetType(e.target.value)}
+                    onChange={(e) => {
+                      setCustomTargetType(e.target.value);
+                      setCustomTargetId("");
+                      setCustomLiteral("");
+                      setCustomReason("");
+                    }}
                     data-testid="redaction-target-type"
                     className={FIELD_CONTROL_CLASS}
-                  />
+                  >
+                    <option value="region">Text region</option>
+                    <option value="table_cell">Table cell</option>
+                    <option value="field">Disclosure inventory field</option>
+                  </select>
                 </Field>
+                <p className="text-xs leading-5 text-ink-soft">
+                  Images and unsupported target types are blocked. Originals remain unchanged;
+                  matching narrative fields are removed in full from the disclosure package.
+                </p>
+                {customTargetType === "field" ? (
+                  <div data-testid="export-disclosure-inventory" className="space-y-3 border border-rule p-3">
+                    <p className="text-sm leading-6 text-ink-soft">
+                      Load a claim to inspect its actual scoped text, file metadata and reviewer
+                      reasons. Selecting a field records nothing; use Propose redaction explicitly.
+                    </p>
+                    {inventoryLoading ? <LoadingState message="Loading disclosure inventory…" /> : null}
+                    {inventory ? (
+                      <>
+                        <p className="break-words font-mono text-xs text-ink-soft">{inventory.schema} · {inventory.policy}</p>
+                        <Field label="Exact disclosure field" htmlFor="redaction-inventory-field-input">
+                          <select
+                            id="redaction-inventory-field-input"
+                            data-testid="redaction-inventory-field"
+                            value={customTargetId}
+                            onChange={(e) => {
+                              setCustomTargetId(e.target.value);
+                              setCustomLiteral("");
+                              setCustomReason("");
+                            }}
+                            className={FIELD_CONTROL_CLASS}
+                          >
+                            <option value="">Select a field…</option>
+                            {inventory.fields.map((field) => (
+                              <option key={field.field_id} value={field.field_id} disabled={!field.redactable}>
+                                {field.path}{field.redactable ? "" : " — operational, cannot redact"}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        {selectedField ? (
+                          <dl data-testid="redaction-selected-field" className="space-y-2 break-words text-sm leading-6">
+                            <div><dt>Path</dt><dd>{selectedField.path}</dd></div>
+                            <div><dt>Current value</dt><dd className="whitespace-pre-wrap">{typeof selectedField.value === "string" && selectedField.value !== "" ? selectedField.value : JSON.stringify(selectedField.value)}</dd></div>
+                            <div><dt>Content digest</dt><dd className="break-all font-mono text-xs">{selectedField.content_digest}</dd></div>
+                          </dl>
+                        ) : null}
+                        <p data-testid="export-inventory-excluded" className="text-xs leading-5 text-ink-soft">
+                          Excluded from disclosure: {inventory.excluded.join(", ") || "none reported"}.
+                          Protected operational values block disclosure instead of being rewritten.
+                        </p>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
                 <Field label="Target ID" htmlFor="redaction-target-id-input">
                   <input
                     id="redaction-target-id-input"
                     aria-label="custom redaction target id"
                     value={customTargetId}
                     onChange={(e) => setCustomTargetId(e.target.value)}
+                    readOnly={customTargetType === "field"}
                     data-testid="redaction-target-id"
                     className={FIELD_CONTROL_CLASS}
+                  />
+                </Field>
+                <Field label="Redaction reason (required)" htmlFor="redaction-custom-reason-input">
+                  <input
+                    id="redaction-custom-reason-input"
+                    value={customReason}
+                    onChange={(e) => setCustomReason(e.target.value)}
+                    data-testid="redaction-custom-reason"
+                    className={FIELD_CONTROL_CLASS}
+                    required
                   />
                 </Field>
                 <Field label="Literal" htmlFor="redaction-literal-input">
@@ -591,7 +787,7 @@ export default function ExportPage() {
                   <Button
                     variant="secondary"
                     onClick={() => void proposeCustom()}
-                    disabled={customBusy}
+                    disabled={customBusy || !canProposeCustom}
                     data-testid="redaction-custom-add"
                   >
                     Propose redaction
@@ -690,7 +886,128 @@ export default function ExportPage() {
           </div>
         </LedgerPanel>
       </div>
+      <RecipientVerifier key={JSON.stringify([ws, caseId])} ws={ws} />
     </div>
+  );
+}
+
+function RecipientVerifier({ ws }: { ws: string }): React.JSX.Element {
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [verification, setVerification] = useState<VerifyResult | null>(null);
+  const fileRef = useRef<File | null>(null);
+  const sequence = useRef(0);
+  const busyRef = useRef(false);
+  const request = useRef<AbortController | null>(null);
+
+  // The parent keys this panel by workspace AND case. Scope changes discard
+  // the selection/result and invalidate both pending file reads and requests.
+  useEffect(() => () => {
+    sequence.current += 1;
+    fileRef.current = null;
+    request.current?.abort();
+  }, []);
+
+  function selectFile(next: File | null): void {
+    sequence.current += 1;
+    request.current?.abort();
+    request.current = null;
+    busyRef.current = false;
+    setBusy(false);
+    setVerification(null);
+    setError(null);
+    setFile(null);
+    fileRef.current = null;
+    if (!next) return;
+    if (!next.name.toLowerCase().endsWith(".zip")
+      || !["", "application/zip", "application/x-zip-compressed", "application/octet-stream"].includes(next.type.toLowerCase())) {
+      setError(new ApiError({ status: 422, code: "recipient_file_unsupported", detail: "Choose a ZIP (.zip) package. Archive validity is checked by the server." }));
+    } else if (next.size > RECIPIENT_MAX_BYTES) {
+      setError(new ApiError({ status: 413, code: "recipient_file_too_large", detail: "The selected ZIP exceeds the 16 MiB client limit. Server limits also apply." }));
+    } else if (next.size === 0) {
+      setError(new ApiError({ status: 422, code: "recipient_file_empty", detail: "Choose a nonempty ZIP package." }));
+    } else {
+      fileRef.current = next;
+      setFile(next);
+    }
+  }
+
+  async function verifyFile(): Promise<void> {
+    const selected = fileRef.current;
+    if (!selected || busyRef.current) return;
+    const mine = ++sequence.current;
+    const controller = new AbortController();
+    request.current = controller;
+    const current = () => sequence.current === mine && fileRef.current === selected && !controller.signal.aborted;
+    busyRef.current = true;
+    setBusy(true);
+    setVerification(null);
+    setError(null);
+    try {
+      let bytes: ArrayBuffer;
+      try {
+        bytes = await selected.arrayBuffer();
+        if (!(bytes instanceof ArrayBuffer) || bytes.byteLength !== selected.size
+          || bytes.byteLength === 0 || bytes.byteLength > RECIPIENT_MAX_BYTES) throw new Error("invalid read");
+      } catch {
+        throw new ApiError({ status: 422, code: "recipient_file_read_failed", detail: "The ZIP file could not be read. Choose the file again." });
+      }
+      if (!current()) return;
+      const result = await apiFetch<unknown>(`/exports/verify?workspace_id=${encodeURIComponent(ws)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/zip" },
+        body: bytes,
+        signal: controller.signal,
+      });
+      if (!current()) return;
+      if (!isVerifyResult(result)) {
+        throw new ApiError({ status: 422, code: "invalid_verifier_response", detail: "The server did not return a supported package verification result." });
+      }
+      setVerification(result);
+    } catch (e) {
+      if (current()) setError(e instanceof ApiError ? e : new ApiError({
+        status: 422, code: "recipient_verification_failed", detail: "Package verification could not be completed.",
+      }));
+    } finally {
+      if (current()) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  return (
+    <LedgerPanel aria-label="Recipient package verification" data-testid="recipient-verifier">
+      <PanelHeader
+        eyebrow="05 / Recipient integrity"
+        title="Verify a received package"
+        description="Check a ZIP independently of current case-package freshness. Verification does not restore review freshness or approve disclosure."
+        actions={<Badge tone="neutral">Integrity only</Badge>}
+      />
+      <div className="space-y-4 p-5 sm:p-6">
+        <Field label="Received package ZIP" htmlFor="recipient-file-input" hint="Maximum 16 MiB. The server validates the archive and enforces its own limits.">
+          <input
+            id="recipient-file-input"
+            type="file"
+            accept=".zip,application/zip,application/x-zip-compressed"
+            data-testid="recipient-file"
+            aria-describedby="recipient-file-input-hint"
+            className={FIELD_CONTROL_CLASS}
+            onChange={(event) => selectFile(event.currentTarget.files?.[0] ?? null)}
+          />
+        </Field>
+        {file ? <p data-testid="recipient-file-info" className="break-words text-sm text-ink-soft">{file.name} · {file.size} bytes</p> : null}
+        <p className="text-sm leading-6 text-ink-soft">Selecting a file sends nothing. Only the explicit verify action sends its bytes to the verifier; it does not approve or add evidence to this case.</p>
+        <Button onClick={() => void verifyFile()} disabled={!file || busy} data-testid="recipient-verify">
+          Verify uploaded package
+        </Button>
+        {busy ? <div data-testid="recipient-verifying"><LoadingState message="Verifying uploaded package…" /></div> : null}
+        {error ? <div data-testid="recipient-error"><ApiErrorView error={error} /></div> : null}
+      </div>
+      {verification ? <VerificationResult verification={verification} /> : null}
+    </LedgerPanel>
   );
 }
 
@@ -709,9 +1026,11 @@ function RedactionRow({
   const busyRef = useRef(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
+  const [reason, setReason] = useState("");
+  const stale = redaction.status === "approved" && redaction.current !== true;
 
   async function approve(): Promise<void> {
-    if (busyRef.current) return;
+    if (busyRef.current || !reason.trim()) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
@@ -720,7 +1039,7 @@ function RedactionRow({
       // No reject endpoint exists: proposals are approved, or left proposed.
       const body = await apiFetch<{ id: string; status: string }>(
         `/redactions/${redaction.id}/approve?workspace_id=${ws}&case_id=${caseId}`,
-        { method: "POST" },
+        { method: "POST", body: { reason: reason.trim() } },
       );
       await onMutated();
       setMessage(`redaction ${body.status}`);
@@ -739,27 +1058,44 @@ function RedactionRow({
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div data-testid={`redaction-status-${redaction.id}`} className="min-w-0">
-          <Badge tone={REDACTION_STATUS_TONES[redaction.status] ?? "neutral"}>
-            {redaction.status}
+          <Badge tone={stale ? "warning" : REDACTION_STATUS_TONES[redaction.status] ?? "neutral"}>
+            {redaction.status}{redaction.status === "proposed" ? " — pending review" : stale ? " — stale / not current" : ""}
           </Badge>
           <p className="mt-2 break-words text-sm leading-6 text-ink">
-            {redaction.target_type}:{shortId(redaction.target_id)} · pattern: {redaction.pattern}
+            {redaction.target_type}:{redaction.target_type === "field" ? redaction.target_id : shortId(redaction.target_id)} · pattern: {redaction.pattern}
           </p>
           {redaction.approved_by ? (
             <p className="mt-1 font-mono text-[0.58rem] uppercase tracking-[0.1em] text-ink-soft">
               approved by {redaction.approved_by}
             </p>
           ) : null}
+          {redaction.status === "approved" ? (
+            <p data-testid={`redaction-current-${redaction.id}`} className="mt-2 text-sm leading-6 text-ink-soft">
+              {stale ? `Disclosure blocked: ${redaction.unmet_reason || "current binding not supplied"}` : "Current redaction approval"}
+            </p>
+          ) : null}
         </div>
         {redaction.status === "proposed" ? (
-          <Button
-            variant="secondary"
-            onClick={() => void approve()}
-            disabled={busy}
-            data-testid={`redaction-approve-${redaction.id}`}
-          >
-            Approve redaction
-          </Button>
+          <div className="w-full space-y-3">
+            <Field label="Reviewer reason (required)" htmlFor={`redaction-approve-reason-input-${redaction.id}`}>
+              <input
+                id={`redaction-approve-reason-input-${redaction.id}`}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                data-testid={`redaction-approve-reason-${redaction.id}`}
+                className={FIELD_CONTROL_CLASS}
+                required
+              />
+            </Field>
+            <Button
+              variant="secondary"
+              onClick={() => void approve()}
+              disabled={busy || !reason.trim()}
+              data-testid={`redaction-approve-${redaction.id}`}
+            >
+              Approve redaction
+            </Button>
+          </div>
         ) : null}
       </div>
       {message ? (
@@ -816,10 +1152,11 @@ function PackageRow({
   }
 
   async function approve(): Promise<void> {
+    if (!approveReason.trim()) return;
     const body = await guard(() =>
       apiFetch<PackageDto>(`/exports/${pkg.id}/approve?workspace_id=${ws}&case_id=${caseId}`, {
         method: "POST",
-        body: { reason: approveReason },
+        body: { reason: approveReason.trim() },
       }),
     );
     if (!body) return;
@@ -846,46 +1183,54 @@ function PackageRow({
   }
 
   async function downloadAndVerify(): Promise<void> {
-    const bytes = await guard(() =>
-      apiFetch<ArrayBuffer>(`/exports/${pkg.id}/download?workspace_id=${ws}&case_id=${caseId}`, {
+    if (!canDownload) return;
+    await guard(async () => {
+      setVerification(null);
+      const bytes = await apiFetch<ArrayBuffer>(`/exports/${pkg.id}/download?workspace_id=${ws}&case_id=${caseId}`, {
         raw: "arrayBuffer",
-      }),
-    );
-    if (!bytes) return;
-    // Authorized download through the backend flow only: the bytes come from
-    // the backend response, never from an embedded storage URL. The file-save
-    // trigger is best-effort (absent in non-browser environments); the
-    // authoritative verification below always runs against these bytes.
-    let objectUrl: string | null = null;
-    try {
-      const blob = new Blob([bytes], { type: "application/zip" });
-      objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = `${pkg.id}.zip`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-    } catch {
-      // No file-save trigger available; continue to verification.
-    }
-    setVerifying(true);
-    try {
-      const result = await apiFetch<VerifyResult>(`/exports/verify?workspace_id=${ws}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/zip" },
-        body: bytes,
       });
-      setVerification(result);
-    } catch (e) {
-      setError(e as ApiError);
-    } finally {
-      setVerifying(false);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-    }
+      // Only authorized backend bytes are saved and verified. Keep the command
+      // guard held through verification so repeat clicks cannot overlap results.
+      let objectUrl: string | null = null;
+      try {
+        try {
+          const blob = new Blob([bytes], { type: "application/zip" });
+          objectUrl = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = objectUrl;
+          anchor.download = `${pkg.id}.zip`;
+          document.body.appendChild(anchor);
+          anchor.click();
+          anchor.remove();
+        } catch {
+          // No file-save trigger available; continue to verification.
+        }
+        setVerifying(true);
+        const result = await apiFetch<VerifyResult>(`/exports/verify?workspace_id=${ws}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/zip" },
+          body: bytes,
+        });
+        setVerification(result);
+      } finally {
+        setVerifying(false);
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    });
   }
 
   const signature = pkg.signature && typeof pkg.signature === "object" ? pkg.signature : null;
+  const signer = signature?.signer && typeof signature.signer === "object"
+    ? signature.signer as Record<string, unknown> : null;
+  // This checks the advertised envelope version, not cryptographic validity.
+  // Only the server can authorize disclosure and verify the returned bytes.
+  const signedV2 = signature?.schema === "civictrace-disclosure-signature-v2" && signature.alg === "Ed25519"
+    && [signature.value, signature.manifest_digest, signer?.signer_id, signer?.key_id, signer?.fingerprint, signer?.public_key_hex]
+      .every((value) => typeof value === "string" && value.length > 0);
+  const currentDisclosure = pkg.disclosure_current === true && Array.isArray(pkg.disclosure_problems)
+    && pkg.disclosure_problems.length === 0;
+  const canDownload = pkg.status === "ready" && currentDisclosure && signedV2;
+  const disclosureBlocked = !currentDisclosure || (pkg.status === "ready" && !signedV2);
 
   return (
     <li
@@ -898,7 +1243,7 @@ function PackageRow({
           <div className="flex flex-wrap items-center gap-2">
             <Badge
               data-testid={`package-status-${pkg.id}`}
-              tone={PACKAGE_STATUS_TONES[pkg.status] ?? "neutral"}
+              tone={pkg.status === "ready" && disclosureBlocked ? "warning" : PACKAGE_STATUS_TONES[pkg.status] ?? "neutral"}
             >
               {pkg.status}
             </Badge>
@@ -915,6 +1260,25 @@ function PackageRow({
           </p>
         </div>
         <Badge tone="neutral">package {shortId(pkg.id)}</Badge>
+      </div>
+
+      <div data-testid={`package-disclosure-${pkg.id}`} className="border-b border-rule/70 px-4 py-3 text-sm leading-6">
+        <Badge tone={disclosureBlocked ? "warning" : "success"}>
+          {disclosureBlocked ? "Disclosure blocked" : "Disclosure current"}
+        </Badge>
+        {pkg.disclosure_problems?.map((problem) => (
+          <p key={problem} data-testid={`package-disclosure-problem-${pkg.id}`} className="mt-2 break-words text-danger">
+            {problem === "current_review_stale" ? "Current review stale — " : ""}{problem}
+          </p>
+        ))}
+        {pkg.disclosure_current === undefined || !Array.isArray(pkg.disclosure_problems) ? (
+          <p className="mt-2 text-ink-soft">Current disclosure metadata not supplied. Historical / legacy packages cannot be downloaded.</p>
+        ) : pkg.disclosure_current !== true && pkg.disclosure_problems.length === 0 ? (
+          <p className="mt-2 text-ink-soft">The backend has not confirmed current disclosure approval.</p>
+        ) : null}
+        {pkg.status === "ready" && !signedV2 ? (
+          <p className="mt-2 text-ink-soft">Signed v2 metadata missing or unsupported. Unsigned and legacy packages cannot be downloaded.</p>
+        ) : null}
       </div>
 
       <div className="grid gap-5 p-4 sm:p-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(15rem,0.95fr)]">
@@ -978,7 +1342,7 @@ function PackageRow({
             <div>
               <p className="ledger-kicker">Disclosure and build</p>
               <div className="mt-3">
-                <Field label="Approval reason" htmlFor={`package-approve-reason-input-${pkg.id}`}>
+                <Field label="Approval reason (required)" htmlFor={`package-approve-reason-input-${pkg.id}`}>
                   <input
                     id={`package-approve-reason-input-${pkg.id}`}
                     aria-label={`approval reason for ${pkg.id}`}
@@ -986,13 +1350,14 @@ function PackageRow({
                     onChange={(e) => setApproveReason(e.target.value)}
                     data-testid={`package-approve-reason-${pkg.id}`}
                     className={FIELD_CONTROL_CLASS}
+                    required
                   />
                 </Field>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   onClick={() => void approve()}
-                  disabled={busy}
+                  disabled={busy || !approveReason.trim()}
                   data-testid={`package-approve-${pkg.id}`}
                 >
                   Approve disclosure
@@ -1013,12 +1378,13 @@ function PackageRow({
             <div>
               <p className="ledger-kicker">Authorized download</p>
               <p className="mt-2 text-sm leading-6 text-ink-soft">
-                Download through the backend, then verify the returned package bytes.
+                Download requires current disclosure and signed v2 metadata. The backend rechecks
+                authorization and review freshness before returning bytes for verification.
               </p>
               <Button
                 className="mt-4"
                 onClick={() => void downloadAndVerify()}
-                disabled={busy}
+                disabled={busy || !canDownload}
                 data-testid={`package-download-${pkg.id}`}
               >
                 Download + verify
@@ -1056,48 +1422,70 @@ function PackageRow({
         </aside>
       </div>
 
-      {verification ? (
-        <div
-          data-testid={`package-verification-${pkg.id}`}
-          aria-label="Package verification result"
-          className="border-t border-rule/70 bg-paper-deep/20 p-4 sm:p-5"
-        >
-          <p
-            data-testid={`package-verdict-${pkg.id}`}
-            className={`border-l-2 pl-3 text-sm font-semibold leading-6 ${
-              verification.ok ? "border-success/60 text-success" : "border-danger/60 text-danger"
-            }`}
-          >
-            {verification.ok
-              ? "Integrity holds for this package."
-              : `Integrity check failed: ${verification.errors.join("; ")}`}
-          </p>
-          <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-            {verification.checks.map((c) => (
-              <li
-                key={c.name}
-                data-testid={`package-check-${pkg.id}-${c.name}`}
-                className="border border-rule bg-paper/50 px-3 py-2 font-mono text-[0.6rem] leading-5 text-ink-soft"
-              >
-                {c.name}: {c.pass ? "pass" : "FAIL"}
-                {c.detail ? ` — ${c.detail}` : ""}
-              </li>
-            ))}
-          </ul>
-          {verification.warnings.length > 0 ? (
-            <p className="mt-3 text-sm leading-6 text-stamp">
-              warnings: {verification.warnings.join("; ")}
-            </p>
-          ) : null}
-          <p
-            data-testid={`package-disclaimer-${pkg.id}`}
-            className="mt-4 border-t border-rule/70 pt-3 text-xs leading-5 text-ink-soft"
-          >
-            {verification.disclaimer} — integrity verification says nothing about whether any claim
-            is true.
-          </p>
-        </div>
-      ) : null}
+      {verification ? <VerificationResult verification={verification} packageId={pkg.id} /> : null}
     </li>
+  );
+}
+
+function VerificationResult({ verification, packageId }: { verification: VerifyResult; packageId?: string }): React.JSX.Element {
+  const testId = (part: string) => packageId === undefined ? `recipient-${part}` : `package-${part}-${packageId}`;
+  const verifierSigner = verification.signer;
+  const consistent = verification.ok === true && verification.errors.length === 0
+    && verification.checks.every((check) => check.pass === true)
+    && [verifierSigner?.signer_id, verifierSigner?.key_id, verifierSigner?.fingerprint]
+      .every((value) => typeof value === "string" && value.length > 0);
+  const trusted = consistent && verification.status === "trusted_signer" && verification.trusted === true;
+  const untrusted = consistent && verification.status === "cryptographically_consistent" && verification.trusted === false;
+
+  return (
+    <div
+      data-testid={testId("verification")}
+      aria-label="Package verification result"
+      aria-live="polite"
+      className="border-t border-rule/70 bg-paper-deep/20 p-4 sm:p-5"
+    >
+      <p
+        data-testid={testId("verdict")}
+        data-status={trusted ? "trusted_signer" : untrusted ? "cryptographically_consistent" : "invalid"}
+        className={`border-l-2 pl-3 text-sm font-semibold leading-6 ${
+          trusted ? "border-success/60 text-success" : untrusted ? "border-stamp/60 text-stamp" : "border-danger/60 text-danger"
+        }`}
+      >
+        {trusted
+          ? "Package integrity valid — externally trusted signer."
+          : untrusted
+            ? "Package integrity valid — signer not externally trusted."
+            : `Invalid package — integrity check failed: ${verification.errors.join("; ") || "unsupported or inconsistent verifier response"}`}
+      </p>
+      <p className="mt-3 text-sm leading-6 text-ink-soft">
+        {trusted || untrusted ? verification.status : "invalid"}. Signer trust is configured externally
+        by the operator. The package’s embedded public key alone never establishes trust.
+      </p>
+      {verifierSigner ? (
+        <dl data-testid={testId("verifier-signer")} className="mt-3 space-y-1 break-all text-xs leading-5 text-ink-soft">
+          <div><dt>Signer ID</dt><dd>{renderScalar(verifierSigner.signer_id)}</dd></div>
+          <div><dt>Key ID</dt><dd>{renderScalar(verifierSigner.key_id)}</dd></div>
+          <div><dt>Fingerprint</dt><dd>{renderScalar(verifierSigner.fingerprint)}</dd></div>
+        </dl>
+      ) : null}
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {verification.checks.map((check) => (
+          <li
+            key={check.name}
+            data-testid={`${testId("check")}-${check.name}`}
+            className="border border-rule bg-paper/50 px-3 py-2 font-mono text-[0.6rem] leading-5 text-ink-soft"
+          >
+            {check.name}: {check.pass ? "pass" : "FAIL"}
+            {check.detail ? ` — ${check.detail}` : ""}
+          </li>
+        ))}
+      </ul>
+      {verification.warnings.length > 0 ? (
+        <p className="mt-3 text-sm leading-6 text-stamp">warnings: {verification.warnings.join("; ")}</p>
+      ) : null}
+      <p data-testid={testId("disclaimer")} className="mt-4 border-t border-rule/70 pt-3 text-xs leading-5 text-ink-soft">
+        {verification.disclaimer} — integrity verification says nothing about whether any claim is true.
+      </p>
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-local/
 .ruff_cache/
 .mypy_cache/
 .pytest_cache/
@@ -22,3 +23,5 @@ htmlcov/
 apps/web/e2e/live/.ids.json
 # Playwright run artifacts
 apps/web/test-results/
+/test-results/
+/fixtures/demo/riverside-2024/generated/

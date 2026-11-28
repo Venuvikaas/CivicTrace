@@ -170,17 +170,36 @@ def test_cross_case_evidence_link_rejected(client):  # type: ignore[no-untyped-d
     assert links["items"] == []
 
 
+def _redaction_body(client, ws, case):  # type: ignore[no-untyped-def]
+    """Actual ADR024 narrative field; no nonexistent reg-1/v1 approval shortcut."""
+    claim = _claim(client, ws, case, A)
+    response = client.get(
+        f"/api/v1/claims/{claim['id']}/disclosure-inventory?workspace_id={ws}&case_id={case}",
+        headers=A,
+    )
+    assert response.status_code == 200, response.text
+    field = next(item for item in response.json()["fields"] if item["path"] == "/claims/0/wording")
+    assert field["redactable"] and "under review" in field["value"]
+    return {
+        "target_type": "field",
+        "target_id": field["field_id"],
+        "literal": "under review",
+        "reason": "Protect explicitly classified synthetic narrative",
+    }
+
+
 def test_reviewer_without_redact_approve_cannot_approve_redaction(client):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A)
     _add_member(client, ws, case, A, "bob-sec", "reviewer")
     row = client.post(
         f"/api/v1/cases/{case}/redactions/custom?workspace_id={ws}",
-        json={"target_type": "region", "target_id": "reg-1", "literal": "secret"},
+        json=_redaction_body(client, ws, case),
         headers=A,
     )
     assert row.status_code == 201, row.text
     r = client.post(
         f"/api/v1/redactions/{row.json()['id']}/approve?workspace_id={ws}&case_id={case}",
+        json={"reason": "Reviewed exact proposed narrative removal"},
         headers=B,
     )
     assert r.status_code == 403
@@ -196,7 +215,7 @@ def test_viewer_cannot_propose_redactions(client):  # type: ignore[no-untyped-de
     _add_member(client, ws, case, A, "vic-sec", "viewer")
     r = client.post(
         f"/api/v1/cases/{case}/redactions/custom?workspace_id={ws}",
-        json={"target_type": "region", "target_id": "reg-1", "literal": "secret"},
+        json=_redaction_body(client, ws, case),
         headers=V,
     )
     assert r.status_code == 403
@@ -231,11 +250,12 @@ def test_disclosure_reviewer_can_approve_redaction(client):  # type: ignore[no-u
     _add_member(client, ws, case, A, "carol-sec", "disclosure_reviewer")
     row = client.post(
         f"/api/v1/cases/{case}/redactions/custom?workspace_id={ws}",
-        json={"target_type": "region", "target_id": "reg-1", "literal": "secret"},
+        json=_redaction_body(client, ws, case),
         headers=A,
     ).json()
     r = client.post(
         f"/api/v1/redactions/{row['id']}/approve?workspace_id={ws}&case_id={case}",
+        json={"reason": "Authorized reviewer checked exact whole-field disclosure redaction"},
         headers=C,
     )
     assert r.status_code == 200, r.text

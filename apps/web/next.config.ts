@@ -1,15 +1,12 @@
 import type { NextConfig } from "next";
+import { configuredApiOrigin } from "./lib/server-api-proxy";
+import { browserAuthConfig, browserAuthEnabled } from "./lib/auth/config";
 
-// Same-origin API proxy (T1): browser requests to /api/v1/* are rewritten
-// to the backend so no backend CORS middleware is required. Server
-// components keep using NEXT_PUBLIC_API_BASE_URL directly.
-const apiBase = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
-const apiOrigin = apiBase.replace(/\/api\/v1\/?$/, "").replace(/\/+$/, "") || "http://localhost:8000";
+// Validate at build/start. The explicit app/api/v1/[...path] route performs
+// streaming transport and production header filtering. An external rewrite would
+// precede a dynamic catch-all route and bypass that filter.
+configuredApiOrigin();
+if (browserAuthEnabled()) browserAuthConfig();
 
-const config: NextConfig = {
-  reactStrictMode: true,
-  async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${apiOrigin}/api/v1/:path*` }];
-  },
-};
+const config: NextConfig = { reactStrictMode: true, output: "standalone", outputFileTracingRoot: __dirname };
 export default config;

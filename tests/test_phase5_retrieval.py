@@ -280,13 +280,17 @@ def test_authorization_negative_zero_leaks(client, store_dir):  # type: ignore[n
     )
 
 
-def test_case_predicate_in_compiled_query():  # type: ignore[no-untyped-def]
+def test_case_predicate_in_compiled_query(client):  # type: ignore[no-untyped-def]
     from civictrace.application.authz import ActorContext
     from civictrace.application.retrieval import authorized_regions_query
+    from civictrace.infrastructure.models_identity import User
 
+    ws, case = _bootstrap(client, A)
     with TestingSession() as db:
-        q = authorized_regions_query(db, ActorContext("u", "w", "c"))
-        assert "case_id" in str(q.statement)
+        user_id = db.query(User).filter_by(subject=A["x-test-subject"]).one().id
+        q = authorized_regions_query(db, ActorContext(user_id, ws, case))
+        assert "case_id" in str(q.statement) and "workspace_id" in str(q.statement)
+        assert case in q.statement.compile().params.values()
 
 
 def test_promote_candidate_to_proposed_link(client, store_dir):  # type: ignore[no-untyped-def]

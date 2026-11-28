@@ -1,0 +1,9 @@
+{
+  "civictrace/infrastructure/document_engine.py": "07ae3adccbc9840ea772d46a32728252ebb0108b5ae3c506b35b4a5e39da21e6",
+  "scripts/disposable_physical_postgres.py": "52712ac13c107f308d8b782758123f8619ddda65ca77ba99d2faf831413f0edd",
+  "scripts/verify_physical_recovery.py": "0dc565afec2adcf17d848ad740c3981dee1e4f511bf1d1ff5fe4b0d8d869d111",
+  "tests/conftest.py": "6624d26feea6037ff3372b08bc0908191b5170361ac4f851d427f1ed58d48ea6",
+  "tests/native_pdf_fixtures.py": "a15f126da7716eed5cbf85584b1bec198c5db75111480dc0db11d23e6d3cabef",
+  "tests/test_native_table_geometry.py": "34bef143b921ae13b1b0c21fbd59d85d0be060d7baca4e5bba006e641b4b101a",
+  "tests/test_physical_postgres_recovery.py": "4c57b7753a8607a9bf1b28a651e918e475f46ed972dc3beff4c0dc30526faa61"
+}

@@ -1,0 +1,9 @@
+{
+  "scripts/verify_web_image_identity.py": "aa32163f6d11081e4d92e9dc344e422220553fd905cc2a73021bd1d9daf2bc3f",
+  "tests/container_identity_fixture.py": "730081f32252e1a597e41f1e78ef757e640c043066638c28011379af60a1fd52",
+  "tests/test_web_image_identity_linux.py": "bf2c85f34012f8f7c76dc15511d06133b8015038d097c9a6f961ee2bc9f1a44d",
+  "apps/web/Dockerfile.production": "da9ff4042093e12a5a9c4cd815ba61ae02c6625640717b852a1ff34b6fa59ad3",
+  "tests/conftest.py": "cacb9b8024c87901abf77eae12d97bb1df613d588652d759962aa67bb2bb6c7a",
+  "tests/packaged_identity_fixture.py": "b0c33966ef781309459ace949df7dd7a827330f4c1bc536019baba7d22f20e79",
+  "tests/test_browser_identity_linux.py": "b5e941dae3fe5ccfad7c286eaeae94e60991c9c0ea873342a6cdc784d06c2478"
+}

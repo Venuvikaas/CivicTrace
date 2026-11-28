@@ -1,0 +1,18 @@
+{
+  "pymupdf-2.1-cp311-abi3-manylinux_2_28_x86_64.whl": {
+    "pymupdf/_extra.so": "49c96fbb43c7743326aac75fca07d6d96826ac75f5139ad541a1c66383eda7ba",
+    "pymupdf/_features.so": "2b4ad1790b3f17af1c107dbde4d9abfbf6de1c3f656b9bc2f3f41495c45343e1",
+    "pymupdf/_mupdf.so": "11db86b60ddf957c4ce5b1384fb37824bb178514e734603e3f90315a17cd54e2",
+    "pymupdf/_tgif.so": "fa9494358904d5fb9488f7df6137fbc1a030fe086f9d6de4f55320433f66cbed",
+    "pymupdf/libmupdf.so.28.6": "4a0d48cae421ae57678372717c0f5fefa41c35502edeec5910b3cc4f50a3b420",
+    "pymupdf/libmupdfcpp.so.28.6": "de3db4f7e681b831fbbd7529c7f39c0f4d4dc870851d7f07d1df25e61912ead5"
+  },
+  "pymupdf-2.2-cp311-abi3-manylinux_2_28_x86_64.whl": {
+    "pymupdf/_extra.so": "8254d7a29651202018657899cfe1fb89d80474e346ab96e3bffc2b894fff0c31",
+    "pymupdf/_features.so": "2b4ad1790b3f17af1c107dbde4d9abfbf6de1c3f656b9bc2f3f41495c45343e1",
+    "pymupdf/_mupdf.so": "11db86b60ddf957c4ce5b1384fb37824bb178514e734603e3f90315a17cd54e2",
+    "pymupdf/_tgif.so": "fa9494358904d5fb9488f7df6137fbc1a030fe086f9d6de4f55320433f66cbed",
+    "pymupdf/libmupdf.so.28.6": "4a0d48cae421ae57678372717c0f5fefa41c35502edeec5910b3cc4f50a3b420",
+    "pymupdf/libmupdfcpp.so.28.6": "de3db4f7e681b831fbbd7529c7f39c0f4d4dc870851d7f07d1df25e61912ead5"
+  }
+}

@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from apps.api.metrics import reset
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+
+from apps.api.errors import install_problem_handlers
+from apps.api.metrics import reset, snapshot
 
 
 def test_metrics_endpoint_counts_requests(client):  # type: ignore[no-untyped-def]
@@ -15,6 +19,31 @@ def test_metrics_endpoint_counts_requests(client):  # type: ignore[no-untyped-de
     assert rows and rows[0]["method"] == "GET"
     assert rows[0]["count"] >= 1
     assert "GET /api/v1/version" in body["latency_ms"]
+
+
+def test_metrics_preserves_nested_route_templates() -> None:
+    reset()
+    app = FastAPI()
+    install_problem_handlers(app)
+    api_router = APIRouter()
+    widgets_router = APIRouter(prefix="/widgets")
+
+    @widgets_router.get("/{widget_id}")
+    async def read_widget(widget_id: str) -> dict[str, str]:
+        return {"id": widget_id}
+
+    api_router.include_router(widgets_router)
+    app.include_router(api_router, prefix="/api/v1")
+    with TestClient(app) as client:
+        for widget_id in ("first", "second"):
+            response = client.get(f"/api/v1/widgets/{widget_id}")
+            assert response.status_code == 200
+            assert response.json() == {"id": widget_id}
+
+    metrics = snapshot()
+    template = "/api/v1/widgets/{widget_id}"
+    assert metrics["requests"] == [{"method": "GET", "route": template, "status": 200, "count": 2}]
+    assert set(metrics["latency_ms"]) == {f"GET {template}"}
 
 
 def test_metrics_normalizes_unmatched_paths(client):  # type: ignore[no-untyped-def]

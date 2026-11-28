@@ -1,8 +1,9 @@
 """Phase 3 commands: sandboxed processing runs, retry/cancel, diagnostics ack,
 reviewer correction annotations.
 
-All durable transitions run in one DB transaction, authorize before load, and
-emit audit events. Controllers must not mutate domain tables directly.
+Prepare and result-import transitions use separate scoped, audited transactions;
+the parser runs between them without a DB scope lock. Import reauthorizes and
+rechecks the active generation before atomic persistence.
 Originals survive downstream failure: a failed run never deletes bytes or
 prior successful runs; cancellation preserves committed outputs.
 """
@@ -11,12 +12,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import timedelta
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.delivery import database_now
+from civictrace.application.integrity import guarded, invalidate_case, invalidate_target, lock_scope
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.identity import DomainError, utcnow
 from civictrace.domain.processing import (
@@ -24,7 +30,6 @@ from civictrace.domain.processing import (
     OPTIONAL_STAGES,
     PROFILE,
     PROFILE_VERSION,
-    REQUIRED_STAGES,
     canonical_digest,
     run_key,
     validate_bbox,
@@ -48,11 +53,18 @@ from civictrace.infrastructure.models_processing import (
     Region,
     TableCell,
 )
+from civictrace.infrastructure.processing_contract import (
+    MAX_INPUT,
+    BoundaryError,
+    Observations,
+    encode,
+)
+from civictrace.infrastructure.processing_contract import Page as ParsedPage
+from civictrace.infrastructure.processing_runner import WALL_SECONDS, invoke, make_request
+from civictrace.infrastructure.processing_runner import profile as isolation_profile
 from civictrace.infrastructure.sandbox import (
-    SandboxViolation,
     content_hash,
     derivatives_key,
-    execute_stage,
     safe_detail,
 )
 from civictrace.infrastructure.storage import ObjectStore
@@ -89,7 +101,12 @@ def _get_job_for_write(
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), capability
     )
-    job = session.query(ProcessingJob).filter_by(id=job_id, case_id=ctx.case_id).one_or_none()
+    job = (
+        session.query(ProcessingJob)
+        .filter_by(id=job_id, case_id=ctx.case_id)
+        .with_for_update()
+        .one_or_none()
+    )
     if job is None:
         raise DomainError("job not found")
     return job
@@ -105,6 +122,7 @@ def _store_derivative(
     kind: str,
     payload: object,
     source_hash: str,
+    processor_versions: dict[str, Any] | None = None,
 ) -> DerivedRepresentation:
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     digest = content_hash(raw)
@@ -121,7 +139,7 @@ def _store_derivative(
         run_id=run_id,
         kind=kind,
         source_hash=source_hash,
-        processor_versions=dict(PROFILE["parsers"]),
+        processor_versions=processor_versions or dict(PROFILE["parsers"]),
         object_hash=digest,
         object_key=key,
         status="ready",
@@ -145,8 +163,33 @@ def _mark_stage(session: Session, job_id: str, name: str, state: str, detail: st
 
 
 def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore) -> ProcessingRun:
-    """Execute the full stage pipeline for a job (idempotent per run key)."""
+    try:
+        return _run_job(session, ctx, job_id, store)
+    except Exception:
+        session.rollback()  # Never leave partially imported rows committable by a caller.
+        raise
+
+
+def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore) -> ProcessingRun:
+    """Prepare/commit, isolate without a DB lock, then reauthorize/atomically import."""
+    lock_scope(session, ctx)
     job = _get_job_for_write(session, ctx, job_id)
+    binding = job.progress.get("authorization") if isinstance(job.progress, dict) else None
+    from civictrace.application.job_execution import _configuration
+
+    expected_authority = {
+        "job_id": job.id,
+        "workspace_id": ctx.workspace_id,
+        "case_id": ctx.case_id,
+        "source_version_id": job.source_version_id,
+        "actor_id": ctx.user_id,
+        "schema": "processing-authority-v1",
+        **_configuration(),
+    }
+    if not isinstance(binding, dict) or binding != expected_authority:
+        raise ProcessingError("processing_authority_required")
+    if job.state == "running":
+        raise ProcessingError("processing_in_progress")
     if job.state == "canceled":
         raise ProcessingError(
             "unsupported_type", "canceled jobs cannot run; retry path is explicit"
@@ -175,23 +218,88 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         content = store.get(artifact.object_key)
     except Exception as e:
         raise ProcessingError("store_failure", safe_detail(str(e))) from e
-    source_hash = artifact.sha256 or hashlib.sha256(content).hexdigest()
+    if len(content) > MAX_INPUT:
+        raise ProcessingError("sandbox_input_limit")
+    source_hash = hashlib.sha256(content).hexdigest()
+    if source_hash != artifact.sha256 or len(content) != artifact.size_bytes:
+        raise ProcessingError("sandbox_input_mismatch")
+
+    request = make_request(
+        "extract",
+        content,
+        artifact.detected_mime,
+        job_id=job.id,
+        workspace_id=ctx.workspace_id,
+        case_id=ctx.case_id or "",
+        source_version_id=version.id,
+    )
+    try:
+        selected_profile = isolation_profile(request)
+    except BoundaryError as error:
+        raise ProcessingError(error.code) from None
 
     profile = get_or_create_profile(session)
-    key = run_key(source_hash, PROFILE_VERSION)
+    import os
+
+    implementation = (
+        os.environ.get("CIVICTRACE_PROCESSING_IMAGE", "")
+        if selected_profile == "strict"
+        else "synthetic-v1"
+    )
+    key = run_key(
+        source_hash, PROFILE_VERSION + "/isolation-v1:" + selected_profile + implementation
+    )
     cached = (
         session.query(ProcessingRun).filter_by(run_key=key, source_version_id=version.id).first()
     )
     if cached is not None and cached.state in ("succeeded", "partial"):
+        job.state = cached.state
+        job.lease_owner = ""
+        job.lease_expires_at = None
+        version.processing_status = cached.state
+        _audit(
+            session,
+            ctx.workspace_id,
+            ctx.user_id,
+            "processing.cache_reused",
+            "processing_run",
+            cached.id,
+            after={"job": job.id},
+            case_id=ctx.case_id,
+        )
+        session.commit()
         return cached  # retry reuses valid cached derivatives; no duplicate import
+
+    if job.attempts >= job.max_attempts:
+        # Broker retries and stale-lease recovery cannot expand the native work
+        # budget. Preserve historical run records and original bytes unchanged.
+        if job.state != "failed" or job.error_code != "processing_attempts_exhausted":
+            job.state = "failed"
+            job.error_code = "processing_attempts_exhausted"
+            job.lease_owner = ""
+            job.lease_expires_at = None
+            job.updated_at = database_now(session)
+            version.processing_status = "failed"
+            _audit(
+                session,
+                ctx.workspace_id,
+                ctx.user_id,
+                "processing.attempts_exhausted",
+                "processing_job",
+                job.id,
+                after={"attempts": job.attempts},
+                case_id=ctx.case_id,
+            )
+            session.commit()
+        raise ProcessingError("processing_attempts_exhausted")
 
     job.state = "running"
     job.attempts += 1
-    job.lease_owner = ""
-    job.lease_expires_at = None
-    job.updated_at = utcnow()
+    job.lease_owner = request.binding.run_id
+    job.lease_expires_at = database_now(session) + timedelta(seconds=WALL_SECONDS + 60)
+    job.updated_at = database_now(session)
     run = ProcessingRun(
-        id=new_id(),
+        id=request.binding.run_id,
         workspace_id=ctx.workspace_id,
         case_id=ctx.case_id or "",
         job_id=job.id,
@@ -204,123 +312,88 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         updated_at=utcnow(),
     )
     session.add(run)
+    invalidate_case(session, ctx, "processing generation changed")
+    job.progress = {
+        **job.progress,
+        "active_parser_run": run.id,
+        "parser_nonce": request.binding.nonce,
+    }
     session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "processing.started",
+        "processing_run",
+        run.id,
+        after={"job": job.id, "isolation": selected_profile},
+        case_id=ctx.case_id,
+    )
+    session.commit()  # Release the scope lock so cancellation/revocation can proceed.
 
     diagnostics: list[dict[str, Any]] = []
-    failed_required: str = ""
     unavailable: list[str] = []
-    pages: list[X.ExtractedPage] = []
+    pages: list[ParsedPage] = []
     spans: list[dict[str, Any]] = []
     tables: list[dict[str, Any]] = []
     images: list[dict[str, Any]] = []
     classification: dict[str, Any] = {}
     raw_outputs: dict[str, Any] = {}
 
-    def _do(name: str, fn: object) -> object:
-        nonlocal failed_required
-        try:
-            out, _facts = execute_stage(name, fn)  # type: ignore[arg-type]
-            _mark_stage(session, job.id, name, "succeeded")
-            return out
-        except SandboxViolation as e:
-            _mark_stage(session, job.id, name, "failed", f"{e.code}: {e}")
-            if name in REQUIRED_STAGES:
-                failed_required = e.code
-            else:
-                unavailable.append(name)
-                diagnostics.append(
-                    {"code": "stage_skipped", "page_index": None, "detail": f"{name}: {e.code}"}
-                )
-            return None
-        except (ValueError, RuntimeError) as e:
-            msg = safe_detail(str(e))
-            _mark_stage(session, job.id, name, "failed", msg)
-            if name in REQUIRED_STAGES:
-                failed_required = "extract_failed"
-            else:
-                unavailable.append(name)
-                diagnostics.append(
-                    {"code": "stage_skipped", "page_index": None, "detail": f"{name}: {msg[:200]}"}
-                )
-            return None
+    def cancelled() -> bool:
+        require_case_capability(session, ctx, "source_write")
+        session.refresh(job)
+        return job.state != "running" or job.progress.get("active_parser_run") != run.id
 
-    # inspect (required)
-    inspected = _do("inspect", lambda: X.inspect_artifact(content, artifact.detected_mime))
-    if isinstance(inspected, dict):
-        raw_outputs["inspect"] = inspected
-        for d in inspected.get("diagnostics", []):
-            if not isinstance(d, dict):
-                continue
-            diagnostics.append(
-                {"code": str(d.get("code")), "page_index": d.get("page_index"), "detail": ""}
-            )
-    if failed_required:
-        return _finish_failed(session, ctx, job, run, version, failed_required, diagnostics)
+    try:
+        response, execution = invoke(request, cancel=cancelled)
+        observed = Observations.model_validate_json(encode(response.payload))
+    except (BoundaryError, ValidationError) as error:
+        lock_scope(session, ctx)
+        session.refresh(job, with_for_update=True)
+        session.refresh(run)
+        if job.state == "canceled":
+            session.rollback()
+            return run
+        if job.state != "running" or job.progress.get("active_parser_run") != run.id:
+            session.rollback()
+            raise ProcessingError("sandbox_stale_result") from None
+        code = error.code if isinstance(error, BoundaryError) else "sandbox_output_invalid"
+        return _finish_failed(session, ctx, job, run, version, code, [])
 
-    # render (required)
-    rendered = _do("render", lambda: X.render_pages(content, artifact.detected_mime))
-    if isinstance(rendered, list):
-        pages = rendered
-        raw_outputs["render"] = [
-            {"index": p.index, "w": p.width_pt, "h": p.height_pt} for p in pages
-        ]
-    if failed_required:
-        return _finish_failed(
-            session, ctx, job, run, version, failed_required or "extract_failed", diagnostics
-        )
-
-    # extract (required): native text + classification; OCR only for pages needing it
-    native = _do("extract", lambda: X.native_text_spans(content, pages))
-    if isinstance(native, list):
-        spans.extend(native)
-        raw_outputs["native_text"] = native
-    classified = X.classify_document(spans, artifact.detected_mime)
-    classification = classified
-    raw_outputs["classification"] = classified
-    if classified.get("needs_ocr"):
-        diagnostics.append(
-            {
-                "code": "ocr_required",
-                "page_index": 0,
-                "detail": "no native text; OCR attempted for required pages",
-            }
-        )
-        ocr_out = _do("extract_ocr", lambda: X.ocr_spans(content, pages))
-        # extract_ocr is not in the persisted stage plan; record under extract detail.
-        if isinstance(ocr_out, tuple):
-            o_spans, o_diags = ocr_out
-            spans.extend(o_spans)
-            diagnostics.extend(o_diags)
-            raw_outputs["ocr"] = o_spans
-            if not o_spans or all(not s.get("normalized") for s in o_spans):
-                diagnostics.append(
-                    {
-                        "code": "ocr_unavailable",
-                        "page_index": 0,
-                        "detail": "OCR produced no verified text; visual confirmation required",
-                    }
-                )
-    if failed_required:
-        return _finish_failed(session, ctx, job, run, version, failed_required, diagnostics)
-    _mark_stage(session, job.id, "extract", "succeeded")
-
-    # layout (optional)
-    laid = _do("layout", lambda: X.layout_regions(spans))
-    if isinstance(laid, tuple):
-        spans, layout_diags = laid
-        diagnostics.extend(layout_diags)
-        raw_outputs["layout"] = {"reading_order": [s["reading_order"] for s in spans]}
-    # tables (optional)
-    tout = _do("tables", lambda: X.extract_tables(content, pages))
-    if isinstance(tout, tuple):
-        tables, table_diags = tout
-        diagnostics.extend(table_diags)
-        raw_outputs["tables"] = tables
-    # images (optional)
-    iout = _do("images", lambda: X.extract_images(content, pages, artifact.detected_mime))
-    if isinstance(iout, tuple):
-        images, _ = iout
-        raw_outputs["images"] = images
+    lock_scope(session, ctx)  # Fresh grants and current source/run identity before import.
+    session.refresh(job, with_for_update=True)
+    session.refresh(run)
+    session.refresh(version)
+    session.refresh(artifact)
+    if job.state == "canceled":
+        session.rollback()
+        return run
+    if (
+        job.state != "running"
+        or run.state != "running"
+        or job.progress.get("active_parser_run") != run.id
+        or job.progress.get("parser_nonce") != request.binding.nonce
+        or version.artifact_id != artifact.id
+        or artifact.sha256 != source_hash
+        or job.source_version_id != version.id
+    ):
+        session.rollback()
+        raise ProcessingError("sandbox_stale_result")
+    pages = observed.pages
+    spans = [s.model_dump() for s in observed.spans]
+    tables = [t.model_dump() for t in observed.tables]
+    images = [i.model_dump() for i in observed.images]
+    diagnostics = [d.model_dump() for d in observed.diagnostics]
+    unavailable = list(observed.unavailable)
+    classification = X.classify_document(spans, artifact.detected_mime)
+    raw_outputs = {
+        **observed.model_dump(mode="json"),
+        "execution": vars(execution),
+        "binding": request.binding.model_dump(),
+    }
+    for name in STAGE_ORDER:
+        _mark_stage(session, job.id, name, "succeeded")
 
     # normalize (required): build normalized JSON + import rows
     normalized_payload = {
@@ -331,11 +404,6 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         "regions": len(spans),
         "classification": classification,
     }
-    norm = _do("normalize", lambda: normalized_payload)
-    if failed_required or not isinstance(norm, dict):
-        return _finish_failed(
-            session, ctx, job, run, version, failed_required or "extract_failed", diagnostics
-        )
 
     # Persist raw + normalized derivatives (hash-addressed, immutable).
     raw_derived = _store_derivative(
@@ -347,6 +415,11 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         kind="raw_engine_output",
         payload=raw_outputs,
         source_hash=source_hash,
+        processor_versions={
+            "reported": observed.processors,
+            "isolation_protocol": request.protocol,
+            "image": execution.image,
+        },
     )
     norm_derived = _store_derivative(
         session,
@@ -357,6 +430,11 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         kind="normalized_json",
         payload=normalized_payload,
         source_hash=source_hash,
+        processor_versions={
+            "reported": observed.processors,
+            "isolation_protocol": request.protocol,
+            "image": execution.image,
+        },
     )
 
     # Import pages/regions/tables/images/diagnostics.
@@ -417,7 +495,7 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
                 normalized_text=str(s.get("normalized", "")),
                 confidence=conf,
                 derivative_id=norm_derived.id,
-                needs_visual_verification=conf < 0.5,
+                needs_visual_verification=True,  # Processor confidence is not a security fact.
                 created_at=utcnow(),
             )
         )
@@ -519,6 +597,8 @@ def run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStore
         if isinstance(d, dict)
     )
     job.state = "partial" if partial else "succeeded"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = ""
     job.updated_at = utcnow()
     version.processing_status = job.state
@@ -558,6 +638,8 @@ def _finish_failed(
     diagnostics: list[dict[str, Any]],
 ) -> ProcessingRun:
     job.state = "failed"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = code
     job.updated_at = utcnow()
     version.processing_status = "failed"
@@ -595,29 +677,50 @@ def _finish_failed(
     return run
 
 
-def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
-    """Retry creates a NEW run keyed by source hash + profile versions and
-    reuses valid cached derivatives (idempotent run key check in run_job)."""
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
+@guarded("source_write")
+def _prepare_retry_run(session: Session, ctx: ActorContext, run_id: str) -> str:
     run = session.query(ProcessingRun).filter_by(id=run_id, case_id=ctx.case_id).one_or_none()
     if run is None:
         raise DomainError("processing run not found")
-    job = session.query(ProcessingJob).filter_by(id=run.job_id, case_id=ctx.case_id).one_or_none()
-    if job is None:
-        raise DomainError("job not found")
+    job = _get_job_for_write(session, ctx, run.job_id)
+    if job.state == "running":
+        raise ProcessingError("processing_in_progress")
     if job.state == "canceled":
         raise ProcessingError("unsupported_type", "canceled jobs cannot retry")
+    if job.state not in {"succeeded", "partial"} and job.attempts >= job.max_attempts:
+        raise ProcessingError("processing_attempts_exhausted")
+    from civictrace.application.job_execution import bind_job_authority
+
+    bind_job_authority(session, ctx, job)
     job.state = "queued"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = ""
     job.updated_at = utcnow()
-    session.commit()
+    session.flush()
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "processing.retry",
+        "processing_job",
+        job.id,
+        processing_job_id=job.id,
+        case_id=ctx.case_id,
+    )
+    command_commit(session)
+    return job.id
+
+
+def retry_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
+    """Authorize a bounded retry, then execute without retaining command locks."""
+    job_id = _prepare_retry_run(session, ctx, run_id)
     from civictrace.infrastructure.storage import default_store
 
-    return run_job(session, ctx, job.id, default_store())
+    return run_job(session, ctx, job_id, default_store())
 
 
+@guarded("source_write")
 def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRun:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
@@ -630,6 +733,7 @@ def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRu
         raise ProcessingError("unsupported_type", "only queued/running runs cancel")
     job.state = "canceled"  # committed outputs preserved; nothing deleted
     job.lease_owner = ""
+    job.lease_expires_at = None
     job.updated_at = utcnow()
     run.state = "canceled"
     run.updated_at = utcnow()
@@ -643,10 +747,11 @@ def cancel_run(session: Session, ctx: ActorContext, run_id: str) -> ProcessingRu
         run.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return run
 
 
+@guarded("source_write")
 def acknowledge_diagnostic(session: Session, ctx: ActorContext, diagnostic_id: str) -> Diagnostic:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
@@ -665,10 +770,11 @@ def acknowledge_diagnostic(session: Session, ctx: ActorContext, diagnostic_id: s
         diag.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return diag
 
 
+@guarded("source_write")
 def propose_correction(
     session: Session, ctx: ActorContext, region_id: str, proposed_text: str, reason: str = ""
 ) -> CorrectionAnnotation:
@@ -704,10 +810,11 @@ def propose_correction(
         after={"region": region.id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return ann
 
 
+@guarded("review", schema=True)
 def review_correction(
     session: Session, ctx: ActorContext, correction_id: str, accept: bool, reason: str = ""
 ) -> CorrectionAnnotation:
@@ -723,7 +830,15 @@ def review_correction(
         raise DomainError("correction not found")
     if ann.status != "proposed":
         raise ProcessingError("unsupported_type", f"correction already {ann.status}")
+    if accept and not reason.strip():
+        raise ProcessingError(
+            "invalid_correction", "Accepting a correction requires a reviewer reason"
+        )
     ann.status = "accepted" if accept else "rejected"
+    if accept:
+        invalidate_target(
+            session, ctx, ann.region_id, "accepted target correction", invalidate_computations=True
+        )
     ann.reviewed_by = ctx.user_id
     ann.reason = reason[:2000] or ann.reason
     ann.updated_at = utcnow()
@@ -738,7 +853,7 @@ def review_correction(
         after={"status": ann.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return ann
 
 

@@ -1,0 +1,111 @@
+{
+  "base_commit": "b9c078c2a677f7a6e7f8d176f48b4fe5fbf24f2a",
+  "branch": "p3/local-browser-identity-20261121",
+  "profile": "local-controlled-issuer-and-api-over-https-two-auth-handler-processes",
+  "counts": {
+    "live": {
+      "tests": 23,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "auth_regressions": {
+      "tests": 73,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "redis_version": "7.4.12",
+  "redis_tls_port": "6379",
+  "redis_plaintext_port": "0",
+  "redis_session_acl": {
+    "flags": [
+      "on",
+      "sanitize-payload"
+    ],
+    "commands": [
+      "+get",
+      "+getdel",
+      "+set",
+      "+del",
+      "+ping",
+      "+hello",
+      "+client|setinfo",
+      "+client|setname"
+    ],
+    "keys": [
+      "~ct:bff:*"
+    ]
+  },
+  "container": {
+    "id": "008035b5344aa2243b3fb29c5d87260dca9c0459e9976130b03fa58914496be1",
+    "image": "3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa",
+    "user": "0:0",
+    "running_before_shutdown": true,
+    "host_config": {
+      "Privileged": false,
+      "ReadonlyRootfs": true,
+      "PortBindings": {
+        "6379/tcp": [
+          {
+            "HostIp": "127.0.0.1",
+            "HostPort": "58843"
+          }
+        ]
+      },
+      "Memory": 268435456,
+      "MemorySwap": 268435456,
+      "PidsLimit": 128,
+      "CpuQuota": 100000,
+      "SecurityOpt": [
+        "no-new-privileges"
+      ]
+    }
+  },
+  "ca_fingerprint_sha256": "25ebc81d1bc2f642bc80837ed1a877ecb895f5d2d82ddb4bb1c3d202320deee0",
+  "ca_expires": "2026-11-23T08:51:54+00:00",
+  "node": {
+    "node_version": "v24.22.3",
+    "archive": "node-v24.22.3-linux-x64.tar.xz",
+    "sha256": "4f2b175a6d53a5c617a80dba2676238a0688cef28c6da4eba35c7d844e66fcfb",
+    "source": "https://nodejs.org/dist/latest-v24.x/node-v24.22.3-linux-x64.tar.xz",
+    "verification": "SHA-256 matched official HTTPS release manifest; no release-signature claim"
+  },
+  "replica_environment_keys": [
+    "PATH",
+    "HOME",
+    "LANG",
+    "NODE_ENV",
+    "NODE_EXTRA_CA_CERTS"
+  ],
+  "replica_config_keys": [
+    "CIVICTRACE_BROWSER_AUTH",
+    "CIVICTRACE_APP_ORIGIN",
+    "CIVICTRACE_OIDC_ISSUER",
+    "CIVICTRACE_OIDC_CLIENT_ID",
+    "CIVICTRACE_OIDC_CLIENT_SECRET",
+    "CIVICTRACE_OIDC_API_AUDIENCE",
+    "CIVICTRACE_SESSION_REDIS_URL",
+    "CIVICTRACE_SESSION_ENCRYPTION_KEY",
+    "CIVICTRACE_API_BASE_URL"
+  ],
+  "production_acceptance": false,
+  "independent_certification": false,
+  "nextjs_standalone_exercised": false,
+  "real_registered_provider": false,
+  "windows_preservation": {
+    "protected_files": 30,
+    "hash_comparison": "unchanged",
+    "sqlite_companions": []
+  },
+  "verified_code_commit": "58ee936e05dd0516f1ea3b0ee1cbf62870de4255",
+  "checks": {
+    "ruff": true,
+    "strict_helper_mypy": true,
+    "strict_web_typescript": true,
+    "eslint_zero_warnings": true,
+    "locked_npm_install_audit_findings": 0
+  },
+  "source_changes": "Test/operator fixture infrastructure only; application auth/proxy, API, schema and migrations unchanged"
+}

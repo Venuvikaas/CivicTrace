@@ -1,0 +1,26 @@
+{
+  "postgres": {
+    "Id": "39d36505873241b90584a61078c0a3af0a226a363854fcc2d722a72ce7a00500",
+    "Digest": "sha256:8d174ddfb292f26b6ec8d97f55d944ccab547fa8bfe9e4fd3c24afdc819ee423",
+    "RepoDigests": [
+      "docker.io/library/postgres@sha256:837bed18782820fe967067cb5328b02b0d9992c1be9a37ee0c9c492cfc03af3b",
+      "docker.io/library/postgres@sha256:8d174ddfb292f26b6ec8d97f55d944ccab547fa8bfe9e4fd3c24afdc819ee423"
+    ],
+    "Created": "2026-11-18T21:30:01.517652951Z",
+    "Architecture": "amd64",
+    "Os": "linux",
+    "Size": 463600143
+  },
+  "redis": {
+    "Id": "3a17a97bb6c7d9a7ee1bd3d5ecf7c6d02adf4bfd9fe73a974b3767b442dfbfaa",
+    "Digest": "sha256:a6dd428750118c2c2c67d3f555faef0aa15a2b71198b40e1cb3b9229b1cf3094",
+    "RepoDigests": [
+      "docker.io/library/redis@sha256:2e3eb11462c4e3759e6972678dd051d150ff54b1e60714b3c33b701260172a90",
+      "docker.io/library/redis@sha256:a6dd428750118c2c2c67d3f555faef0aa15a2b71198b40e1cb3b9229b1cf3094"
+    ],
+    "Created": "2026-11-05T07:32:04.100511224Z",
+    "Architecture": "amd64",
+    "Os": "linux",
+    "Size": 116117843
+  }
+}

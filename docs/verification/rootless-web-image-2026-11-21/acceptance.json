@@ -1,0 +1,122 @@
+{
+  "base_commit": "a8dd7593b54dba29cff8c127cdb9c2c38c6148f6",
+  "branch": "p3/rootless-web-image-20261121",
+  "counts": {
+    "web_image": {
+      "tests": 34,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "native_compatibility": {
+      "tests": 3,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "web_image": "sha256:4bd92e37d1766f678b68ab10fbd49b019a28a3dd44007b4b4103af80dbad9062",
+  "node_base": {
+    "Id": "5ba3c1ded6eada2ea16582327a87c672fb3889fca362ee3ac0d78ed742b583c0",
+    "Digest": "sha256:0e2646ab57e77b7a384a0cb59b6815b182c77e1f9c3ba36bd8435bd9c4e6680e",
+    "RepoDigests": [
+      "docker.io/library/node@sha256:0e2646ab57e77b7a384a0cb59b6815b182c77e1f9c3ba36bd8435bd9c4e6680e",
+      "docker.io/library/node@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54"
+    ],
+    "Created": "2026-11-11T18:43:08.365736666Z",
+    "Architecture": "amd64",
+    "Os": "linux",
+    "Size": 235738278,
+    "reference": "docker.io/library/node@sha256:0e2646ab57e77b7a384a0cb59b6815b182c77e1f9c3ba36bd8435bd9c4e6680e"
+  },
+  "runtime_controls": [
+    {
+      "uid": 1000,
+      "gid": 1000,
+      "rootWrite": false,
+      "noNewPrivs": "1",
+      "seccomp": "2",
+      "caps": "0000000000000000",
+      "memory": "536870912",
+      "swap": "0",
+      "pids": "128",
+      "cpu": "100000 100000",
+      "environmentKeys": [
+        "CIVICTRACE_API_BASE_URL",
+        "CIVICTRACE_APP_ORIGIN",
+        "CIVICTRACE_BROWSER_AUTH",
+        "CIVICTRACE_OIDC_API_AUDIENCE",
+        "CIVICTRACE_OIDC_CLIENT_ID",
+        "CIVICTRACE_OIDC_CLIENT_SECRET",
+        "CIVICTRACE_OIDC_ISSUER",
+        "CIVICTRACE_SESSION_ENCRYPTION_KEY",
+        "CIVICTRACE_SESSION_REDIS_URL",
+        "HOME",
+        "HOSTNAME",
+        "NEXT_TELEMETRY_DISABLED",
+        "NODE_ENV",
+        "NODE_EXTRA_CA_CERTS",
+        "NODE_VERSION",
+        "PATH",
+        "PORT",
+        "YARN_VERSION",
+        "container"
+      ]
+    },
+    {
+      "uid": 1000,
+      "gid": 1000,
+      "rootWrite": false,
+      "noNewPrivs": "1",
+      "seccomp": "2",
+      "caps": "0000000000000000",
+      "memory": "536870912",
+      "swap": "0",
+      "pids": "128",
+      "cpu": "100000 100000",
+      "environmentKeys": [
+        "CIVICTRACE_API_BASE_URL",
+        "CIVICTRACE_APP_ORIGIN",
+        "CIVICTRACE_BROWSER_AUTH",
+        "CIVICTRACE_OIDC_API_AUDIENCE",
+        "CIVICTRACE_OIDC_CLIENT_ID",
+        "CIVICTRACE_OIDC_CLIENT_SECRET",
+        "CIVICTRACE_OIDC_ISSUER",
+        "CIVICTRACE_SESSION_ENCRYPTION_KEY",
+        "CIVICTRACE_SESSION_REDIS_URL",
+        "HOME",
+        "HOSTNAME",
+        "NEXT_TELEMETRY_DISABLED",
+        "NODE_ENV",
+        "NODE_EXTRA_CA_CERTS",
+        "NODE_VERSION",
+        "PATH",
+        "PORT",
+        "YARN_VERSION",
+        "container"
+      ]
+    }
+  ],
+  "browser": {
+    "browser": "153.0.8010.12",
+    "untrusted_ca_denied": true,
+    "chromium_sandbox_enabled": true,
+    "ignored_certificate_errors": false,
+    "authenticated": true,
+    "secure_cookie_contract": true,
+    "csrf_denied": true,
+    "binary_upload_intact": true,
+    "logout_replay_denied": true,
+    "javascript_errors": 0
+  },
+  "ca_expires_ist": "2026-11-23T18:43:57+05:30",
+  "owned_web_containers_created": 4,
+  "owned_web_containers_running": 0,
+  "production_acceptance": false,
+  "registered_provider": false,
+  "independent_security_certification": false,
+  "image_vulnerability_scan_performed": false,
+  "windows_protected_files": 30,
+  "windows_protected_files_unchanged": true,
+  "verified_code_commit": "a603500fca8c65073fad8047bd0a3a4ae2a448b9"
+}

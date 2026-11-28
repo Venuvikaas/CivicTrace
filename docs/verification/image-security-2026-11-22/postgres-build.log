@@ -1,0 +1,9 @@
+STEP 1/4: FROM docker.io/library/postgres@sha256:837bed18782820fe967067cb5328b02b0d9992c1be9a37ee0c9c492cfc03af3b
+STEP 2/4: USER root
+--> a93729135a03
+STEP 3/4: RUN rm /usr/local/bin/gosu
+--> 4ace0e4a7564
+STEP 4/4: USER 999:999
+COMMIT
+--> c869a0da3d95
+c869a0da3d95b9c7c0e23b5c69fbca96d40439155946f93684f491dd81376415

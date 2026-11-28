@@ -1,0 +1,36 @@
+{
+  "schema": "civictrace-release-approval-decision-v1",
+  "date": "2026-11-22",
+  "candidate_before_review": "3dbde912422ab87c982460af48f2bc9d352518ef",
+  "repair_commit": "89e51c08a078cfb3c3396d553daae2093bd10b02",
+  "overall_release_decision": "HOLD",
+  "release_approved": false,
+  "local_repair_validation": {
+    "status": "PASS",
+    "tests": {
+      "tests": 16,
+      "errors": 0,
+      "failures": 0,
+      "skipped": 0
+    },
+    "actual_fresh_scans": 4,
+    "all_actual_security_gates_refused_clearance": true
+  },
+  "independent_model_review": {
+    "status": "INCOMPLETE",
+    "model": "gpt-6.2-astra",
+    "reason": "Service usage limit interrupted reviewer; repaired code has not received independent re-review"
+  },
+  "residual_security_findings": {
+    "status": "OPEN",
+    "package_image_records": 294,
+    "unique_cves": 39,
+    "vendor_rows_missing": 0,
+    "approved_exceptions": 0
+  },
+  "production_linux_containment": "UNVERIFIED",
+  "production_postgresql_redis_oidc_tls_sessions_secrets": "UNVERIFIED",
+  "independent_offhost_backup_pitr_and_signing_key_kms_recovery": "UNVERIFIED",
+  "approved_image_signer_and_human_release_authority": "NOT_RECORDED",
+  "merging_or_publishing_authorized_by_this_decision": false
+}

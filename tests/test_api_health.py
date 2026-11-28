@@ -16,12 +16,15 @@ def test_live_ok():
     assert r.headers["x-correlation-id"]
 
 
-def test_ready_distinguishes_dependencies():
+def test_ready_distinguishes_dependencies(tmp_path, monkeypatch):
+    monkeypatch.setenv("CIVICTRACE_STORE", "filesystem")
+    monkeypatch.setenv("CIVICTRACE_STORE_PATH", str(tmp_path))
     r = client.get("/api/v1/health/ready")
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ready"
     assert set(body["checks"]) == {"database", "redis", "object_storage"}
+    assert body["checks"]["database"] == body["checks"]["object_storage"] == "ok"
 
 
 def test_version():

@@ -61,7 +61,7 @@ async function globalSetup(): Promise<void> {
   });
   seedWebWorkspaceEnv(workspace.id);
   // Claim templates come from the canonical pack; seeding is idempotent
-  // per fresh database (each CI run uses a throwaway SQLite file).
+  // per fresh database (each CI run uses a owned disposable PostgreSQL cluster).
   await api(`/packs/seed?workspace_id=${workspace.id}`, { method: "POST" });
   const kase = await api<{ id: string }>(
     `/workspaces/${workspace.id}/cases`,
@@ -74,7 +74,6 @@ async function globalSetup(): Promise<void> {
     IDS_PATH,
     JSON.stringify({ workspaceId: workspace.id, caseId: kase.id, issuer: ISSUER, subject: SUBJECT }, null, 2),
   );
-  // eslint-disable-next-line no-console
   console.log(`live-e2e seeded case ${kase.id} (ids: ${IDS_PATH})`);
 }
 

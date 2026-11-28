@@ -1,0 +1,16 @@
+{
+  "apps/web/lib/public-request.test.ts": "6527303dbc196d5075e33b48e2d3f11fe5e4ecc3e9396ffaa7e26818aa9b590b",
+  "apps/web/lib/public-request.ts": "33f78358850b0fa4fbb46d9ed6744683523ae9a7aca017a741386793b8b507a0",
+  "apps/web/scripts/verify-packaged-browser.mjs": "8a0ecd5eff54195a03561ae4a59066fffd3be621aeb8b6aac9e3cab828c2c5b6",
+  "scripts/verify_packaged_identity.py": "6bad1830198b4c53dfd8b2e9186fb7038f3c2f71a289d3ea1b2cdd55c17d1301",
+  "tests/packaged_identity_fixture.py": "fd3dfa38c3c448d30498cb2fad2a51af7509942ca49744e3b3f78077ce197b76",
+  "tests/test_packaged_browser_identity_linux.py": "a60788e571240e00bfd99477098064eeadfb52143c8e92c56be543564279f6c0",
+  "tests/test_packaged_browser_journey_linux.py": "b3aad6ef7b208fe3f0488bac43bc231d409e597d480170ba0668715477dd67f0",
+  "apps/web/app/api/v1/[...path]/route.ts": "45ef1635a125367795a0a0881534a5d7f2c3a39cce86664be1b8f5098349642a",
+  "apps/web/app/auth/callback/route.ts": "b8d0ec622461d641a4680e15474477c64b5feafdb6818058f381c8cc8721480a",
+  "apps/web/app/auth/login/route.ts": "6b9420bcc96f10ccd0df4a92ede51aed4eb98c6194ef360b08f173d8de0c815d",
+  "apps/web/app/auth/logout/route.ts": "8e68ec7287299e7528e83951920c8ff87a1b819d7c45d7287b3d625154d56971",
+  "apps/web/app/auth/session/route.ts": "8324584cceba5998c616deb858f9003940705ef8c1decc523ef0da31a6e55d5e",
+  "tests/conftest.py": "245a5f1e61294f027b010fab3f3b03677f29353c47f4a27c449b684cb6e20787",
+  "tests/test_browser_identity_linux.py": "1cd51c6b19f4a3eee070fb91d46d0e6fa5ef50cbb31f67350e9a5cd160c9653b"
+}

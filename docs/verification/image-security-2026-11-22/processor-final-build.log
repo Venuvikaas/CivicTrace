@@ -1,0 +1,44 @@
+STEP 1/19: FROM docker.io/library/python:3.12.16-slim-bookworm@sha256:935c3c5b12357a7e10caa9c1e6ca5692344d97cf229832ef584be2cec9fc03df
+STEP 2/19: RUN python -m pip install --no-cache-dir --timeout 120 --retries 5 "PyMuPDF==2.1" "pydantic==2.14.1"
+--> Using cache 0517fd9bad69dd5fce6d9d73e25799191c2514e1d116015252b8ec2dc45656e9
+--> 0517fd9bad69
+STEP 3/19: RUN python -m pip uninstall -y pip
+Found existing installation: pip 25.0.1
+Uninstalling pip-25.0.1:
+  Successfully uninstalled pip-25.0.1
+WARNING: Running pip as the 'root' user can result in broken permissions and conflicting behaviour with the system package manager, possibly rendering your system unusable. It is recommended to use a virtual environment instead: https://pip.pypa.io/warnings/venv. Use the --root-user-action option if you know what you are doing and want to suppress this warning.
+--> 179f3dacd242
+STEP 4/19: WORKDIR /opt/processor
+--> e3e6db268436
+STEP 5/19: COPY civictrace/__init__.py civictrace/__init__.py
+--> 7e169277c32f
+STEP 6/19: COPY civictrace/domain/__init__.py civictrace/domain/__init__.py
+--> 58fefd9fe1ec
+STEP 7/19: COPY civictrace/domain/processing.py civictrace/domain/processing.py
+--> df503a26ca48
+STEP 8/19: COPY civictrace/domain/corpus.py civictrace/domain/corpus.py
+--> 6266549743f3
+STEP 9/19: COPY civictrace/infrastructure/__init__.py civictrace/infrastructure/__init__.py
+--> 62e6135b2138
+STEP 10/19: COPY civictrace/infrastructure/processing_contract.py civictrace/infrastructure/processing_contract.py
+--> 88b3372fe580
+STEP 11/19: COPY civictrace/infrastructure/processor_worker.py civictrace/infrastructure/processor_worker.py
+--> 3af96df0efa8
+STEP 12/19: COPY civictrace/infrastructure/document_engine.py civictrace/infrastructure/document_engine.py
+--> 4cf7e93b46d2
+STEP 13/19: COPY civictrace/infrastructure/safety.py civictrace/infrastructure/safety.py
+--> 28909962a958
+STEP 14/19: COPY civictrace/infrastructure/report_renderer.py civictrace/infrastructure/report_renderer.py
+--> 188c5d8868ed
+STEP 15/19: COPY civictrace/infrastructure/report_worker.py civictrace/infrastructure/report_worker.py
+--> 110c2bfc5653
+STEP 16/19: COPY civictrace/infrastructure/sandbox_probe.py civictrace/infrastructure/sandbox_probe.py
+--> dc781ba1d8d0
+STEP 17/19: RUN chmod -R u=rwX,go=rX /opt/processor
+--> 15e1ff1db7ac
+STEP 18/19: USER 65532:65532
+--> 66c55b4ecd0e
+STEP 19/19: ENTRYPOINT ["/usr/local/bin/python", "-I", "/opt/processor/civictrace/infrastructure/processor_worker.py", "--strict"]
+COMMIT
+--> a25991b3a6df
+a25991b3a6df253ae6e641e4880c4cf6b043e52aabcbc37a090306b8661dac66

@@ -1,203 +1,275 @@
-"""Phase 11 commands: disclosure redaction, reproducible export packages,
-offline verification.
-
-Originals are never modified and never packaged — only hashes travel.
-Redaction applies to packaged derivative copies with rescan proof. Signing
-uses an operator-held Ed25519 key (env); without it, packages are clearly
-labeled unsigned development artifacts.
-"""
+"""ADR024 secure disclosure: exact approvals, passive reports and signed v2 inventory."""
 
 from __future__ import annotations
 
+import base64
 import hashlib
-import io
 import json
 import os
-import zipfile
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from functools import wraps
+from html import escape
+from typing import Any, TypeVar, cast
 
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
-from civictrace.application.authz import ActorContext, require_case_capability
+from civictrace.application import disclosure
+from civictrace.application.authz import (
+    ActorContext,
+    require_case_capability,
+    require_workspace_capability,
+)
 from civictrace.application.cases import _audit
+from civictrace.application.integrity import (
+    binding,
+    current_version,
+    eligible_reviewer,
+    guarded,
+    material,
+    material_hash,
+    require_scope,
+)
+from civictrace.application.review import (
+    _bound_decisions,
+    get_policy,
+    review_eligibility,
+    review_status,
+)
+from civictrace.application.transactions import command_commit, rollback_on_error
 from civictrace.domain import new_id
-from civictrace.domain.export_pkg import (
-    EXPORT_STATES,
-    MAX_ZIP_FILE_BYTES,
-    MAX_ZIP_FILES,
-    MAX_ZIP_TOTAL_BYTES,
-    PACKAGE_FILES,
-    PACKAGE_SCHEMA,
-    REDACTION_PATTERNS,
-    REQUIRED_SNAPSHOT_KEYS,
-    SNAPSHOT_TIME,
-    ZIP_DATE,
-    apply_redactions,
-    detect_redactions,
-    rescan_clean,
-)
+from civictrace.domain.export_pkg import EXPORT_STATES
 from civictrace.domain.identity import DomainError, utcnow
-from civictrace.infrastructure.models_claims import (
-    Claim,
-    ClaimVersion,
-    CoverageEntry,
-    EvidenceLink,
-    EvidenceRequirement,
+from civictrace.domain.integrity import IntegrityError, digest
+from civictrace.domain.package_contract import (
+    SCHEMA_DOCUMENT,
+    canonical_bytes,
+    parse_json,
+    validate_snapshot,
 )
-from civictrace.infrastructure.models_control import ControllingSourceDecision
-from civictrace.infrastructure.models_corpus import OriginalArtifact, Source, SourceVersion
+from civictrace.domain.package_integrity import assemble_package as assemble_signed
+from civictrace.domain.package_integrity import load_trust_policy
+from civictrace.domain.package_integrity import verify_package_bytes as verify_signed
+from civictrace.infrastructure.models_claims import Claim
+from civictrace.infrastructure.models_disclosure import DisclosureBinding
 from civictrace.infrastructure.models_export import ExportKey, ExportPackage, RedactionProposal
-from civictrace.infrastructure.models_identity import AuditEvent
-from civictrace.infrastructure.models_identity import Case as CaseRow
-from civictrace.infrastructure.models_processing import ImageRegion, Region, TableCell
-from civictrace.infrastructure.models_reconcile import Computation, Recipe
-from civictrace.infrastructure.models_review import (
-    AlternativeExplanation,
-    Correction,
-    Dispute,
-    Retraction,
-    ReviewDecision,
-)
+from civictrace.infrastructure.models_identity import User, Workspace
+from civictrace.infrastructure.report_renderer import ReportRenderError, render_report_pdf
 from civictrace.infrastructure.storage import ObjectStore, default_store
 
 
 class ExportError(DomainError):
     def __init__(self, code: str, detail: str = "") -> None:
-        super().__init__(detail or code)
         self.code = code
+        super().__init__(detail or code)
 
 
-# --- Signing (Ed25519, operator-held key) ---
+F = TypeVar("F", bound=Callable[..., Any])
 
 
-def _private_key_bytes() -> bytes | None:
-    raw = os.environ.get("CIVICTRACE_EXPORT_PRIVATE_KEY", "")
-    if not raw:
-        return None
-    try:
-        return bytes.fromhex(raw)
-    except ValueError:
-        return None
+def _export_command(capability: str) -> Callable[[F], F]:
+    def decorate(function: F) -> F:
+        protected = guarded(capability, schema=True)(function)
+
+        @wraps(function)
+        def command(session: Session, ctx: ActorContext, *args: Any, **kwargs: Any) -> Any:
+            try:
+                require_case_capability(session, ctx, capability)
+                disclosure.require_schema(session)
+                return protected(session, ctx, *args, **kwargs)
+            except Exception:
+                session.rollback()
+                raise
+
+        return cast(F, command)
+
+    return decorate
 
 
-def register_key(session: Session, ctx: ActorContext, *, public_key_hex: str) -> ExportKey:
-    from civictrace.application.authz import require_workspace_capability
-
+def _lock_key_registry(session: Session, ctx: ActorContext) -> None:
     require_workspace_capability(session, ctx, "membership_manage")
-    if len(public_key_hex) != 64:
-        raise ExportError("invalid_key", "Ed25519 public key must be 32 bytes hex")
+    disclosure.require_schema(session)
+    if session.query(User).filter_by(id=ctx.user_id, status="active").one_or_none() is None:
+        raise DomainError("forbidden")
+    session.execute(
+        update(Workspace).where(Workspace.id == ctx.workspace_id).values(status=Workspace.status)
+    )
+    require_workspace_capability(session, ctx, "membership_manage")
+
+
+def _key_command[T: Callable[..., Any]](function: T) -> T:
+    @rollback_on_error
+    @wraps(function)
+    def command(session: Session, ctx: ActorContext, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return function(session, ctx, *args, **kwargs)
+        except Exception:
+            session.rollback()
+            raise
+
+    return cast(T, command)
+
+
+@_key_command
+def register_key(session: Session, ctx: ActorContext, *, public_key_hex: str) -> ExportKey:
+    _lock_key_registry(session, ctx)
+    if len(public_key_hex) != 64 or public_key_hex.lower() != public_key_hex:
+        raise ExportError("invalid_key", "Ed25519 public key must be lowercase 32-byte hex.")
     try:
-        bytes.fromhex(public_key_hex)
+        raw = bytes.fromhex(public_key_hex)
     except ValueError:
-        raise ExportError("invalid_key", "public key is not hex") from None
-    key = ExportKey(
+        raise ExportError("invalid_key", "Invalid public key encoding.") from None
+    history = (
+        session.query(ExportKey)
+        .filter_by(workspace_id=ctx.workspace_id, public_key_hex=public_key_hex)
+        .all()
+    )
+    if any(not key.active for key in history):
+        raise ExportError(
+            "signing_key_revoked",
+            "Revoked public key material cannot be registered again; rotate to a new key pair.",
+        )
+    if history:
+        return history[0]
+    row = ExportKey(
         id=new_id(),
         workspace_id=ctx.workspace_id,
-        key_id=f"key-{public_key_hex[:12]}",
+        key_id="ed25519-" + hashlib.sha256(raw).hexdigest(),
         public_key_hex=public_key_hex,
         algorithm="Ed25519",
         active=True,
         created_by=ctx.user_id,
-        created_at=utcnow(),
     )
-    session.add(key)
+    session.add(row)
     session.flush()
-    session.commit()
-    return key
+    _audit(session, ctx.workspace_id, ctx.user_id, "export.key_register", "export_key", row.id)
+    command_commit(session)
+    return row
 
 
 def generate_keypair(session: Session, ctx: ActorContext) -> dict[str, str]:
-    """Dev convenience: generate a keypair, register the public half, and
-    return the private half ONCE. Operators must store it outside the repo."""
+    require_workspace_capability(session, ctx, "membership_manage")
+    from civictrace.infrastructure.auth_config import AuthConfigurationError, auth_settings
+
+    try:
+        config = auth_settings()
+        development = config.profile in {"development", "test"} and config.mode == "fake"
+    except AuthConfigurationError:
+        development = False
+    if not development:
+        raise ExportError(
+            "production_key_generation_disabled",
+            "Provision production signing keys through operator key management.",
+        )
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     private = Ed25519PrivateKey.generate()
-    public_hex = private.public_key().public_bytes_raw().hex()
-    private_hex = private.private_bytes_raw().hex()
-    key = register_key(session, ctx, public_key_hex=public_hex)
+    key = register_key(session, ctx, public_key_hex=private.public_key().public_bytes_raw().hex())
     return {
         "key_id": key.key_id,
-        "public_key_hex": public_hex,
-        "private_key_hex": private_hex,
-        "warning": "store the private key outside the repository; it is shown once",
+        "public_key_hex": key.public_key_hex,
+        "private_key_hex": private.private_bytes_raw().hex(),
+        "warning": "Development key only; returned once. Store it outside source control. "
+        "Not external signer trust.",
     }
 
 
-def _sign_digest(snapshot_digest_hex: str) -> dict[str, Any]:
+@_key_command
+def revoke_key(session: Session, ctx: ActorContext, key_id: str, *, reason: str) -> None:
+    _lock_key_registry(session, ctx)
+    if not reason.strip():
+        raise ExportError("invalid_key", "Key revocation requires a reason.")
+    rows = (
+        session.query(ExportKey)
+        .filter_by(workspace_id=ctx.workspace_id, key_id=key_id, active=True)
+        .all()
+    )
+    if not rows:
+        raise DomainError("export key not found")
+    for row in rows:
+        row.active = False
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "export.key_revoke",
+        "export_key",
+        rows[0].id,
+        after={"reason_digest": digest(reason)},
+    )
+    command_commit(session)
+
+
+def _signing_key(session: Session, ctx: ActorContext) -> tuple[bytes, ExportKey]:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    raw = _private_key_bytes()
-    if raw is None:
-        return {"unsigned": True, "reason": "no operator key configured; development package"}
+    raw = os.environ.get("CIVICTRACE_EXPORT_PRIVATE_KEY", "")
     try:
-        private = Ed25519PrivateKey.from_private_bytes(raw)
+        if len(raw) != 64:
+            raise ValueError
+        private = bytes.fromhex(raw)
+        public = Ed25519PrivateKey.from_private_bytes(private).public_key().public_bytes_raw().hex()
     except ValueError:
-        return {"unsigned": True, "reason": "operator key malformed"}
-    public_hex = private.public_key().public_bytes_raw().hex()
-    signature = private.sign(bytes.fromhex(snapshot_digest_hex)).hex()
-    return {
-        "alg": "Ed25519",
-        "key_id": f"key-{public_hex[:12]}",
-        "public_key_hex": public_hex,
-        "value": signature,
-    }
-
-
-def _active_key(session: Session, workspace_id: str) -> ExportKey | None:
-    return (
+        raise ExportError(
+            "signing_key_unavailable",
+            "Configure a valid operator signing key; unsigned disclosure is disabled.",
+        ) from None
+    if (
         session.query(ExportKey)
-        .filter_by(workspace_id=workspace_id, active=True)
-        .order_by(ExportKey.created_at.desc())
+        .filter_by(workspace_id=ctx.workspace_id, public_key_hex=public, active=False)
+        .first()
+    ):
+        raise ExportError("signing_key_revoked", "The configured signing key has been revoked.")
+    row = (
+        session.query(ExportKey)
+        .filter_by(
+            workspace_id=ctx.workspace_id, public_key_hex=public, active=True, algorithm="Ed25519"
+        )
+        .order_by(ExportKey.id)
         .first()
     )
+    if row is None:
+        raise ExportError(
+            "signing_key_unregistered", "Signing key must match an active workspace registration."
+        )
+    return private, row
 
 
-# --- Redaction workflow (proposals only; reviewer approves) ---
+def _prevent_signing_secret_echo(public: dict[str, Any]) -> None:
+    """Configured signing material is never permissible disclosed case content."""
+    configured = os.environ.get("CIVICTRACE_EXPORT_PRIVATE_KEY", "")
+    try:
+        private = bytes.fromhex(configured) if len(configured) == 64 else b""
+    except ValueError:
+        private = b""
+    if len(private) != 32:
+        return  # Missing/malformed configuration is rejected by the signing gate.
+    text = canonical_bytes(public).decode("utf8")
+    if any(
+        disclosure.contains(text, value)
+        for value in (private.hex(), base64.b64encode(private).decode("ascii"))
+    ):
+        raise ExportError(
+            "signing_secret_disclosure_blocked", "Signing secret material cannot be disclosed."
+        )
+
+
+def verify_package_bytes(
+    data: bytes, *, trust_policy: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    from civictrace.infrastructure.processing_runner import package_inflate
+
+    try:
+        if trust_policy is None and os.environ.get("CIVICTRACE_EXPORT_TRUST_POLICY_FILE"):
+            trust_policy = load_trust_policy(os.environ["CIVICTRACE_EXPORT_TRUST_POLICY_FILE"])
+    except (ValueError, OSError):
+        return verify_signed(data, trust_policy={"invalid_policy": True})
+    return verify_signed(data, trust_policy=trust_policy, inflate=package_inflate)
 
 
 def detect_case_redactions(session: Session, ctx: ActorContext) -> list[RedactionProposal]:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
-    created: list[RedactionProposal] = []
-    targets: list[tuple[str, str, str]] = [
-        ("region", r.id, r.normalized_text or "")
-        for r in session.query(Region).filter_by(case_id=ctx.case_id).all()
-    ] + [
-        ("table_cell", c.id, c.normalized_value or "")
-        for c in session.query(TableCell).filter_by(case_id=ctx.case_id).all()
-    ]
-    for target_type, target_id, text in targets:
-        for finding in detect_redactions(text):
-            existing = (
-                session.query(RedactionProposal)
-                .filter_by(
-                    case_id=ctx.case_id,
-                    target_type=target_type,
-                    target_id=target_id,
-                    pattern=finding["pattern"],
-                )
-                .one_or_none()
-            )
-            if existing is None:
-                row = RedactionProposal(
-                    id=new_id(),
-                    workspace_id=ctx.workspace_id,
-                    case_id=ctx.case_id or "",
-                    target_type=target_type,
-                    target_id=target_id,
-                    pattern=finding["pattern"],
-                    status="proposed",
-                    proposed_by="detector",
-                    created_at=utcnow(),
-                    updated_at=utcnow(),
-                )
-                session.add(row)
-                created.append(row)
-    session.flush()
-    session.commit()
-    return created
+    return disclosure.detect(session, ctx)
 
 
 def propose_custom_redaction(
@@ -207,648 +279,225 @@ def propose_custom_redaction(
     target_type: str,
     target_id: str,
     literal: str,
+    reason: str = "",
 ) -> RedactionProposal:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
+    return disclosure.propose(
+        session, ctx, target_type=target_type, target_id=target_id, literal=literal, reason=reason
     )
-    if not literal.strip():
-        raise ExportError("invalid_redaction", "custom redaction needs a literal")
-    row = RedactionProposal(
-        id=new_id(),
-        workspace_id=ctx.workspace_id,
-        case_id=ctx.case_id or "",
-        target_type=target_type,
-        target_id=target_id,
-        pattern="custom",
-        literal=literal,
-        status="proposed",
-        proposed_by=ctx.user_id,
-        created_at=utcnow(),
-        updated_at=utcnow(),
-    )
-    session.add(row)
-    session.flush()
-    session.commit()
-    return row
 
 
 def approve_redaction(
-    session: Session,
-    ctx: ActorContext,
-    proposal_id: str,
+    session: Session, ctx: ActorContext, proposal_id: str, *, reason: str = ""
 ) -> RedactionProposal:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "redact_approve"
-    )
-    row = (
-        session.query(RedactionProposal)
-        .filter_by(id=proposal_id, case_id=ctx.case_id)
-        .one_or_none()
-    )
-    if row is None:
-        raise DomainError("redaction proposal not found")
-    if row.status != "proposed":
-        raise ExportError("unsupported_type", f"proposal already {row.status}")
-    row.status = "approved"
-    row.approved_by = ctx.user_id
-    row.updated_at = utcnow()
-    session.flush()
-    _audit(
-        session,
-        ctx.workspace_id,
-        ctx.user_id,
-        "redaction.approve",
-        "redaction_proposal",
-        row.id,
-        case_id=ctx.case_id,
-    )
-    session.commit()
-    return row
-
-
-def _approved_redactions(
-    session: Session,
-    ctx: ActorContext,
-) -> tuple[list[str], list[str], list[dict[str, Any]]]:
-    rows = session.query(RedactionProposal).filter_by(case_id=ctx.case_id, status="approved").all()
-    patterns = sorted({r.pattern for r in rows if r.pattern in REDACTION_PATTERNS})
-    literals = [r.literal for r in rows if r.pattern == "custom" and r.literal]
-    ledger = [
-        {
-            "target_type": r.target_type,
-            "target_id": r.target_id,
-            "pattern": r.pattern,
-            "approved_by": r.approved_by,
-        }
-        for r in rows
-    ]
-    return patterns, literals, ledger
-
-
-# --- Snapshot builder ---
-
-
-def _redact_text(text: str, patterns: list[str], literals: list[str]) -> str:
-    return apply_redactions(text, patterns, literals)
+    return disclosure.approve(session, ctx, proposal_id, reason=reason)
 
 
 def build_snapshot(
-    session: Session,
-    ctx: ActorContext,
-    claim_id: str,
-    supersedes: dict[str, Any] | None = None,
+    session: Session, ctx: ActorContext, claim_id: str, supersedes: dict[str, Any] | None = None
 ) -> dict[str, Any]:
-    claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
-    if claim is None:
-        raise DomainError("claim not found")
-    case = session.query(CaseRow).filter_by(id=ctx.case_id).one()
-    current = (
-        session.query(ClaimVersion).filter_by(claim_id=claim.id, version_no=claim.version_no).one()
+    require_scope(session, ctx, "export_request")
+    public, _, _ = disclosure.transform(
+        session, ctx, disclosure.raw_snapshot(session, ctx, claim_id, supersedes)
     )
-    patterns, literals, redaction_ledger = _approved_redactions(session, ctx)
-
-    corpus_manifest = []
-    for source in (
-        session.query(Source).filter_by(case_id=ctx.case_id).order_by(Source.created_at).all()
-    ):
-        versions = []
-        for version in (
-            session.query(SourceVersion)
-            .filter_by(source_id=source.id)
-            .order_by(SourceVersion.version_no)
-            .all()
-        ):
-            artifact = (
-                session.query(OriginalArtifact).filter_by(id=version.artifact_id).one_or_none()
-            )
-            versions.append(
-                {
-                    "version_id": version.id,
-                    "version_no": version.version_no,
-                    "artifact_sha256": artifact.sha256 if artifact else "",
-                    "size_bytes": artifact.size_bytes if artifact else 0,
-                    "detected_mime": artifact.detected_mime if artifact else "",
-                    "acquired_at": version.acquired_at.isoformat() if version.acquired_at else "",
-                    "asserted_publisher_date": version.asserted_publisher_date,
-                    "asserted_effective_date": version.asserted_effective_date,
-                    "status": version.status,
-                    "processing_status": version.processing_status,
-                }
-            )
-        corpus_manifest.append(
-            {
-                "source_id": source.id,
-                "source_type": source.source_type,
-                "access_basis": source.access_basis,
-                "original_filename": source.original_filename,
-                "publisher_uri": source.publisher_uri,
-                "duplicate_bytes": bool(source.duplicate_of_artifact_id),
-                "versions": versions,
-            }
-        )
-
-    targets: dict[str, dict[str, Any]] = {}
-
-    def _register(
-        target_type: str, target_id: str, version_id: str, text: str, extra: dict[str, Any]
-    ) -> None:
-        targets[f"{target_type}:{target_id}"] = {
-            "target_type": target_type,
-            "target_id": target_id,
-            "source_version_id": version_id,
-            "text": _redact_text(text, patterns, literals),
-            **extra,
-        }
-
-    for region in session.query(Region).filter_by(case_id=ctx.case_id).all():
-        _register(
-            "region",
-            region.id,
-            region.source_version_id,
-            region.normalized_text or "",
-            {"confidence": region.confidence, "bbox": [region.x0, region.y0, region.x1, region.y1]},
-        )
-    for cell in session.query(TableCell).filter_by(case_id=ctx.case_id).all():
-        _register(
-            "table_cell",
-            cell.id,
-            cell.source_version_id,
-            cell.normalized_value or "",
-            {"confidence": cell.confidence, "row": cell.row, "col": cell.col},
-        )
-    for image in session.query(ImageRegion).filter_by(case_id=ctx.case_id).all():
-        _register(
-            "image_region",
-            image.id,
-            image.source_version_id,
-            "",
-            {"perceptual_hash": image.perceptual_hash},
-        )
-
-    requirements = []
-    for req in session.query(EvidenceRequirement).filter_by(claim_id=claim.id).all():
-        entry = session.query(CoverageEntry).filter_by(requirement_id=req.id).one_or_none()
-        requirements.append(
-            {
-                "key": req.requirement_key,
-                "expected_class": req.expected_class,
-                "required": req.required,
-                "rationale": req.rationale,
-                "coverage": entry.state if entry else "not_searched",
-                "search_scope": entry.search_scope if entry else "",
-            }
-        )
-    links = []
-    for link in (
-        session.query(EvidenceLink)
-        .filter_by(claim_version_id=current.id)
-        .order_by(EvidenceLink.created_at)
-        .all()
-    ):
-        links.append(
-            {
-                "id": link.id,
-                "role": link.role,
-                "status": link.status,
-                "target_type": link.target_type,
-                "target_id": link.target_id,
-                "source_version_id": link.source_version_id,
-                "reviewer": link.reviewer,
-                "visual_verified": link.visual_verified,
-            }
-        )
-    computations = []
-    for computation in (
-        session.query(Computation)
-        .filter_by(claim_version_id=current.id)
-        .order_by(Computation.created_at)
-        .all()
-    ):
-        recipe = session.query(Recipe).filter_by(id=computation.recipe_id).one_or_none()
-        computations.append(
-            {
-                "id": computation.id,
-                "recipe": recipe.recipe_key if recipe else "",
-                "recipe_version": recipe.version if recipe else "",
-                "code_version": computation.code_version,
-                "state": computation.state,
-                "inputs": computation.inputs,
-                "tolerance": computation.tolerance,
-                "outputs": computation.outputs,
-                "warnings": computation.warnings,
-                "result_digest": computation.result_digest,
-            }
-        )
-    alternatives = [
-        {
-            "id": a.id,
-            "text": a.text,
-            "category": a.category,
-            "status": a.status,
-        }
-        for a in session.query(AlternativeExplanation).filter_by(claim_id=claim.id).all()
-    ]
-    reviews = [
-        {
-            "review_type": d.review_type,
-            "decision": d.decision,
-            "reviewer": d.reviewer,
-            "reasons": d.reasons,
-        }
-        for d in session.query(ReviewDecision)
-        .filter_by(claim_id=claim.id)
-        .order_by(ReviewDecision.created_at)
-        .all()
-    ]
-    disputes = [
-        {
-            "id": d.id,
-            "statement": d.statement,
-            "status": d.status,
-        }
-        for d in session.query(Dispute).filter_by(claim_id=claim.id).all()
-    ]
-    decisions = session.query(ControllingSourceDecision).filter_by(case_id=ctx.case_id).all()
-    source_control = [
-        {
-            "id": d.id,
-            "claim_id": d.claim_id,
-            "input_role": d.input_role,
-            "status": d.status,
-            "selected": d.selected_version_id,
-            "reviewer": d.reviewer,
-        }
-        for d in decisions
-    ]
-    corrections = [
-        {
-            "prior_version_id": c.prior_version_id,
-            "new_version_id": c.new_version_id,
-            "reason": c.reason,
-        }
-        for c in session.query(Correction).filter_by(claim_id=claim.id).all()
-    ]
-    retractions = [
-        {
-            "target_type": r.target_type,
-            "reason": r.reason,
-            "authority": r.authority,
-        }
-        for r in session.query(Retraction).filter_by(claim_id=claim.id).all()
-    ]
-    audit_rows = (
-        session.query(AuditEvent)
-        .filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id)
-        .order_by(AuditEvent.timestamp)
-        .all()
-    )
-    # Export-machinery events are excluded: including them would make the
-    # snapshot self-referential (build N's events change build N+1's bytes).
-    # They remain in the full audit log and package manifest.
-    audit_rows = [e for e in audit_rows if not e.action.startswith("export.")]
-    profile = "standard"
-    if claim.state == "disputed":
-        profile = "disputed"
-    elif claim.state == "unresolved":
-        profile = "unresolved"
-    snapshot = {
-        "schema": PACKAGE_SCHEMA,
-        "package_profile": profile,
-        "case": {
-            "id": case.id,
-            "title": case.title,
-            "purpose": case.purpose,
-            "period": [case.period_start, case.period_end],
-            "jurisdiction_pack": case.jurisdiction_pack,
-            "access_basis": case.access_basis,
-            "disclosure_status": case.disclosure_status,
-            "status": case.status,
-        },
-        "corpus_manifest": corpus_manifest,
-        "claims": [
-            {
-                "claim_id": claim.id,
-                "title": claim.title,
-                "state": claim.state,
-                "version_no": claim.version_no,
-                "wording": current.wording,
-                "assertion": current.structured_assertion,
-                "versions": [
-                    {"id": v.id, "version_no": v.version_no}
-                    for v in session.query(ClaimVersion)
-                    .filter_by(claim_id=claim.id)
-                    .order_by(ClaimVersion.version_no)
-                    .all()
-                ],
-                "requirements": requirements,
-                "links": links,
-                "computations": computations,
-                "alternatives": alternatives,
-                "reviews": reviews,
-                "disputes": disputes,
-            }
-        ],
-        "targets": targets,
-        "source_control": source_control,
-        "redactions": redaction_ledger,
-        "limitations": [
-            "Conclusions label workflow status and corpus limits; "
-            "acceptance evidence is not present in the collected corpus where noted.",
-            "Originals excluded by disclosure profile; only content hashes packaged.",
-            "Verification attests integrity, never claim truth.",
-        ],
-        "provenance": {
-            "processing_profile": "profile-v1",
-            "router": "router-v1",
-            "reconciliation_code": "reconcile-code-v1",
-            "models": "fake providers unless pinned in model registry",
-        },
-        "audit_excerpt": [
-            {
-                "action": e.action,
-                "actor": e.actor,
-                "timestamp": e.timestamp.isoformat() if e.timestamp else "",
-            }
-            for e in audit_rows[-200:]
-        ],
-        "corrections": corrections,
-        "retractions": retractions,
-        "supersedes": supersedes or {},
-    }
-    canonical: dict[str, Any] = json.loads(json.dumps(snapshot, sort_keys=True, default=str))
-    return canonical
-
-
-# --- Report rendering ---
+    return public
 
 
 def render_report_html(snapshot: dict[str, Any]) -> str:
+    validate_snapshot(snapshot)
     claim = snapshot["claims"][0]
     lines = [
         '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">',
-        f"<title>Evidence report — {claim['title']}</title></head><body>",
-        f"<h1>{claim['title']}</h1>",
-        f"<p>Claim state: <strong>{claim['state']}</strong> (version {claim['version_no']})</p>",
-        f"<p>{claim['wording']}</p>",
-        "<h2>Coverage ledger</h2><ul>",
+        "<title>CivicTrace evidence report</title></head><body>",
+        "<h1>" + escape(claim["title"], quote=True) + "</h1>",
+        "<p>Package integrity and signer trust do not establish factual truth.</p>",
     ]
-    for req in claim["requirements"]:
-        lines.append(f"<li>{req['key']} ({req['expected_class']}): {req['coverage']}</li>")
-    lines.append("</ul><h2>Evidence links</h2><ul>")
-    for link in claim["links"]:
-        lines.append(
-            f"<li>[{link['role']}/{link['status']}] "
-            f"{link['target_type']}:{link['target_id'][:8]} "
-            f"(source {link['source_version_id'][:8]})</li>"
+    # Render every inventoried public leaf as passive text, preserving complete
+    # citation IDs, narrative/reasons, arithmetic and explicit redaction markers.
+    for field in disclosure.fields(snapshot):
+        value = field["value"]
+        text = (
+            value
+            if isinstance(value, str)
+            else json.dumps(value, ensure_ascii=False, allow_nan=False)
         )
-    lines.append("</ul><h2>Computations</h2><ul>")
-    for computation in claim["computations"]:
         lines.append(
-            f"<li>{computation['recipe']} [{computation['state']}]: {computation['outputs']}</li>"
+            "<p><strong>"
+            + escape(field["path"], quote=True)
+            + "</strong>: "
+            + escape(text, quote=True)
+            + "</p>"
         )
-    lines.append("</ul><h2>Limitations</h2><ul>")
-    for limitation in snapshot["limitations"]:
-        lines.append(f"<li>{limitation}</li>")
-    lines.append("</ul></body></html>")
+    lines.append("</body></html>")
     return "\n".join(lines)
 
 
-def _pdf_renderer() -> str:
-    try:
-        import weasyprint  # noqa: F401
-
-        return "weasyprint"
-    except ImportError:
-        return "minimal-fallback"
-
-
-def render_report_pdf(html: str, title: str) -> tuple[bytes, str]:
-    renderer = _pdf_renderer()
-    if renderer == "weasyprint":
-        import weasyprint as _weasyprint
-
-        return bytes(_weasyprint.HTML(string=html).write_pdf()), "weasyprint"
-    return _minimal_pdf(title), "minimal-fallback"
-
-
-def _minimal_pdf(title: str) -> bytes:
-    """Deterministic single-page PDF fallback when WeasyPrint is absent.
-    The HTML report remains the authoritative readable artifact."""
-    safe = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in title)[:80]
-    text = f"({safe})"
-    content = b"BT /F1 14 Tf 72 720 Td " + text.encode("latin-1", "replace") + b" Tj ET"
-    objects = [
-        b"<< /Type /Catalog /Pages 2 0 R >>",
-        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] "
-        b"/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
-        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-        b"<< /Length " + str(len(content)).encode() + b" >>\nstream\n" + content + b"\nendstream",
-    ]
-    out = bytearray(b"%PDF-1.4\n")
-    offsets = []
-    for number, body in enumerate(objects, start=1):
-        offsets.append(len(out))
-        out += str(number).encode() + b" 0 obj\n" + body + b"\nendobj\n"
-    xref = len(out)
-    out += b"xref\n0 " + str(len(objects) + 1).encode() + b"\n"
-    out += b"0000000000 65535 f \n"
-    for offset in offsets:
-        out += str(offset).zfill(10).encode() + b" 00000 n \n"
-    out += (
-        b"trailer\n<< /Size "
-        + str(len(objects) + 1).encode()
-        + b" /Root 1 0 R >>\nstartxref\n"
-        + str(xref).encode()
-        + b"\n%%EOF\n"
-    )
-    return bytes(out)
-
-
-# --- Package assembly (deterministic) ---
-
-
-def _canonical_bytes(payload: object) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
-
-
-def _zip_bytes(files: list[tuple[str, bytes, str]]) -> bytes:
-    """Deterministic ZIP: fixed timestamps, sorted entries, no extras."""
-    buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path, content, _media in sorted(files):
-            info = zipfile.ZipInfo(path, date_time=ZIP_DATE)
-            info.compress_type = zipfile.ZIP_DEFLATED
-            info.create_system = 0
-            archive.writestr(info, content)
-    return buffer.getvalue()
-
-
-PACKAGE_SCHEMA_DOC: dict[str, Any] = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "title": "civictrace-evidence-package",
-    "type": "object",
-    "required": list(REQUIRED_SNAPSHOT_KEYS),
-}
-
-
-def assemble_package(
-    snapshot: dict[str, Any], signature: dict[str, Any]
-) -> tuple[bytes, dict[str, Any], str, str]:
-    snapshot_bytes = _canonical_bytes(snapshot)
-    snapshot_digest = hashlib.sha256(snapshot_bytes).hexdigest()
-    html = render_report_html(snapshot)
-    html_bytes = html.encode()
-    pdf_bytes, renderer = render_report_pdf(html, snapshot["claims"][0]["title"])
-    schema_bytes = _canonical_bytes(PACKAGE_SCHEMA_DOC)
-    entries = [
-        ("snapshot.json", snapshot_bytes, "application/json"),
-        ("report.html", html_bytes, "text/html"),
-        ("report.pdf", pdf_bytes, "application/pdf"),
-        ("schemas/package-v1.json", schema_bytes, "application/json"),
-    ]
-    files = [
-        {
-            "path": path,
-            "media_type": media,
-            "bytes": len(content),
-            "sha256": hashlib.sha256(content).hexdigest(),
-            "classification": "public",
-        }
-        for path, content, media in sorted(entries)
-    ]
-    manifest = {
-        "schema": PACKAGE_SCHEMA,
-        "snapshot_digest": snapshot_digest,
-        "files": files,
-        "signature": signature,
-        "generated_at": SNAPSHOT_TIME,
-        "pdf_renderer": renderer,
-    }
-    manifest_bytes = _canonical_bytes(manifest)
-    manifest_digest = hashlib.sha256(manifest_bytes).hexdigest()
-    entries.append(("manifest.json", manifest_bytes, "application/json"))
-    return _zip_bytes(entries), manifest, snapshot_digest, manifest_digest
-
-
-# --- Export flow ---
-
-
 def _freeze(session: Session, ctx: ActorContext, claim_id: str) -> dict[str, Any]:
-    from civictrace.application.retrieval import corpus_snapshot
-    from civictrace.infrastructure.models_claims import ClaimVersion as CV
-
-    claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one()
-    current = session.query(CV).filter_by(claim_id=claim.id, version_no=claim.version_no).one()
-    links = sorted(
-        lnk.id for lnk in session.query(EvidenceLink).filter_by(claim_version_id=current.id).all()
-    )
-    coverage = {}
-    for req in session.query(EvidenceRequirement).filter_by(claim_id=claim.id).all():
-        entry = session.query(CoverageEntry).filter_by(requirement_id=req.id).one_or_none()
-        coverage[req.id] = entry.state if entry else "not_searched"
-    computations = {
-        c.id: c.result_digest
-        for c in session.query(Computation).filter_by(claim_version_id=current.id).all()
-    }
+    current = current_version(session, ctx, claim_id)
+    status = review_status(session, ctx, claim_id)
+    material_digest = material_hash(session, ctx, claim_id)
+    excluded = set(material(session, ctx, claim_id)["authors"]) | set(status["quorum"]["reviewers"])
+    ids = []
+    for record in _bound_decisions(
+        session, ctx, current, material_digest, "export_approval", "export_approved"
+    ):
+        proof = binding(session, ctx, "decision", record.id)
+        if (
+            proof
+            and record.snapshot_id == status["snapshot_id"]
+            and record.reviewer not in excluded
+        ):
+            ids.append(proof.id)
     return {
-        "claim_version_no": claim.version_no,
-        "claim_state": claim.state,
-        "links": links,
-        "coverage": coverage,
-        "computations": computations,
-        "corpus_snapshot": corpus_snapshot(session, ctx)["snapshot_id"],
+        "schema": "export-review-freeze-v1",
+        "claim_version_id": current.id,
+        "material_digest": material_digest,
+        "snapshot_id": status["snapshot_id"],
+        "approval_binding_ids": sorted(ids),
     }
 
 
-def _policy_allows_disputed(session: Session, ctx: ActorContext) -> bool:
-    from civictrace.application.review import get_policy
-
-    return bool(get_policy(session, ctx).get("allow_disputed_export", False))
-
-
-def request_export(
-    session: Session,
-    ctx: ActorContext,
-    claim_id: str,
-    *,
-    supersedes_package_id: str = "",
-) -> ExportPackage:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_request"
+def _package(session: Session, ctx: ActorContext, identity: str) -> ExportPackage:
+    row = (
+        session.query(ExportPackage)
+        .filter_by(id=identity, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
     )
-    claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
+    if row is None:
+        raise DomainError("export package not found")
+    return row
+
+
+def _withdrawn(session: Session, ctx: ActorContext, package_id: str) -> bool:
+    return (
+        session.query(DisclosureBinding)
+        .filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id, target_id=package_id)
+        .filter(DisclosureBinding.kind.in_(["retraction", "supersession"]))
+        .first()
+        is not None
+    )
+
+
+def _supersedes(session: Session, ctx: ActorContext, package: ExportPackage) -> dict[str, Any]:
+    if not package.supersedes_package_id:
+        return {}
+    prior = _package(session, ctx, package.supersedes_package_id)
+    if prior.claim_id != package.claim_id:
+        raise ExportError("invalid_supersession", "Prior package must belong to the same claim.")
+    return {"package_id": prior.id, "package_hash": prior.package_hash}
+
+
+def _profile(session: Session, ctx: ActorContext, claim_id: str) -> str:
+    claim = (
+        session.query(Claim)
+        .filter_by(id=claim_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
+    )
     if claim is None:
-        raise DomainError("claim not found")
-    if claim.state == "approved_for_export":
-        profile = "standard"
-    elif claim.state in ("disputed", "unresolved") and _policy_allows_disputed(session, ctx):
-        profile = claim.state
-    elif claim.state == "corrected":
-        profile = "standard"
-    else:
-        raise ExportError("not_approved", f"exports need approved snapshots (state={claim.state})")
-    if supersedes_package_id:
-        old = (
-            session.query(ExportPackage)
-            .filter_by(id=supersedes_package_id, case_id=ctx.case_id)
-            .one_or_none()
+        raise ExportError("not_approved", "Current claim not found in this disclosure scope.")
+    if claim.state in ("approved_for_export", "corrected"):
+        return "standard"
+    if claim.state in ("disputed", "unresolved") and get_policy(session, ctx).get(
+        "allow_disputed_export", False
+    ):
+        return claim.state
+    raise ExportError("not_approved", "The current claim state is not approved for disclosure.")
+
+
+@_export_command("export_request")
+def request_export(
+    session: Session, ctx: ActorContext, claim_id: str, *, supersedes_package_id: str = ""
+) -> ExportPackage:
+    current_version(session, ctx, claim_id)
+    problems = review_eligibility(session, ctx, claim_id, require_export_approval=True)
+    if problems:
+        raise ExportError(
+            "not_approved", "Current evidence, control, quorum and review approval required."
         )
-        if old is None:
-            raise DomainError("superseded package not found")
-    package = ExportPackage(
+    row = ExportPackage(
         id=new_id(),
         workspace_id=ctx.workspace_id,
         case_id=ctx.case_id or "",
-        claim_id=claim.id,
-        profile=profile,
+        claim_id=claim_id,
+        profile=_profile(session, ctx, claim_id),
         status="requested",
         requested_by=ctx.user_id,
         supersedes_package_id=supersedes_package_id,
-        created_at=utcnow(),
-        updated_at=utcnow(),
     )
-    session.add(package)
+    session.add(row)
     session.flush()
+    _supersedes(session, ctx, row)
     _audit(
         session,
         ctx.workspace_id,
         ctx.user_id,
         "export.request",
         "export_package",
-        package.id,
-        after={"profile": profile},
+        row.id,
         case_id=ctx.case_id,
     )
-    session.commit()
-    return package
+    command_commit(session)
+    return row
 
 
+@_export_command("export_approve")
 def approve_export_package(
-    session: Session,
-    ctx: ActorContext,
-    package_id: str,
-    *,
-    reason: str = "",
+    session: Session, ctx: ActorContext, package_id: str, *, reason: str = ""
 ) -> ExportPackage:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_approve"
-    )
-    package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
-    )
-    if package is None:
-        raise DomainError("export package not found")
-    if package.status != "requested":
-        raise ExportError("unsupported_type", f"package is {package.status}")
+    package = _package(session, ctx, package_id)
+    if _withdrawn(session, ctx, package.id):
+        raise ExportError(
+            "disclosure_withdrawn",
+            "An immutable withdrawal prevents reusing this disclosure approval.",
+        )
+    if package.status != "requested" or package.approved_by or package.approval_freeze:
+        raise IntegrityError("duplicate_approval", "Package already disposed or approved.", 409)
     if ctx.user_id == package.requested_by:
-        raise ExportError("self_approval", "requester cannot approve their own export")
+        raise ExportError("self_approval", "Requester cannot approve their own disclosure.")
     if not reason.strip():
-        raise ExportError("invalid_approval", "export approval requires a reason")
+        raise ExportError("invalid_approval", "Disclosure approval requires a reason.")
+    if package.profile != _profile(session, ctx, package.claim_id):
+        raise ExportError("not_approved", "The claim disclosure profile changed.")
+    problems = review_eligibility(session, ctx, package.claim_id, require_export_approval=True)
+    if problems:
+        raise ExportError(
+            "not_approved", "Current evidence, control, quorum and review approval required."
+        )
+    status = review_status(session, ctx, package.claim_id)
+    if ctx.user_id in set(material(session, ctx, package.claim_id)["authors"]) | set(
+        status["quorum"]["reviewers"]
+    ):
+        raise ExportError(
+            "self_approval", "Material authors and challengers cannot approve disclosure."
+        )
+    raw = disclosure.raw_snapshot(
+        session, ctx, package.claim_id, _supersedes(session, ctx, package)
+    )
+    public, protected, proof_ids = disclosure.transform(session, ctx, raw)
+    _prevent_signing_secret_echo(public)
+    freeze = _freeze(session, ctx, package.claim_id)
+    proof = disclosure.bind(
+        session,
+        ctx,
+        "package",
+        package.id,
+        {
+            "schema": "secure-disclosure-freeze-v2",
+            "raw": raw,
+            "public": public,
+            "protected": protected,
+            "redaction_binding_ids": proof_ids,
+            "review_freeze": freeze,
+            "approved_by": ctx.user_id,
+            "reason": reason.strip(),
+        },
+    )
     package.approved_by = ctx.user_id
-    package.approval_freeze = _freeze(session, ctx, package.claim_id)
+    package.approval_freeze = {
+        "schema": "secure-disclosure-freeze-v2",
+        "record_id": proof.id,
+        "content_digest": proof.content_digest,
+    }
     package.updated_at = utcnow()
-    session.flush()
     _audit(
         session,
         ctx.workspace_id,
@@ -856,172 +505,100 @@ def approve_export_package(
         "export.approve",
         "export_package",
         package.id,
-        after={"reason": reason[:500]},
+        after={"binding_id": proof.id, "reason_digest": digest(reason)},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 
-def _readiness(
-    session: Session,
-    ctx: ActorContext,
-    package: ExportPackage,
-) -> list[str]:
-    problems: list[str] = []
-    claim = session.query(Claim).filter_by(id=package.claim_id).one_or_none()
-    if claim is None:
-        return ["claim not found"]
-    if claim.state not in ("approved_for_export", "corrected", "disputed", "unresolved"):
-        problems.append(f"claim no longer exportable (state={claim.state})")
-    current_freeze = _freeze(session, ctx, claim.id)
-    approved_freeze = package.approval_freeze if isinstance(package.approval_freeze, dict) else {}
-    if approved_freeze and current_freeze != approved_freeze:
-        problems.append("stale review: case changed since export approval")
-    pending = (
-        session.query(RedactionProposal).filter_by(case_id=ctx.case_id, status="proposed").all()
-    )
-    cited = _cited_versions(session, ctx, claim.id)
-    if any(p.target_id and _target_cited(session, p, cited) for p in pending):
-        problems.append("open required redaction on cited evidence")
-    for version_id in cited:
-        version = session.query(SourceVersion).filter_by(id=version_id).one_or_none()
-        if version is None or version.case_id != ctx.case_id:
-            problems.append(f"unauthorized source in export: {version_id[:8]}")
-        elif version.processing_status == "failed":
-            problems.append(f"cited source failed processing: {version_id[:8]}")
-    return problems
-
-
-def _cited_versions(session: Session, ctx: ActorContext, claim_id: str) -> set[str]:
-    versions: set[str] = set()
-    for version in session.query(ClaimVersion).filter_by(claim_id=claim_id).all():
-        for link in session.query(EvidenceLink).filter_by(claim_version_id=version.id).all():
-            versions.add(link.source_version_id)
-        for computation in session.query(Computation).filter_by(claim_version_id=version.id).all():
-            inputs = computation.inputs if isinstance(computation.inputs, dict) else {}
-            for value in inputs.values():
-                if isinstance(value, dict) and value.get("source_version_id"):
-                    versions.add(str(value["source_version_id"]))
-    return versions
-
-
-def _target_cited(session: Session, proposal: RedactionProposal, cited: set[str]) -> bool:
-    if proposal.target_type == "region":
-        region_row = session.query(Region).filter_by(id=proposal.target_id).one_or_none()
-        return region_row is not None and region_row.source_version_id in cited
-    if proposal.target_type == "table_cell":
-        cell_row = session.query(TableCell).filter_by(id=proposal.target_id).one_or_none()
-        return cell_row is not None and cell_row.source_version_id in cited
-    if proposal.target_type == "image_region":
-        image_row = session.query(ImageRegion).filter_by(id=proposal.target_id).one_or_none()
-        return image_row is not None and image_row.source_version_id in cited
-    return True
-
-
-def build_export(
-    session: Session,
-    ctx: ActorContext,
-    package_id: str,
-    store: ObjectStore | None = None,
-) -> ExportPackage:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_request"
-    )
-    package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
-    )
-    if package is None:
-        raise DomainError("export package not found")
-    if package.status != "requested" or not package.approved_by:
-        raise ExportError("not_approved", "package needs disclosure approval first")
-    package.status = "building"
-    package.updated_at = utcnow()
-    session.flush()
-    problems = _readiness(session, ctx, package)
-    if problems:
-        return _fail(session, ctx, package, "readiness_blocked", "; ".join(problems))
-    claim = session.query(Claim).filter_by(id=package.claim_id).one()
-    supersedes: dict[str, Any] = {}
-    if package.supersedes_package_id:
-        old = session.query(ExportPackage).filter_by(id=package.supersedes_package_id).one_or_none()
-        if old is not None:
-            supersedes = {"package_id": old.id, "package_hash": old.package_hash}
-    snapshot = build_snapshot(session, ctx, claim.id, supersedes or None)
-    rescan_targets = json.dumps(
-        [snapshot["targets"], snapshot["claims"]], sort_keys=True, default=str
-    )
-    patterns = sorted(
-        {r["pattern"] for r in snapshot["redactions"] if r["pattern"] in REDACTION_PATTERNS}
-    )
-    remaining = rescan_clean(rescan_targets, patterns)
-    if remaining:
-        return _fail(
-            session,
-            ctx,
-            package,
-            "redaction_rescan_failed",
-            f"patterns remain visible: {remaining}",
+def _approved_payload(
+    session: Session, ctx: ActorContext, package: ExportPackage
+) -> dict[str, Any]:
+    proof = disclosure.binding(session, ctx, "package", package.id)
+    expected = {
+        "schema": "secure-disclosure-freeze-v2",
+        "record_id": proof.id if proof else "",
+        "content_digest": proof.content_digest if proof else "",
+    }
+    if (
+        proof is None
+        or package.approval_freeze != expected
+        or proof.content_digest != digest(proof.payload)
+    ):
+        raise ExportError(
+            "legacy_or_unbound_disclosure",
+            "A current immutable v2 disclosure approval is required.",
         )
-    key = _active_key(session, ctx.workspace_id)
-    signature = _sign_digest(hashlib.sha256(_canonical_bytes(snapshot)).hexdigest())
-    if key is not None and not signature.get("unsigned"):
-        signature["key_id"] = key.key_id
-        signature["public_key_hex"] = key.public_key_hex
-    package_bytes, manifest, snapshot_digest, manifest_digest = assemble_package(
-        snapshot, signature
-    )
-    verification = verify_package_bytes(package_bytes)
-    if not verification["ok"]:
-        return _fail(session, ctx, package, "verifier_failed", "; ".join(verification["errors"]))
-    store = store or default_store()
-    object_key = f"exports/{package.id}.zip"
+    payload = dict(proof.payload)
+    if proof.created_by != package.approved_by or payload.get("approved_by") != package.approved_by:
+        raise ExportError("stale_disclosure", "Disclosure approver binding changed.")
+    return payload
+
+
+def _readiness(session: Session, ctx: ActorContext, package: ExportPackage) -> list[str]:
+    require_scope(session, ctx)
+    disclosure.require_schema(session)
+    if _withdrawn(session, ctx, package.id):
+        return ["disclosure_withdrawn"]
     try:
-        store.put_if_absent(object_key, package_bytes)
-    except Exception as e:
-        return _fail(session, ctx, package, "store_failure", str(e)[:500])
-    if package.supersedes_package_id:
-        old = session.query(ExportPackage).filter_by(id=package.supersedes_package_id).one_or_none()
-        if old is not None and old.status == "ready":
-            old.status = "superseded"
-            old.updated_at = utcnow()
-    package.status = "ready"
-    package.object_key = object_key
-    package.snapshot_digest = snapshot_digest
-    package.manifest_digest = manifest_digest
-    package.package_hash = hashlib.sha256(package_bytes).hexdigest()
-    package.signature = signature
-    package.expires_at = utcnow() + timedelta(minutes=15)
-    package.updated_at = utcnow()
-    session.flush()
-    _audit(
-        session,
-        ctx.workspace_id,
-        ctx.user_id,
-        "export.build",
-        "export_package",
-        package.id,
-        after={
-            "package_hash": package.package_hash,
-            "signed": not signature.get("unsigned", False),
-        },
-        case_id=ctx.case_id,
+        if package.profile != _profile(session, ctx, package.claim_id):
+            return ["claim_state_not_exportable"]
+    except ExportError:
+        return ["claim_state_not_exportable"]
+    problems = review_eligibility(session, ctx, package.claim_id, require_export_approval=True)
+    if problems:
+        return ["current_review_stale"]
+    if not package.approved_by or not eligible_reviewer(
+        session, ctx, package.approved_by, "export_approve"
+    ):
+        return ["disclosure_approver_ineligible"]
+    excluded = (
+        set(material(session, ctx, package.claim_id)["authors"])
+        | set(review_status(session, ctx, package.claim_id)["quorum"]["reviewers"])
+        | {package.requested_by}
     )
-    session.commit()
-    return package
+    if package.approved_by in excluded:
+        return ["disclosure_independence_failed"]
+    try:
+        payload = _approved_payload(session, ctx, package)
+        if payload["review_freeze"] != _freeze(session, ctx, package.claim_id):
+            return ["current_review_stale"]
+        raw = disclosure.raw_snapshot(
+            session, ctx, package.claim_id, _supersedes(session, ctx, package)
+        )
+        if raw != payload["raw"]:
+            return ["disclosure_content_changed"]
+        public, protected, proof_ids = disclosure.transform(session, ctx, raw)
+        if (
+            public != payload["public"]
+            or protected != payload["protected"]
+            or proof_ids != payload["redaction_binding_ids"]
+        ):
+            return ["stale_redaction"]
+    except (IntegrityError, ExportError, ValueError) as exc:
+        return [getattr(exc, "code", "disclosure_contract_invalid")]
+    return []
+
+
+def disclosure_state(session: Session, ctx: ActorContext, package: ExportPackage) -> dict[str, Any]:
+    try:
+        disclosure.require_schema(session)
+        problems = _readiness(session, ctx, package)
+    except (IntegrityError, ExportError):
+        problems = ["disclosure_schema_required"]
+    return {
+        "disclosure_current": not problems,
+        "disclosure_problems": problems,
+        "disclosure_blocked": bool(problems),
+        "current_review_stale": "current_review_stale" in problems,
+    }
 
 
 def _fail(
-    session: Session,
-    ctx: ActorContext,
-    package: ExportPackage,
-    code: str,
-    detail: str,
+    session: Session, ctx: ActorContext, package: ExportPackage, code: str, detail: str = ""
 ) -> ExportPackage:
-    package.status = "failed"
-    package.error_code = code
-    package.updated_at = utcnow()
-    session.flush()
+    package.status, package.error_code, package.updated_at = "failed", code, utcnow()
     _audit(
         session,
         ctx.workspace_id,
@@ -1029,38 +606,192 @@ def _fail(
         "export.failed",
         "export_package",
         package.id,
-        after={"code": code, "detail": detail[:500]},
+        after={"code": code},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
 
 
-def download_export(
-    session: Session,
-    ctx: ActorContext,
-    package_id: str,
-    store: ObjectStore | None = None,
-) -> bytes:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_download"
-    )
-    package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
-    )
-    if package is None or package.status != "ready":
-        raise DomainError("export package not found")
-    now = datetime.now(UTC)
-    expires = package.expires_at
-    if expires is not None:
-        aware = expires if expires.tzinfo else expires.replace(tzinfo=UTC)
-        if aware < now:
-            raise ExportError("expired", "download link expired; rebuild the export")
-    store = store or default_store()
+@_export_command("export_request")
+def build_export(
+    session: Session, ctx: ActorContext, package_id: str, store: ObjectStore | None = None
+) -> ExportPackage:
+    package = _package(session, ctx, package_id)
+    if package.status != "requested" or not package.approved_by:
+        raise ExportError("not_approved", "Package needs disclosure approval first.")
+    problems = _readiness(session, ctx, package)
+    if problems:
+        return _fail(session, ctx, package, "readiness_blocked")
+    payload = _approved_payload(session, ctx, package)
+    public = cast(dict[str, Any], payload["public"])
     try:
-        content = store.get(package.object_key)
-    except Exception as e:
-        raise ExportError("store_failure", str(e)[:200]) from e
+        private, key = _signing_key(session, ctx)
+        _prevent_signing_secret_echo(public)
+        html_report = render_report_html(public)
+        pdf, renderer = render_report_pdf(html_report, public["claims"][0]["title"])
+        # Signing material is a non-disclosable secret, not a public redaction
+        # decision. Keep these extra scan needles in process memory only.
+        protected = [
+            *cast(list[str], payload["protected"]),
+            private.hex(),
+            base64.b64encode(private).decode("ascii"),
+        ]
+        disclosure.final_scan(public, html_report, pdf, protected)
+        assembled = assemble_signed(
+            public,
+            html=html_report.encode(),
+            pdf=pdf,
+            pdf_renderer=renderer,
+            private_key=private,
+            signer_id="workspace:" + ctx.workspace_id,
+            key_id=key.key_id,
+        )
+        disclosure.scan_envelope(
+            protected,
+            [
+                canonical_bytes(assembled.manifest),
+                canonical_bytes(assembled.signature),
+                canonical_bytes(SCHEMA_DOCUMENT),
+                " ".join(assembled.manifest["authentication"]).encode(),
+                " ".join(item["path"] for item in assembled.manifest["files"]).encode(),
+            ],
+        )
+        verification = verify_package_bytes(assembled.data)
+        expected_files = {
+            "snapshot.json": hashlib.sha256(canonical_bytes(public)).hexdigest(),
+            "report.html": hashlib.sha256(html_report.encode()).hexdigest(),
+            "report.pdf": hashlib.sha256(pdf).hexdigest(),
+            "schemas/disclosure-v2.json": hashlib.sha256(
+                canonical_bytes(SCHEMA_DOCUMENT)
+            ).hexdigest(),
+        }
+        if not verification["ok"] or any(
+            expected_files.get(entry["path"]) != entry["sha256"]
+            for entry in assembled.manifest["files"]
+        ):
+            return _fail(session, ctx, package, "verifier_failed")
+    except (ExportError, IntegrityError, ReportRenderError, ValueError) as exc:
+        return _fail(session, ctx, package, getattr(exc, "code", "disclosure_contract_invalid"))
+    store = store or default_store()
+    object_key = f"exports/v2/{package.id}.zip"
+    try:
+        if not store.put_if_absent(object_key, assembled.data):
+            raise ValueError("immutable destination exists")
+    except Exception:
+        return _fail(session, ctx, package, "store_failure")
+    package.status, package.object_key = "ready", object_key
+    package.snapshot_digest, package.manifest_digest = (
+        assembled.snapshot_digest,
+        assembled.manifest_digest,
+    )
+    package.package_hash, package.signature = (
+        hashlib.sha256(assembled.data).hexdigest(),
+        assembled.signature,
+    )
+    package.expires_at, package.updated_at = utcnow() + timedelta(minutes=15), utcnow()
+    if package.supersedes_package_id:
+        prior = _package(session, ctx, package.supersedes_package_id)
+        if not _withdrawn(session, ctx, prior.id):
+            disclosure.bind(
+                session,
+                ctx,
+                "supersession",
+                prior.id,
+                {
+                    "schema": "disclosure-disposition-v1",
+                    "action": "superseded",
+                    "package_hash": prior.package_hash,
+                    "replacement_package_id": package.id,
+                    "replacement_package_hash": package.package_hash,
+                    "replacement_approval": package.approval_freeze,
+                },
+            )
+            prior.status = "superseded"
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "export.build",
+        "export_package",
+        package.id,
+        after={"package_hash": package.package_hash, "schema": "civictrace-evidence-package-v2"},
+        case_id=ctx.case_id,
+    )
+    command_commit(session)
+    return package
+
+
+@_export_command("export_download")
+def download_export(
+    session: Session, ctx: ActorContext, package_id: str, store: ObjectStore | None = None
+) -> bytes:
+    package = _package(session, ctx, package_id)
+    if package.status != "ready":
+        raise DomainError("export package not found")
+    if _readiness(session, ctx, package):
+        raise ExportError(
+            "stale_disclosure", "Current disclosure or independent review is no longer applicable."
+        )
+    expires = package.expires_at
+    if expires and (expires if expires.tzinfo else expires.replace(tzinfo=UTC)) < datetime.now(UTC):
+        raise ExportError("expired", "Download authorization expired.")
+    signer = package.signature.get("signer", {}) if isinstance(package.signature, dict) else {}
+    if (
+        not isinstance(signer, dict)
+        or session.query(ExportKey)
+        .filter_by(
+            workspace_id=ctx.workspace_id, public_key_hex=signer.get("public_key_hex"), active=False
+        )
+        .first()
+        is not None
+        or not session.query(ExportKey)
+        .filter_by(
+            workspace_id=ctx.workspace_id,
+            key_id=signer.get("key_id"),
+            public_key_hex=signer.get("public_key_hex"),
+            active=True,
+        )
+        .first()
+    ):
+        raise ExportError(
+            "signing_key_revoked", "The local disclosure signing key is no longer active."
+        )
+    try:
+        content = (store or default_store()).get(package.object_key)
+    except Exception:
+        raise ExportError("store_failure", "Approved package bytes are unavailable.") from None
+    if (
+        not isinstance(content, bytes)
+        or hashlib.sha256(content).hexdigest() != package.package_hash
+        or not verify_package_bytes(content)["ok"]
+    ):
+        raise ExportError(
+            "package_integrity_failed", "Stored package integrity verification failed."
+        )
+    # The signed inventory authenticates bytes, but a different legitimately
+    # signed package is not this immutable disclosure approval. Never trust only
+    # the mutable storage key/digests/status when releasing approved content.
+    payload = _approved_payload(session, ctx, package)
+    expected_snapshot = hashlib.sha256(canonical_bytes(payload["public"])).hexdigest()
+    # The defensive verifier above has already bounded and validated this ZIP.
+    from civictrace.domain.package_integrity import _read_contents
+
+    # Builder emits ZIP_STORED; bounded six-entry framing needs no archive decoder.
+    envelope = _read_contents(content)
+    manifest = parse_json(envelope["manifest.json"], canonical=True, floats=False)
+    signature = parse_json(envelope["signature.json"], canonical=True, floats=False)
+    if (
+        manifest["snapshot_digest"] != expected_snapshot
+        or package.snapshot_digest != expected_snapshot
+        or manifest["signer"]["signer_id"] != "workspace:" + ctx.workspace_id
+        or signature != package.signature
+        or hashlib.sha256(canonical_bytes(manifest)).hexdigest() != package.manifest_digest
+    ):
+        raise ExportError(
+            "package_integrity_failed",
+            "Stored package does not match its immutable disclosure approval.",
+        )
     _audit(
         session,
         ctx.workspace_id,
@@ -1070,32 +801,36 @@ def download_export(
         package.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return content
 
 
+@_export_command("export_approve")
 def retract_export(
-    session: Session,
-    ctx: ActorContext,
-    package_id: str,
-    *,
-    reason: str = "",
+    session: Session, ctx: ActorContext, package_id: str, *, reason: str = ""
 ) -> ExportPackage:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "export_approve"
+    package = _package(session, ctx, package_id)
+    if _withdrawn(session, ctx, package.id):
+        raise ExportError(
+            "disclosure_withdrawn", "Disclosure is already withdrawn by an immutable disposition."
+        )
+    if package.status != "ready" or not reason.strip():
+        raise ExportError(
+            "invalid_retraction", "A ready package and retraction reason are required."
+        )
+    package.status, package.updated_at = "retracted", utcnow()
+    disclosure.bind(
+        session,
+        ctx,
+        "retraction",
+        package.id,
+        {
+            "schema": "disclosure-disposition-v1",
+            "action": "retracted",
+            "package_hash": package.package_hash,
+            "reason": reason.strip(),
+        },
     )
-    package = (
-        session.query(ExportPackage).filter_by(id=package_id, case_id=ctx.case_id).one_or_none()
-    )
-    if package is None:
-        raise DomainError("export package not found")
-    if package.status != "ready":
-        raise ExportError("unsupported_type", f"package is {package.status}")
-    if not reason.strip():
-        raise ExportError("invalid_retraction", "retraction needs a reason")
-    package.status = "retracted"
-    package.updated_at = utcnow()
-    session.flush()
     _audit(
         session,
         ctx.workspace_id,
@@ -1103,221 +838,11 @@ def retract_export(
         "export.retract",
         "export_package",
         package.id,
-        after={"reason": reason[:500]},
+        after={"reason_digest": digest(reason)},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return package
-
-
-# --- Offline verifier (no database; integrity only, never truth) ---
-
-
-def verify_package_bytes(data: bytes) -> dict[str, Any]:
-    checks: list[dict[str, Any]] = []
-    errors: list[str] = []
-    warnings: list[str] = []
-
-    def _check(name: str, passed: bool, detail: str = "") -> None:
-        checks.append({"name": name, "pass": passed, "detail": detail})
-        if not passed:
-            errors.append(f"{name}: {detail}")
-
-    try:
-        archive = zipfile.ZipFile(io.BytesIO(data))
-        names = archive.namelist()
-    except zipfile.BadZipFile:
-        return {
-            "ok": False,
-            "checks": [{"name": "zip_parse", "pass": False}],
-            "errors": ["unreadable ZIP"],
-            "warnings": [],
-            "disclaimer": "verification attests integrity, never claim truth",
-        }
-    _check("zip_parse", True)
-    if len(names) > MAX_ZIP_FILES:
-        _check("zip_limits", False, f"{len(names)} files exceed {MAX_ZIP_FILES}")
-        return _verdict(checks, errors, warnings)
-    total = 0
-    contents: dict[str, bytes] = {}
-    for name in names:
-        if name.startswith("/") or ".." in name.split("/") or "\\" in name:
-            _check("zip_safety", False, f"unsafe path: {name}")
-            return _verdict(checks, errors, warnings)
-        try:
-            info = archive.getinfo(name)
-            content = archive.read(name)
-        except (KeyError, RuntimeError, zipfile.BadZipFile) as e:
-            _check("zip_safety", False, f"unreadable entry {name}: {e}")
-            return _verdict(checks, errors, warnings)
-        if info.file_size > MAX_ZIP_FILE_BYTES or len(content) > MAX_ZIP_FILE_BYTES:
-            _check("zip_limits", False, f"{name} exceeds per-file limit")
-            return _verdict(checks, errors, warnings)
-        total += len(content)
-        contents[name] = content
-    if total > MAX_ZIP_TOTAL_BYTES:
-        _check("zip_limits", False, "archive exceeds total limit")
-        return _verdict(checks, errors, warnings)
-    _check("zip_safety", True)
-    _check("zip_limits", True)
-    if set(names) != set(PACKAGE_FILES):
-        _check("layout", False, f"expected {sorted(PACKAGE_FILES)}, got {sorted(names)}")
-        return _verdict(checks, errors, warnings)
-    _check("layout", True)
-    try:
-        manifest = json.loads(contents["manifest.json"])
-        snapshot = json.loads(contents["snapshot.json"])
-    except (json.JSONDecodeError, UnicodeDecodeError) as e:
-        _check("json_parse", False, str(e)[:200])
-        return _verdict(checks, errors, warnings)
-    _check("json_parse", True)
-    for entry in manifest.get("files", []):
-        actual = contents.get(entry.get("path", ""), b"")
-        if hashlib.sha256(actual).hexdigest() != entry.get("sha256"):
-            _check("file_hashes", False, f"hash mismatch: {entry.get('path')}")
-            return _verdict(checks, errors, warnings)
-    _check("file_hashes", True)
-    if hashlib.sha256(_canonical(snapshot)).hexdigest() != manifest.get("snapshot_digest"):
-        _check("snapshot_digest", False, "snapshot digest mismatch (tampered content?)")
-        return _verdict(checks, errors, warnings)
-    _check("snapshot_digest", True)
-    if not isinstance(snapshot, dict) or snapshot.get("schema") != PACKAGE_SCHEMA:
-        _check("schema", False, "unknown package schema")
-        return _verdict(checks, errors, warnings)
-    missing = [k for k in REQUIRED_SNAPSHOT_KEYS if k not in snapshot]
-    if missing:
-        _check("schema", False, f"missing keys: {missing}")
-        return _verdict(checks, errors, warnings)
-    _check("schema", True)
-    signature = manifest.get("signature", {})
-    if signature.get("unsigned"):
-        warnings.append(f"unsigned development package: {signature.get('reason', '')}")
-    else:
-        try:
-            from cryptography.exceptions import InvalidSignature  # noqa: F401
-            from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-                Ed25519PublicKey,
-            )
-
-            public = Ed25519PublicKey.from_public_bytes(
-                bytes.fromhex(signature.get("public_key_hex", ""))
-            )
-            public.verify(
-                bytes.fromhex(signature.get("value", "")),
-                bytes.fromhex(manifest.get("snapshot_digest", "")),
-            )
-            _check("signature", True)
-        except Exception as e:  # noqa: BLE001 — any failure means untrusted
-            _check("signature", False, f"signature invalid: {type(e).__name__}")
-            return _verdict(checks, errors, warnings)
-    targets = snapshot.get("targets", {})
-    target_ids = set(targets) if isinstance(targets, dict) else set()
-    for claim in snapshot.get("claims", []):
-        for link in claim.get("links", []):
-            key = f"{link.get('target_type')}:{link.get('target_id')}"
-            if key not in target_ids:
-                _check("citation_targets", False, f"dangling citation {key}")
-                return _verdict(checks, errors, warnings)
-    _check("citation_targets", True)
-    for claim in snapshot.get("claims", []):
-        for computation in claim.get("computations", []):
-            if not _replay_computation(computation):
-                _check(
-                    "computation_replay", False, f"digest mismatch: {computation.get('id', '')[:8]}"
-                )
-                return _verdict(checks, errors, warnings)
-    _check("computation_replay", True)
-    version_ids: set[str] = set()
-    for claim in snapshot.get("claims", []):
-        for version in claim.get("versions", []):
-            version_ids.add(str(version.get("id", "")))
-    for correction in snapshot.get("corrections", []):
-        if (
-            correction.get("prior_version_id") not in version_ids
-            or correction.get("new_version_id") not in version_ids
-        ):
-            _check("correction_links", False, "correction references versions outside the snapshot")
-            return _verdict(checks, errors, warnings)
-    _check("correction_links", True)
-    rescan_text = json.dumps(
-        [snapshot.get("targets"), snapshot.get("claims")], sort_keys=True, default=str
-    )
-    patterns = sorted(
-        {
-            r["pattern"]
-            for r in snapshot.get("redactions", [])
-            if r.get("pattern") in REDACTION_PATTERNS
-        }
-    )
-    remaining = rescan_clean(rescan_text, patterns)
-    if remaining:
-        _check("redaction_rescan", False, f"patterns remain: {remaining}")
-        return _verdict(checks, errors, warnings)
-    _check("redaction_rescan", True)
-    return _verdict(checks, errors, warnings)
-
-
-def _canonical(payload: object) -> bytes:
-    return json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()
-
-
-def _replay_computation(computation: dict[str, Any]) -> bool:
-    from civictrace.domain.reconcile import (
-        CODE_VERSION,
-        RECIPE_VERSIONS,
-        canonical_digest,
-        compute_amount_line,
-        compute_identifier_equality,
-        compute_milestone_variance,
-        compute_quantity_variance,
-    )
-
-    try:
-        recipe = computation.get("recipe", "")
-        version = RECIPE_VERSIONS.get(recipe, "")
-        inputs = computation.get("inputs", {})
-        raws = {
-            role: value.get("raw", "") for role, value in inputs.items() if isinstance(value, dict)
-        }
-        tolerance = computation.get("tolerance", {})
-        if recipe == "quantity_permitted_vs_invoiced":
-            outputs = compute_quantity_variance(
-                raws.get("permitted", ""), raws.get("invoiced", ""), tolerance, {}
-            )
-        elif recipe == "amount_line_recomputation":
-            outputs = compute_amount_line(
-                raws.get("quantity", ""),
-                raws.get("rate", ""),
-                raws.get("tax", "INR 0.00"),
-                raws.get("retention", "INR 0.00"),
-            )
-        elif recipe == "milestone_date_comparison":
-            outputs = compute_milestone_variance(raws.get("planned", ""), raws.get("actual", ""))
-        elif recipe == "identifier_equality":
-            outputs = compute_identifier_equality(raws.get("first", ""), raws.get("second", ""))
-        else:
-            return False
-        normalized = {
-            role: dict(value) for role, value in inputs.items() if isinstance(value, dict)
-        }
-        digest = canonical_digest(version, CODE_VERSION, normalized, outputs)
-        return digest == computation.get("result_digest")
-    except Exception:  # noqa: BLE001 — replay failure is a verification finding
-        return False
-
-
-def _verdict(
-    checks: list[dict[str, Any]],
-    errors: list[str],
-    warnings: list[str],
-) -> dict[str, Any]:
-    return {
-        "ok": not errors,
-        "checks": checks,
-        "errors": errors,
-        "warnings": warnings,
-        "disclaimer": "verification attests integrity, never claim truth",
-    }
 
 
 __all__ = ["ExportError", "EXPORT_STATES"]

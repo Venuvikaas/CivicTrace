@@ -14,14 +14,16 @@ type CaseRow = {
 
 export default function CasesPage() {
   const ws = useWorkspaceId();
+  return <CaseRegister key={ws} ws={ws} />;
+}
+
+function CaseRegister({ ws }: { ws: string }) {
   const [items, setItems] = useState<CaseRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
     apiFetch<{ items: CaseRow[] }>(`/workspaces/${ws}/cases`)
       .then((body) => {
         if (!cancelled) setItems(body.items);

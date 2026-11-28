@@ -69,6 +69,11 @@ def test_case_shell_flow_and_audit_chain(client):  # type: ignore[no-untyped-def
         rows = s.query(AE).filter_by(workspace_id=ws["id"]).order_by(AE.timestamp, AE.id).all()
     full = [
         {
+            "id": r.id,
+            "case_id": r.case_id,
+            "reason": r.reason,
+            "request_id": r.request_id,
+            "trace_id": r.trace_id,
             "workspace_id": r.workspace_id,
             "actor": r.actor,
             "action": r.action,
@@ -116,8 +121,8 @@ def test_cross_case_idor_returns_404(client):  # type: ignore[no-untyped-def]
         ).status_code
         == 404
     )
-    # Bob's list is empty: no IDOR via enumeration.
-    assert client.get(f"/api/v1/workspaces/{ws['id']}/cases", headers=B).json()["items"] == []
+    # Unauthorized workspace enumeration is an explicit denial, not corpus absence.
+    assert client.get(f"/api/v1/workspaces/{ws['id']}/cases", headers=B).status_code == 404
 
 
 def test_revoked_membership_loses_access_and_viewer_is_gated(client):  # type: ignore[no-untyped-def]
@@ -177,4 +182,4 @@ def test_workspace_isolation_between_tenants(client):  # type: ignore[no-untyped
     ws_b, _ = _bootstrap(client, B)
     assert ws_a["id"] != ws_b["id"]
     # Alice cannot list Bob's workspace cases (she has no membership there).
-    assert client.get(f"/api/v1/workspaces/{ws_b['id']}/cases", headers=A).json()["items"] == []
+    assert client.get(f"/api/v1/workspaces/{ws_b['id']}/cases", headers=A).status_code == 404

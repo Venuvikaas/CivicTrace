@@ -1,91 +1,65 @@
-"""Worker entrypoint: Dramatiq actor-based stage dispatch with Redis broker.
-
-Consumes processing jobs from a Redis-backed Dramatiq queue, executes stages
-in the sandboxed processing pipeline, and records outcomes. Falls back to
-in-process execution when Dramatiq/Redis are unavailable (degraded mode).
-"""
+"""Processing consumer. Delivery/lease maintenance is a separate dispatcher service."""
 
 from __future__ import annotations
 
 import os
+import signal
 import sys
 from pathlib import Path
+from threading import Event
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-
-os.environ.setdefault("AUTH_MODE", "fake")
 
 
 def main() -> None:
     try:
-        import dramatiq
-        from dramatiq.brokers.redis import RedisBroker
-        from dramatiq.results import Results
-        from dramatiq.results.backends import RedisBackend
-    except ImportError:
-        print("[worker] dramatiq not installed — running in degraded in-process mode")
-        _run_degraded()
-        return
+        _run()
+    except Exception:
+        print("[worker] unavailable; details withheld", flush=True)
+        raise SystemExit(1) from None
 
-    redis_url = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-    # Dramatiq ships no type hints for its broker/result factories; these
-    # two calls are the entire untyped third-party boundary in this module.
-    broker = RedisBroker(url=redis_url)  # type: ignore[no-untyped-call]
-    result_backend = RedisBackend(url=redis_url)
-    broker.add_middleware(Results(backend=result_backend))  # type: ignore[no-untyped-call]
+
+def _run() -> None:
+    import dramatiq
+    from dramatiq.results import Results
+    from dramatiq.results.backends import RedisBackend
+    from sqlalchemy import text
+
+    from civictrace.infrastructure.auth_config import auth_settings
+    from civictrace.infrastructure.delivery_broker import queue_publisher
+    from civictrace.infrastructure.worker_db import worker_sessions
+
+    auth_settings()
+    with worker_sessions()() as session:
+        session.execute(
+            text("SELECT 1")
+        )  # Validate the existing restricted runtime; no schema init.
+    publisher = queue_publisher()
+    publisher.client.ping()
+    broker = publisher.broker
+    results = Results(backend=RedisBackend(client=publisher.client))  # type: ignore[no-untyped-call]
+    broker.add_middleware(results)
     dramatiq.set_broker(broker)
-
     from civictrace.workers.actors import register_actors
 
     register_actors(broker)
-
     worker = dramatiq.Worker(broker, worker_threads=4)
+    stopping = Event()
+
+    def shutdown(signum: int, frame: object) -> None:
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
     worker.start()
-    print(f"[worker] started (pid={os.getpid()}) — waiting for jobs on {redis_url}")
-
+    print(f"[worker] started (pid={os.getpid()})", flush=True)
     try:
-        import signal
-
-        def _shutdown(signum: int, frame: object) -> None:
-            print(f"[worker] received signal {signum}, shutting down...")
-            worker.stop()
-            sys.exit(0)
-
-        signal.signal(signal.SIGTERM, _shutdown)
-        signal.signal(signal.SIGINT, _shutdown)
-    except (AttributeError, ValueError):
-        pass
-
-    import time
-
-    while True:
-        time.sleep(1)
-
-
-def _run_degraded() -> None:
-    """Degraded mode: poll the outbox table for pending jobs."""
-    import time
-
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
-
-    db_url = os.environ.get("DATABASE_URL", "sqlite:///./civictrace.db")
-    engine = create_engine(db_url)
-    factory = sessionmaker(bind=engine)
-
-    print("[worker] degraded mode — polling outbox every 5s")
-    while True:
-        try:
-            with factory() as session:
-                from civictrace.application.ingest import dispatch_pending_outbox
-
-                dispatched = dispatch_pending_outbox(session, publish=lambda *a: None)
-                if dispatched:
-                    print(f"[worker] dispatched {dispatched} jobs")
-        except Exception as e:
-            print(f"[worker] poll error: {e}")
-        time.sleep(5)
+        while not stopping.wait(1):
+            pass
+    finally:
+        worker.stop(timeout=60_000)
+        broker.close()
 
 
 if __name__ == "__main__":

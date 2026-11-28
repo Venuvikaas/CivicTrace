@@ -46,6 +46,12 @@ def _ctx(principal: Principal, workspace_id: str, case_id: str) -> ActorContext:
 
 
 def _processing_error(request: Request, e: ProcessingError) -> JSONResponse:
+    if e.code in {"sandbox_unavailable", "sandbox_image_required", "sandbox_host_unsupported"}:
+        return problem(503, e.code, "Strict processing isolation is unavailable.", _cid(request))
+    if e.code in {"processing_in_progress", "sandbox_stale_result"}:
+        return problem(
+            409, e.code, "Processing generation changed; reload before retry.", _cid(request)
+        )
     return problem(422, e.code, str(e), _cid(request))
 
 

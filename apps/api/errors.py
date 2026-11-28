@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from collections.abc import Sequence
@@ -15,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from apps.api.logging import new_correlation_id
 from apps.api.metrics import record_request
+from civictrace.domain.integrity import IntegrityError
 
 log = logging.getLogger("civictrace.api")
 
@@ -40,6 +42,11 @@ def problem(
 
 
 def install_problem_handlers(app: FastAPI) -> None:
+    @app.exception_handler(IntegrityError)
+    async def integrity_handler(request: Request, exc: IntegrityError) -> JSONResponse:
+        cid = getattr(request.state, "correlation_id", new_correlation_id())
+        return problem(exc.status, exc.code, str(exc), cid)
+
     @app.exception_handler(StarletteHTTPException)
     async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         cid = getattr(request.state, "correlation_id", new_correlation_id())
@@ -60,17 +67,23 @@ def install_problem_handlers(app: FastAPI) -> None:
 
     @app.middleware("http")
     async def correlation_middleware(request: Request, call_next: Any) -> Any:
-        cid = request.headers.get("x-correlation-id") or new_correlation_id()
+        supplied = request.headers.get("x-correlation-id", "")
+        cid = supplied if re.fullmatch(r"[A-Za-z0-9._:-]{1,64}", supplied) else new_correlation_id()
         request.state.correlation_id = cid
         start = time.perf_counter()
         response = await call_next(request)
         response.headers["x-correlation-id"] = cid
         elapsed_ms = int((time.perf_counter() - start) * 1000)
+        # FastAPI 0.165 keeps include_router prefixes on the effective
+        # route context. The scope's route can be the original APIRoute.
+        effective_route = request.scope.get("fastapi", {}).get("effective_route_context")
         route = request.scope.get("route")
         # Unmatched (404) paths normalize to a constant label: recording the
         # raw URL path would let arbitrary attacker-controlled URLs create
         # unbounded metric keys. Method/status stay distinct per row.
-        route_path = getattr(route, "path", None) or "unmatched"
+        route_path = (
+            getattr(effective_route, "path", None) or getattr(route, "path", None) or "unmatched"
+        )
         record_request(request.method, route_path, response.status_code, elapsed_ms)
         log.info(
             "%s %s -> %s (%sms)",

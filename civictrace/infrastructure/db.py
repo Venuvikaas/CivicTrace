@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -26,8 +26,19 @@ def get_engine(url: str):  # type: ignore[no-untyped-def]
         # concurrent requests. A regular pool gives each thread its own
         # connection instead.
         return create_engine(url, connect_args={"check_same_thread": False})
-    return create_engine(url, pool_pre_ping=True)
+    from civictrace.infrastructure.postgres_context import check_role
+
+    engine = create_engine(url, pool_pre_ping=True)
+    event.listen(engine, "connect", lambda dbapi, record: check_role(dbapi, "ct_runtime"))
+    return engine
 
 
 def session_factory(url: str | None = None) -> sessionmaker[Session]:
-    return sessionmaker(bind=get_engine(url or settings.database_url), expire_on_commit=False)
+    from civictrace.infrastructure.postgres_context import RlsSession
+
+    selected = url or settings.database_url
+    return sessionmaker(
+        bind=get_engine(selected),
+        expire_on_commit=False,
+        class_=RlsSession if selected.startswith("postgresql") else Session,
+    )

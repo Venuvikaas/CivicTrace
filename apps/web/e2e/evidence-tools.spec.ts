@@ -1,11 +1,37 @@
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+// Current P1 controls return no selected proof/control in this provisional fixture.
 
-/* Evidence-tools slice: stubbed API journey across the five Case Ledger
- * evidence routes. No external services are used. Screenshots are written to
+/* Evidence-tools slice: explicitly stubbed UI regression across the five
+ * Case Ledger evidence routes, not live-backend evidence. Screenshots are written to
  * the ignored `test-results/evidence-shots` directory for manual review.
  */
+
+const reconciliationInputs = {
+  permitted: {
+    raw: "1200 m", source_version_id: "ver-1", target_type: "region",
+    target_id: "reg-1", verification: "extracted_unverified",
+  },
+  invoiced: {
+    raw: "1260 m", source_version_id: "ver-invoice", target_type: "region",
+    target_id: "reg-invoice", verification: "extracted_unverified",
+  },
+};
+const provisionalComputation = {
+  id: "computation-1", claim_id: "claim-1", claim_version_id: "cv-1",
+  recipe_id: "recipe-quantity", state: "provisional", inputs: reconciliationInputs,
+  outputs: { delta: "60", delta_unit: "m", exceeds_tolerance: true },
+  tolerance: { absolute: "10", precedence: "absolute_first", rounding: "ROUND_HALF_UP" },
+  assumptions: ["Absolute tolerance 10 in the permitted quantity unit."],
+  warnings: [],
+  provisional_reasons: [
+    "permitted: required input is unverified extraction",
+    "invoiced: required input is unverified extraction",
+    "permitted: no confirmed controlling source (missing)",
+  ],
+  result_digest: "d".repeat(64), code_version: "reconcile-v1", supersedes_id: null,
+};
 
 function buildOnePagePdf(): Uint8Array {
   const enc = new TextEncoder();
@@ -47,7 +73,7 @@ function buildOnePagePdf(): Uint8Array {
   return out;
 }
 
-async function stubEvidenceApi(page: Page): Promise<void> {
+async function stubEvidenceApi(page: Page): Promise<string[]> {
   await page.addInitScript(() => {
     window.localStorage.setItem("civictrace.workspaceId", "ws-e2e");
   });
@@ -56,13 +82,28 @@ async function stubEvidenceApi(page: Page): Promise<void> {
     contentType: "application/json",
     body: JSON.stringify(body),
   });
+  const computations: Array<typeof provisionalComputation> = [];
+  const unexpectedRequests: string[] = [];
+  // Registered first so specific stubs take precedence. Never fall through to live API data.
+  await page.route(
+    (url) => url.pathname.startsWith("/api/v1/"),
+    async (route) => {
+      const request = `${route.request().method()} ${route.request().url()}`;
+      unexpectedRequests.push(request);
+      await route.fulfill(json({ code: "missing_ui_stub", detail: request }, 501));
+    },
+  );
+  for (const endpoint of ["evidence-verifications", "controlling-decisions"]) {
+    await page.route((url) => url.pathname === `/api/v1/cases/case-e2e/${endpoint}`,
+      (route) => route.fulfill(json({ items: [] })));
+  }
   await page.route(
     (url) => url.pathname === "/api/v1/ai/operations",
     async (route) => route.fulfill(json({ items: [{ operation: "candidate_evidence_link" }] })),
   );
 
   await page.route(
-    (url) => url.pathname === "/api/v1/cases/case-e2e/sources",
+    (url) => url.pathname === "/api/v1/cases/case-e2e/sources" && url.searchParams.get("workspace_id") === "ws-e2e",
     async (route) =>
       route.fulfill(
         json({
@@ -81,12 +122,19 @@ async function stubEvidenceApi(page: Page): Promise<void> {
               original_filename: "insurance-schedule.pdf",
               duplicate_of_artifact: true,
             },
+            {
+              id: "src-invoice",
+              source_type: "uploaded",
+              access_basis: "public record",
+              original_filename: "invoice.pdf",
+              duplicate_of_artifact: false,
+            },
           ],
         }),
       ),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/sources/src-1",
+    (url) => url.pathname === "/api/v1/sources/src-1" && url.searchParams.get("workspace_id") === "ws-e2e",
     async (route) =>
       route.fulfill(
         json({
@@ -119,7 +167,7 @@ async function stubEvidenceApi(page: Page): Promise<void> {
       }),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/sources/versions/ver-1/pages",
+    (url) => url.pathname === "/api/v1/sources/versions/ver-1/pages" && url.searchParams.get("workspace_id") === "ws-e2e",
     async (route) =>
       route.fulfill(
         json({
@@ -139,7 +187,7 @@ async function stubEvidenceApi(page: Page): Promise<void> {
       ),
   );
   await page.route(
-    (url) => url.pathname === "/api/v1/pages/page-1/regions",
+    (url) => url.pathname === "/api/v1/pages/page-1/regions" && url.searchParams.get("workspace_id") === "ws-e2e",
     async (route) =>
       route.fulfill(
         json({
@@ -149,11 +197,42 @@ async function stubEvidenceApi(page: Page): Promise<void> {
               kind: "text",
               bbox: [72, 72, 360, 120],
               effective_text: "Permitted quantity 1200 m",
+              raw_text: "Permitted quantity 1200 m",
+              normalized_text: "Permitted quantity 1200 m",
               confidence: 0.96,
+              needs_visual_verification: false,
             },
           ],
         }),
       ),
+  );
+
+  await page.route(
+    (url) => url.pathname === "/api/v1/sources/src-invoice" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({
+      id: "src-invoice",
+      versions: [{ id: "ver-invoice", version_no: 1, status: "accepted", processing_status: "succeeded" }],
+    })),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/sources/versions/ver-invoice/pages" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({ items: [{
+      id: "page-invoice", page_index: 0, label: "1", width_pt: 612, height_pt: 792,
+      rotation_deg: 0, readability: "ok", run_id: "run-invoice",
+    }] })),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/pages/page-invoice/regions" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({ items: [{
+      id: "reg-invoice", kind: "text", bbox: [72, 72, 360, 120],
+      raw_text: "1260 m", normalized_text: "1260 m", effective_text: "1260 m",
+      confidence: 0.96, needs_visual_verification: false,
+    }] })),
+  );
+  await page.route(
+    (url) => ["/api/v1/sources/versions/ver-1/tables", "/api/v1/sources/versions/ver-invoice/tables"].includes(url.pathname)
+      && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({ items: [] })),
   );
   await page.route(
     (url) => url.pathname === "/api/v1/sources/versions/ver-1/diagnostics",
@@ -222,7 +301,13 @@ async function stubEvidenceApi(page: Page): Promise<void> {
   );
 
   await page.route(
-    (url) => url.pathname === "/api/v1/contracts/contract-1/timeline",
+    (url) => url.pathname === "/api/v1/cases/case-e2e/contracts" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({ items: [
+      { id: "contract-1", identifier: "CTR-001", title: "Drainage works", status: "active" },
+    ] })),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/contracts/contract-1/timeline" && url.searchParams.get("workspace_id") === "ws-e2e",
     async (route) =>
       route.fulfill(
         json({
@@ -237,32 +322,48 @@ async function stubEvidenceApi(page: Page): Promise<void> {
             {
               id: "doc-a",
               source_version_id: "ver-1",
-              role: "base",
+              role: "original",
               asserted_effective_date: "2024-06-01",
             },
           ],
+          clauses: [],
           relationships: [
             {
               id: "rel-1",
-              earlier: "earl0001",
-              later: "late0001",
-              status: "supersedes",
-              confidence: "high",
+              earlier: "ver-1",
+              later: "ver-2",
+              status: "proposed",
+              confidence: "exact",
+              applicability: { line_item: "LI-042", milestone: "M-04" },
             },
           ],
+          decisions: [],
         }),
       ),
   );
 
   await page.route(
-    (url) => url.pathname === "/api/v1/cases/case-e2e/computations",
-    async (route) =>
-      route.fulfill(
-        json({
-          state: "complete",
-          outputs: { delta: "60", delta_unit: "m", exceeds_tolerance: true },
-        }),
-      ),
+    (url) => url.pathname === "/api/v1/cases/case-e2e/claims" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({ items: [
+      { id: "claim-1", title: "Invoiced quantity exceeds permitted", version_no: 1, state: "evidence_gathering" },
+    ] })),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/claims/claim-1" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => route.fulfill(json({
+      id: "claim-1", case_id: "case-e2e", title: "Invoiced quantity exceeds permitted", version_no: 1,
+      versions: [{ id: "cv-1", version_no: 1, wording: "The invoiced quantity exceeds permitted." }],
+    })),
+  );
+  await page.route(
+    (url) => url.pathname === "/api/v1/cases/case-e2e/computations" && url.searchParams.get("workspace_id") === "ws-e2e",
+    async (route) => {
+      if (route.request().method() === "GET") return route.fulfill(json({ items: computations }));
+      expect(route.request().method()).toBe("POST");
+      const result = { ...provisionalComputation, id: `computation-${computations.length + 1}` };
+      computations.push(result);
+      return route.fulfill(json(result, 201));
+    },
   );
 
   await page.route(
@@ -290,6 +391,7 @@ async function stubEvidenceApi(page: Page): Promise<void> {
         }),
       ),
   );
+  return unexpectedRequests;
 }
 
 async function capture(page: Page, name: string): Promise<void> {
@@ -333,7 +435,9 @@ async function visitSearch(page: Page): Promise<void> {
 
 async function visitTimeline(page: Page): Promise<void> {
   await page.goto("/cases/case-e2e/timeline");
-  await page.getByPlaceholder("contract id").fill("contract-1");
+  await page.getByRole("combobox", { name: "Contract", exact: true }).selectOption("contract-1");
+  await expect(page.getByRole("combobox", { name: "Contract", exact: true })).toHaveValue("contract-1");
+  await expect(page.getByRole("option", { name: "CTR-001 — Drainage works (active)" })).toHaveCount(1);
   await page.getByRole("button", { name: "Load timeline" }).click();
   await expect(page.getByTestId("timeline-message")).toContainText(
     "case case-e2e: 2 version(s), 1 relationship(s)",
@@ -341,22 +445,62 @@ async function visitTimeline(page: Page): Promise<void> {
   const records = page.getByTestId(/timeline-document-/);
   await expect(records).toHaveCount(2);
   await expect(records.first()).toHaveAttribute("data-testid", "timeline-document-doc-b");
+  await expect(records.first()).toContainText("effective 2025-01-15");
+  await expect(records.last()).toContainText("effective 2024-06-01");
+  const relationships = page.getByTestId("timeline-relationships");
+  await expect(relationships.getByText("proposed", { exact: true })).toBeVisible();
+  await expect(relationships).toContainText("requires human review");
+  await expect(relationships).toContainText('"line_item":"LI-042"');
+  await expect(relationships.getByText("confirmed", { exact: true })).toHaveCount(0);
 }
 
 async function visitReconcile(page: Page): Promise<void> {
   await page.goto("/cases/case-e2e/reconcile");
-  await page.getByLabel("claim id").fill("claim-1");
-  await page.getByLabel("claim version id").fill("cv-1");
+  await expect(page.getByRole("button", { name: "Run quantity variance" })).toBeDisabled();
+  await page.getByLabel("claim id", { exact: true }).selectOption("claim-1");
+  await page.getByLabel("claim version id", { exact: true }).selectOption("cv-1");
+  for (const role of ["permitted", "invoiced"] as const) {
+    const input = reconciliationInputs[role];
+    await page.getByLabel(`${role} source`, { exact: true }).selectOption(role === "permitted" ? "src-1" : "src-invoice");
+    await page.getByLabel(`${role} source version`, { exact: true }).selectOption(input.source_version_id);
+    await page.getByLabel(`${role} page`, { exact: true }).selectOption(role === "permitted" ? "page-1" : "page-invoice");
+    await page.getByLabel(`${role} citation target`, { exact: true }).selectOption(`region:${input.target_id}`);
+  }
+  await expect(page.getByLabel("permitted", { exact: true })).toHaveValue("Permitted quantity 1200 m");
+  await page.getByLabel("permitted", { exact: true }).fill("1200 m");
+  await expect(page.getByLabel("invoiced", { exact: true })).toHaveValue("1260 m");
+  const submitted = page.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/cases/case-e2e/computations",
+  );
   await page.getByRole("button", { name: "Run quantity variance" }).click();
+  const request = await submitted;
+  expect(new URL(request.url()).searchParams.get("workspace_id")).toBe("ws-e2e");
+  expect(request.postDataJSON()).toEqual({
+    recipe_key: "quantity_permitted_vs_invoiced", claim_id: "claim-1", claim_version_id: "cv-1",
+    inputs: reconciliationInputs,
+    tolerance: provisionalComputation.tolerance,
+    assumptions: provisionalComputation.assumptions,
+  });
   await expect(page.getByTestId("reconcile-message")).toContainText(
-    "complete: delta 60 m, exceeds=true",
+    "provisional: delta 60 m, exceeds=true",
   );
   await expect(page.getByTestId("reconcile-delta")).toHaveText("60 m");
+  await expect(page.getByTestId("reconcile-output").getByText("provisional", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("reconcile-output").getByText("complete", { exact: true })).toHaveCount(0);
+  for (const reason of provisionalComputation.provisional_reasons) {
+    await expect(page.getByTestId("reconcile-provisional-reasons")).toContainText(reason);
+  }
+  await expect(page.getByTestId("reconcile-provenance")).toContainText("region / reg-1");
+  await expect(page.getByTestId("reconcile-provenance")).toContainText("region / reg-invoice");
+  await expect(page.getByTestId("reconcile-provenance")).toContainText("extracted_unverified");
+  await page.getByText("Inspect saved inputs, tolerance, assumptions, and digest", { exact: true }).click();
+  const saved = JSON.parse(await page.getByTestId("reconcile-saved-details").innerText());
+  expect(saved).toMatchObject({ ...provisionalComputation, id: await page.getByLabel("saved computation").inputValue() });
 }
 
-test("evidence tools journey renders at desktop and mobile widths", async ({ page }) => {
+test("stubbed evidence tools journey renders at desktop and mobile widths", async ({ page }) => {
   test.setTimeout(180000);
-  await stubEvidenceApi(page);
+  const unexpectedRequests = await stubEvidenceApi(page);
 
   await page.setViewportSize({ width: 1440, height: 1000 });
   await visitSources(page);
@@ -381,4 +525,5 @@ test("evidence tools journey renders at desktop and mobile widths", async ({ pag
   await capture(page, "mobile-timeline");
   await visitReconcile(page);
   await capture(page, "mobile-reconcile");
+  expect(unexpectedRequests, "All API traffic must use explicit UI stubs").toEqual([]);
 });

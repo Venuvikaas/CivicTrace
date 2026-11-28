@@ -7,6 +7,7 @@ import struct
 from pathlib import Path
 
 from tests.conftest import TestingSession, headers_for
+from tests.evidence_fixtures import verify_input
 
 A = headers_for("alice-p9")
 B = headers_for("bob-p9")
@@ -607,11 +608,29 @@ def test_no_model_manual_workflow_unaffected(client, store_dir):  # type: ignore
         headers=A,
     )
     assert link.status_code == 201
+    proof = verify_input(
+        client,
+        ws,
+        case,
+        A,
+        {
+            "source_version_id": contract["version_id"],
+            "target_type": "region",
+            "target_id": regions[0]["id"],
+            "raw": regions[0]["raw_text"],
+        },
+        visually_verified=True,
+    )
     confirmed = client.post(
         f"/api/v1/links/{link.json()['id']}/confirm?workspace_id={ws}&case_id={case}",
-        json={"reason": "human review"},
+        json={
+            "reason": "human review",
+            "verification_id": proof["verification_id"],
+            "visual_verified": True,
+        },
         headers=A,
     )
+    assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["status"] == "confirmed"
 
 

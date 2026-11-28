@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import ClaimDetailPage from "./page";
 
@@ -152,7 +152,8 @@ const REQUIREMENTS = {
   ],
 };
 
-const READINESS = { unmet_gates: ["no confirmed evidence links on the current version"] };
+const READINESS = { unmet_gates: ["no confirmed evidence links on the current version"], ready: false,
+  review_status: { material_digest: "current-material", snapshot_id: null, quorum: { required: 2, eligible: 0, reviewers: [] } } };
 
 const REGIONS: Record<string, object> = {
   "reg-1": {
@@ -175,8 +176,9 @@ const REGIONS: Record<string, object> = {
   },
 };
 
-function setup(opts: { claimStatus?: number; failPropose?: boolean } = {}) {
+function setup(opts: { claimStatus?: number; failPropose?: boolean; verificationError?: string; missingSchema?: boolean; staleConfirm?: boolean } = {}) {
   const links: LinkRow[] = [];
+  const verifications: Record<string, unknown>[] = [];
   let n = 0;
   const fetchMock = vi.fn(async (rawUrl: string, init?: RequestInit) => {
     const url = String(rawUrl);
@@ -187,7 +189,19 @@ function setup(opts: { claimStatus?: number; failPropose?: boolean } = {}) {
       return ok(CLAIM);
     }
     if (url.includes("/api/v1/claims/claim-1/requirements")) return ok(REQUIREMENTS);
-    if (url.includes("/api/v1/claims/claim-1/readiness")) return ok(READINESS);
+    if (url.includes("/api/v1/claims/claim-1/readiness")) return opts.missingSchema
+      ? err(503, "integrity_schema_required", "P1 schema required.") : ok(READINESS);
+    if (url.includes("/cases/case-1/evidence-verifications")) {
+      if (opts.missingSchema) return err(503, "integrity_schema_required", "P1 schema required.");
+      if (method === "POST") {
+        if (opts.verificationError) return err(409, opts.verificationError, "Extraction changed; verify again.");
+        const record = { ...body, id: "verification-1", current: true, reviewer_id: "actual-reviewer", created_at: "2026-10-29T10:00:00Z" };
+        verifications.push(record);
+        return ok(record);
+      }
+      const targetId = new URL(url, "http://test").searchParams.get("target_id");
+      return ok({ items: verifications.filter((item) => item.target_id === targetId) });
+    }
     if (url.includes("/api/v1/templates?")) return ok(TEMPLATES);
     if (url.includes("/api/v1/cases/case-1/sources")) {
       return ok({ items: [{ id: "src-1", source_type: "uploaded", original_filename: "scan.pdf" }] });
@@ -219,8 +233,12 @@ function setup(opts: { claimStatus?: number; failPropose?: boolean } = {}) {
       if (!String(body.reason ?? "").trim()) {
         return err(422, "invalid_confirmation", "confirmation requires a reason");
       }
+      if (opts.staleConfirm) {
+        verifications.forEach((record) => { record.current = false; record.unmet_reason = "stale_verification"; });
+        return err(409, "stale_verification", "Target processing changed.");
+      }
       const meta = REGIONS[row.target_id] as { confidence?: number } | undefined;
-      if ((meta?.confidence ?? 1) < 0.5 && !body.visual_verified) {
+      if ((meta?.confidence ?? 1) < 0.8 && (!body.visual_verified || !verifications.some((record) => record.id === body.verification_id && record.visually_verified === true && record.target_id === row.target_id))) {
         return err(422, "visual_verification_required", "low-confidence extraction must be visually verified before confirm");
       }
       row.status = "confirmed";
@@ -258,7 +276,7 @@ function setup(opts: { claimStatus?: number; failPropose?: boolean } = {}) {
   });
   vi.stubGlobal("fetch", fetchMock);
   render(<ClaimDetailPage />);
-  return { links };
+  return { links, fetchMock };
 }
 
 afterEach(() => {
@@ -281,6 +299,8 @@ describe("ClaimDetailPage (T3)", () => {
     expect(absent).toContain("not a finding that the item does not exist");
     expect(absent).not.toMatch(/^(the item )?does not exist/i);
     expect(screen.getByText("no confirmed evidence links on the current version")).toBeDefined();
+    expect(screen.getByTestId("review-material-status").textContent).toContain("current-material");
+    expect(screen.getByTestId("review-quorum").textContent).toBe("Eligible distinct reviewers: 0 / 2 required");
     expect(screen.getByTestId("links-empty")).toBeDefined();
   });
 
@@ -369,7 +389,7 @@ describe("ClaimDetailPage (T3)", () => {
   });
 
   test("low-confidence links stay visibly low-confidence and gate confirmation", async () => {
-    setup();
+    const { fetchMock } = setup();
     await screen.findByTestId("viewer-stub");
     fireEvent.click(screen.getByTestId("stub-select-low"));
     await screen.findByTestId("link-candidate");
@@ -384,12 +404,59 @@ describe("ClaimDetailPage (T3)", () => {
     const confirmBtn = screen.getByTestId("link-confirm-lnk-1") as HTMLButtonElement;
     expect(confirmBtn.disabled).toBe(true);
     fireEvent.click(screen.getByTestId("link-visual-lnk-1"));
+    expect((screen.getByTestId("link-confirm-lnk-1") as HTMLButtonElement).disabled).toBe(true);
+    const verificationForm = within(screen.getByLabelText("lnk-1 value verification"));
+    await waitFor(() => expect((verificationForm.getByLabelText("lnk-1 confirmed value") as HTMLInputElement).value).toBe("faint stamp"));
+    fireEvent.change(verificationForm.getByLabelText("lnk-1 verification reason"), { target: { value: "Read exact stamp" } });
+    fireEvent.click(verificationForm.getByLabelText("lnk-1 visually inspected"));
+    await act(async () => { fireEvent.click(verificationForm.getByRole("button", { name: "Create value verification" })); });
+    await verificationForm.findByRole("option", { name: /verification-1 · current/ });
+    expect((screen.getByTestId("link-confirm-lnk-1") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(verificationForm.getByLabelText("lnk-1 verification"), { target: { value: "verification-1" } });
     expect((screen.getByTestId("link-confirm-lnk-1") as HTMLButtonElement).disabled).toBe(false);
     fireEvent.change(screen.getByTestId("link-reason-lnk-1"), { target: { value: "visually checked the stamp" } });
     await act(async () => {
       fireEvent.click(screen.getByTestId("link-confirm-lnk-1"));
     });
     await waitFor(() => expect(screen.getByTestId("link-status-lnk-1").textContent).toBe("confirmed"));
+    const confirmation = fetchMock.mock.calls.find(([url, init]) => url.includes("/confirm") && init?.method === "POST");
+    expect(JSON.parse(String(confirmation?.[1]?.body))).toEqual({ reason: "visually checked the stamp", visual_verified: true, verification_id: "verification-1" });
+  });
+
+  test("missing P1 schema keeps the dossier and source browser readable while blocking confirmation", async () => {
+    setup({ missingSchema: true });
+    await screen.findByTestId("viewer-stub");
+    expect(screen.getByTestId("claim-title")).toBeDefined();
+    expect(screen.getByTestId("review-material-status").textContent).toContain("P1 material integrity unavailable / legacy");
+    fireEvent.click(screen.getByTestId("stub-select"));
+    await act(async () => { fireEvent.click(screen.getByTestId("link-propose")); });
+    await screen.findByTestId("link-lnk-1");
+    expect((screen.getByTestId("link-confirm-lnk-1") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("link-status-lnk-1").textContent).toBe("proposed");
+  });
+
+  test("server-rejected stale verification cannot confirm a low-confidence link and is refreshed as stale", async () => {
+    setup({ staleConfirm: true });
+    await screen.findByTestId("viewer-stub");
+    fireEvent.click(screen.getByTestId("stub-select-low"));
+    await act(async () => { fireEvent.click(screen.getByTestId("link-propose")); });
+    await screen.findByTestId("link-lnk-1");
+    const form = within(screen.getByLabelText("lnk-1 value verification"));
+    await waitFor(() => expect((form.getByLabelText("lnk-1 confirmed value") as HTMLInputElement).value).toBe("faint stamp"));
+    fireEvent.change(form.getByLabelText("lnk-1 verification reason"), { target: { value: "Read stamp" } });
+    fireEvent.click(form.getByLabelText("lnk-1 visually inspected"));
+    await act(async () => { fireEvent.click(form.getByRole("button", { name: "Create value verification" })); });
+    await form.findByRole("option", { name: /verification-1 · current/ });
+    fireEvent.change(form.getByLabelText("lnk-1 verification"), { target: { value: "verification-1" } });
+    fireEvent.click(screen.getByTestId("link-visual-lnk-1"));
+    fireEvent.change(screen.getByTestId("link-reason-lnk-1"), { target: { value: "Review exact stamp" } });
+    await act(async () => { fireEvent.click(screen.getByTestId("link-confirm-lnk-1")); });
+    await screen.findByText("stale_verification: Target processing changed.");
+    const stale = await form.findByRole("option", { name: /verification-1 · stale/ }) as HTMLOptionElement;
+    expect(stale.disabled).toBe(true);
+    expect((form.getByLabelText("lnk-1 verification") as HTMLSelectElement).value).toBe("");
+    expect(screen.getByTestId("link-status-lnk-1").textContent).toBe("proposed");
+    expect(screen.queryByTestId("link-message-lnk-1")).toBeNull();
   });
 
   test("propose validation failure shows the error and adds no link", async () => {

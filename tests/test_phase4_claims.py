@@ -3,7 +3,12 @@ records/assignments, manual citations, readiness gates."""
 
 from __future__ import annotations
 
+import pytest
+
 from tests.conftest import TestingSession, headers_for
+from tests.evidence_fixtures import verify_input
+
+pytestmark = pytest.mark.usefixtures("store_dir")
 
 A = headers_for("alice-p4")
 B = headers_for("bob-p4")
@@ -418,11 +423,29 @@ def test_confirm_reject_and_low_confidence_gate(client):  # type: ignore[no-unty
         },
         headers=A,
     ).json()
+    proof = verify_input(
+        client,
+        ws,
+        case,
+        A,
+        {
+            "source_version_id": fin["version_id"],
+            "target_type": "region",
+            "target_id": regions[0]["id"],
+            "raw": regions[0]["raw_text"],
+        },
+        visually_verified=True,
+    )
     confirmed = client.post(
         f"/api/v1/links/{l1['id']}/confirm?workspace_id={ws}&case_id={case}",
-        json={"reason": "matches rendered page"},
+        json={
+            "reason": "matches rendered page",
+            "verification_id": proof["verification_id"],
+            "visual_verified": True,
+        },
         headers=A,
     )
+    assert confirmed.status_code == 200, confirmed.text
     assert confirmed.json()["status"] == "confirmed"
     assert (
         client.post(
@@ -430,7 +453,7 @@ def test_confirm_reject_and_low_confidence_gate(client):  # type: ignore[no-unty
             json={"reason": "twice"},
             headers=A,
         ).status_code
-        == 422
+        == 409
     )
     rejected = client.post(
         f"/api/v1/links/{l2['id']}/reject?workspace_id={ws}&case_id={case}",
@@ -439,8 +462,9 @@ def test_confirm_reject_and_low_confidence_gate(client):  # type: ignore[no-unty
     )
     assert rejected.json()["status"] == "rejected"
 
-    # Low-confidence scan region: confirm requires explicit visual verification.
-    sfin, _ = _upload(client, ws, case, A, SCAN_PDF, "application/pdf", "s.pdf", "low")
+    # Low-confidence scan region: a caller flag alone cannot confirm evidence.
+    scan = SCAN_PDF.replace(b"%%EOF", b"TABLE: LI-042 | 1200 m\n%%EOF")
+    sfin, _ = _upload(client, ws, case, A, scan, "application/pdf", "s.pdf", "low")
     sregions, _ = _regions(client, ws, sfin["version_id"], A)
     assert sregions[0]["needs_visual_verification"] is True
     low = client.post(
@@ -460,11 +484,50 @@ def test_confirm_reject_and_low_confidence_gate(client):  # type: ignore[no-unty
     )
     assert blocked.status_code == 422
     assert blocked.json()["code"] == "visual_verification_required"
-    verified = client.post(
+    flag_only = client.post(
         f"/api/v1/links/{low['id']}/confirm?workspace_id={ws}&case_id={case}",
         json={"reason": "visually checked against scan", "visual_verified": True},
         headers=A,
     )
+    assert flag_only.status_code == 422
+    assert flag_only.json()["code"] == "visual_verification_required"
+    # The heuristic OCR region is blank: transcribe and accept it before value verification.
+    correction = client.post(
+        f"/api/v1/regions/{sregions[0]['id']}/corrections?workspace_id={ws}&case_id={case}",
+        json={"proposed_text": "1200 m", "reason": "Transcribed synthetic scan quantity"},
+        headers=A,
+    )
+    assert correction.status_code == 200, correction.text
+    accepted = client.post(
+        f"/api/v1/corrections/{correction.json()['id']}/accept?workspace_id={ws}&case_id={case}",
+        json={"reason": "Checked against synthetic source quantity"},
+        headers=A,
+    )
+    assert accepted.status_code == 200, accepted.text
+    citation = verify_input(
+        client,
+        ws,
+        case,
+        A,
+        {
+            "source_version_id": sfin["version_id"],
+            "target_type": "region",
+            "target_id": sregions[0]["id"],
+            "raw": "1200 m",
+        },
+        visually_verified=True,
+        correction_annotation_id=correction.json()["id"],
+    )
+    verified = client.post(
+        f"/api/v1/links/{low['id']}/confirm?workspace_id={ws}&case_id={case}",
+        json={
+            "reason": "visually checked against scan",
+            "visual_verified": True,
+            "verification_id": citation["verification_id"],
+        },
+        headers=A,
+    )
+    assert verified.status_code == 200, verified.text
     assert verified.json()["status"] == "confirmed"
 
 

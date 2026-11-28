@@ -111,7 +111,24 @@ def _cell(client, ws, version_id, headers, value):  # type: ignore[no-untyped-de
     raise AssertionError(f"cell {value} not found")
 
 
-def _ready(client, ws, case):  # type: ignore[no-untyped-def]
+def _verification(client, ws, case, version_id, cell, headers):  # type: ignore[no-untyped-def]
+    verified = client.post(
+        f"/api/v1/cases/{case}/evidence-verifications?workspace_id={ws}",
+        json={
+            "source_version_id": version_id,
+            "target_type": "table_cell",
+            "target_id": cell["id"],
+            "confirmed_value": cell["normalized_value"],
+            "reason": "checked exact rendered cell",
+            "visually_verified": True,
+        },
+        headers=headers,
+    )
+    assert verified.status_code == 201, verified.text
+    return verified.json()["id"]
+
+
+def _ready(client, ws, case, *, editor_headers=None):  # type: ignore[no-untyped-def]
     """Full evidence pipeline through ready_for_challenge. Returns ids."""
     client.post(f"/api/v1/packs/seed?workspace_id={ws}", headers=A)
     client.post(f"/api/v1/recipes/seed?workspace_id={ws}", headers=A)
@@ -133,6 +150,18 @@ def _ready(client, ws, case):  # type: ignore[no-untyped-def]
         headers=A,
     ).json()
     claim_id, vid = claim["id"], claim["versions"][0]["id"]
+    if editor_headers is not None:
+        edited = client.post(
+            f"/api/v1/claims/{claim_id}/versions?workspace_id={ws}&case_id={case}",
+            json={
+                "expected_version_no": 1,
+                "wording": "The quantity remains under review.",
+                "reason": "current-version editor check",
+            },
+            headers=editor_headers,
+        )
+        assert edited.status_code == 201, edited.text
+        vid = edited.json()["id"]
     reqs = client.get(
         f"/api/v1/claims/{claim_id}/requirements?workspace_id={ws}", headers=A
     ).json()["items"]
@@ -150,6 +179,17 @@ def _ready(client, ws, case):  # type: ignore[no-untyped-def]
         assert r.status_code == 200, r.text
     amend_cell = _cell(client, ws, amend["version_id"], A, "1200 m")
     invoice_cell = _cell(client, ws, invoice["version_id"], A, "1260 m")
+    verifications = {
+        amend["version_id"]: _verification(client, ws, case, amend["version_id"], amend_cell, A),
+        invoice["version_id"]: _verification(
+            client,
+            ws,
+            case,
+            invoice["version_id"],
+            invoice_cell,
+            A,
+        ),
+    }
     links = []
     for version_id, cell_id in (
         (amend["version_id"], amend_cell["id"]),
@@ -167,24 +207,34 @@ def _ready(client, ws, case):  # type: ignore[no-untyped-def]
         ).json()
         confirmed = client.post(
             f"/api/v1/links/{link['id']}/confirm?workspace_id={ws}&case_id={case}",
-            json={"reason": "matches rendered page"},
+            json={
+                "reason": "matches rendered page",
+                "visual_verified": True,
+                "verification_id": verifications[version_id],
+            },
             headers=A,
         )
         assert confirmed.status_code == 200, confirmed.text
         links.append(link["id"])
-    for role, version_id in (
-        ("permitted", amend["version_id"]),
-        ("invoiced", invoice["version_id"]),
+    for role, version_id, cell in (
+        ("permitted", amend["version_id"], amend_cell),
+        ("invoiced", invoice["version_id"], invoice_cell),
     ):
         decided = client.post(
             f"/api/v1/controlling-decisions?workspace_id={ws}&case_id={case}",
             json={
                 "claim_id": claim_id,
+                "claim_version_id": vid,
                 "input_role": role,
                 "scope_label": f"{role} LI-042",
-                "dimensions": {},
+                "dimensions": {"line_item": "LI-042"},
                 "candidate_version_ids": [version_id],
                 "selected_version_id": version_id,
+                "selected_target": {
+                    "target_type": "table_cell",
+                    "target_id": cell["id"],
+                    "verification_id": verifications[version_id],
+                },
                 "reason": f"reviewer: {role} source",
             },
             headers=A,
@@ -205,6 +255,7 @@ def _ready(client, ws, case):  # type: ignore[no-untyped-def]
                     "target_type": "table_cell",
                     "target_id": amend_cell["id"],
                     "verification": "extracted_verified",
+                    "verification_id": verifications[amend["version_id"]],
                 },
                 "invoiced": {
                     "raw": "1260 m",
@@ -212,6 +263,7 @@ def _ready(client, ws, case):  # type: ignore[no-untyped-def]
                     "target_type": "table_cell",
                     "target_id": invoice_cell["id"],
                     "verification": "extracted_verified",
+                    "verification_id": verifications[invoice["version_id"]],
                 },
             },
         },
@@ -599,7 +651,7 @@ def test_concurrent_reviewers_single_decision(client, store_dir):  # type: ignor
         json={"decision": "challenge_approved", "reason": "reviewer: disagree"},
         headers=B,
     )
-    assert second.status_code == 422  # snapshot already decided
+    assert second.status_code == 409  # one immutable decision per principal/snapshot
 
 
 def test_alternative_and_wording_gates(client, store_dir):  # type: ignore[no-untyped-def]

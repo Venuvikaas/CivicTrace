@@ -1,0 +1,10 @@
+{
+  "test_real_worker_death_after_p0/lease-timing.json": {
+    "actual_wait_seconds": 85.98777087500002,
+    "recovery_after_expiry_seconds": 0.884568
+  },
+  "test_real_redis_loss_rearmed_b0/redelivery-timing.json": {
+    "actual_wait_seconds": 65.77342284099996,
+    "sql_delay_seconds": 62.39899
+  }
+}

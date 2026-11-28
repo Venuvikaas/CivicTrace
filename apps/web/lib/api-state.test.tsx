@@ -8,6 +8,11 @@ function problemError(status: number, code: string, detail: string): ApiError {
 }
 
 describe("ApiErrorView", () => {
+  test("proxy/server failures include actionable startup help", () => {
+    render(<ApiErrorView error={problemError(500, "http_error", "Internal Server Error")} />);
+    expect(screen.getByTestId("api-startup-help").textContent).toContain("local_dev.py doctor");
+    expect(screen.getByRole("link", { name: "API readiness" }).getAttribute("href")).toBe("/api/v1/health/ready");
+  });
   test("403 renders access denied, not a bare status", () => {
     render(<ApiErrorView error={problemError(403, "forbidden", "no workspace membership")} />);
     expect(screen.getByTestId("access-denied")).toBeDefined();

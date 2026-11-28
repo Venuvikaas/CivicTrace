@@ -10,22 +10,35 @@ dependency records; history is never rewritten.
 from __future__ import annotations
 
 import re
-from typing import Any
+from datetime import date
+from typing import Any, cast
 
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.evidence_verification import verification_for_citation
+from civictrace.application.integrity import (
+    bind,
+    binding,
+    current_version,
+    eligible_reviewer,
+    guarded,
+    invalidate_claim,
+    require_scope,
+    target,
+)
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.control import (
     DECISION_STATUSES,
     REL_STATUSES,
     RULE_VERSION,
     evaluate_pair,
-    periods_overlap,
 )
 from civictrace.domain.identity import DomainError, utcnow
-from civictrace.infrastructure.models_claims import EvidenceLink
+from civictrace.domain.integrity import IntegrityError, digest
+from civictrace.infrastructure.models_claims import Claim, ClaimTemplate, ClaimVersion, EvidenceLink
 from civictrace.infrastructure.models_control import (
     ClauseAssertion,
     Contract,
@@ -36,6 +49,7 @@ from civictrace.infrastructure.models_control import (
 )
 from civictrace.infrastructure.models_corpus import SourceVersion
 from civictrace.infrastructure.models_processing import Region, TableCell
+from civictrace.infrastructure.models_reconcile import Computation
 
 CONTRACT_RE = re.compile(r"\bCT-[A-Z0-9-]+\b")
 LINE_RE = re.compile(r"\bLI-\d+\b")
@@ -88,6 +102,7 @@ def extract_facts(session: Session, ctx: ActorContext, version_id: str) -> dict[
     }
 
 
+@guarded("source_write")
 def create_contract(
     session: Session,
     ctx: ActorContext,
@@ -129,10 +144,11 @@ def create_contract(
         after={"identifier": contract.identifier},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return contract
 
 
+@guarded("source_write")
 def assert_document(
     session: Session,
     ctx: ActorContext,
@@ -182,10 +198,11 @@ def assert_document(
         after={"role": role, "version": version.id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return row
 
 
+@guarded("source_write")
 def assert_clause(
     session: Session,
     ctx: ActorContext,
@@ -229,10 +246,11 @@ def assert_clause(
     )
     session.add(row)
     session.flush()
-    session.commit()
+    command_commit(session)
     return row
 
 
+@guarded("source_write")
 def propose_supersession(
     session: Session,
     ctx: ActorContext,
@@ -243,17 +261,10 @@ def propose_supersession(
     basis_earlier: dict[str, Any] | None = None,
     basis_later: dict[str, Any] | None = None,
 ) -> SupersessionRelationship:
-    require_case_capability(
-        session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
-    )
     if earlier_version_id == later_version_id:
         raise ControlError("invalid_proposal", "earlier and later must differ")
     for version_id in (earlier_version_id, later_version_id):
-        version = (
-            session.query(SourceVersion).filter_by(id=version_id, case_id=ctx.case_id).one_or_none()
-        )
-        if version is None:
-            raise DomainError("source version not found")
+        _source(session, ctx, version_id)
     earlier_facts = extract_facts(session, ctx, earlier_version_id)
     later_facts = extract_facts(session, ctx, later_version_id)
     verdict = evaluate_pair(earlier_facts, later_facts)
@@ -290,10 +301,11 @@ def propose_supersession(
         after={"status": status, "rules": verdict["rules"]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return relationship
 
 
+@guarded("controlling_source_confirm", schema=True)
 def review_relationship(
     session: Session,
     ctx: ActorContext,
@@ -302,31 +314,36 @@ def review_relationship(
     action: str,
     reason: str = "",
 ) -> SupersessionRelationship:
-    require_case_capability(
-        session,
-        ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id),
-        "controlling_source_confirm",
-    )
     relationship = (
         session.query(SupersessionRelationship)
-        .filter_by(id=relationship_id, case_id=ctx.case_id)
+        .filter_by(id=relationship_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
         .one_or_none()
     )
     if relationship is None:
-        raise DomainError("relationship not found")
+        raise IntegrityError("not_found", "Relationship not found in this scope.", 404)
+    if not reason.strip():
+        raise ControlError("invalid_confirmation", "A reviewer reason is required")
     if action == "confirm":
+        if relationship.earlier_version_id == relationship.later_version_id:
+            raise ControlError("invalid_confirmation", "Earlier and later versions must differ")
         if relationship.status == "confirmed":
             raise ControlError("unsupported_type", "relationship already confirmed")
-        if not reason.strip():
-            raise ControlError("invalid_confirmation", "confirmation requires a reason")
-        if not relationship.basis_earlier or not relationship.basis_later:
+        if relationship.status == "conflicted":
             raise ControlError(
-                "invalid_confirmation", "confirmation requires exact earlier/later basis citations"
+                "conflicted", "A conflicted relationship cannot silently be resolved"
             )
-        if not relationship.applicability:
+        applicability = _dimensions(relationship.applicability)
+        if not applicability:
             raise ControlError(
                 "invalid_confirmation", "confirmation requires an applicability scope"
             )
+        relationship.basis_earlier = _exact_target(
+            session, ctx, relationship.earlier_version_id, relationship.basis_earlier
+        )
+        relationship.basis_later = _exact_target(
+            session, ctx, relationship.later_version_id, relationship.basis_later
+        )
+        relationship.applicability = cast(dict[str, object], applicability)
         relationship.status = "confirmed"
     elif action in ("reject", "mark_ambiguous", "mark_conflicted"):
         relationship.status = {
@@ -339,6 +356,24 @@ def review_relationship(
     relationship.reviewer = ctx.user_id
     relationship.review_reason = reason[:2000]
     relationship.updated_at = utcnow()
+    for decision in session.query(ControllingSourceDecision).filter_by(
+        workspace_id=ctx.workspace_id, case_id=ctx.case_id
+    ):
+        proof = binding(session, ctx, "control", decision.id)
+        dimensions = _dimensions(proof.payload.get("dimensions", {}) if proof else {})
+        if _scope_match(relationship.applicability, dimensions) == "disjoint":
+            continue
+        candidates = list(decision.candidate_version_ids or []) + [decision.selected_version_id]
+        # Include a competing successor reached through a shared earlier version.
+        related = _related_relationships(session, ctx, candidates, dimensions)
+        connected = set(candidates)
+        for row, _ in related:
+            connected.update((row.earlier_version_id, row.later_version_id))
+        if not connected.intersection(
+            (relationship.earlier_version_id, relationship.later_version_id)
+        ):
+            continue
+        _stale_decision(session, ctx, decision, f"supersession {action}: {relationship.id}")
     session.flush()
     _audit(
         session,
@@ -350,32 +385,299 @@ def review_relationship(
         after={"status": relationship.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return relationship
 
 
-def _conflicts_for_scope(
+SCOPE_DIMENSIONS = frozenset(
+    {"project", "milestone", "line_item", "clause", "period_start", "period_end"}
+)
+
+
+def _dimensions(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict) or set(value) - SCOPE_DIMENSIONS:
+        raise ControlError("invalid_scope", "Unknown applicability dimensions")
+    if any(not isinstance(v, str) or not v.strip() for v in value.values()):
+        raise ControlError("invalid_scope", "Dimensions must be nonempty strings")
+    result = {k: v.strip() for k, v in value.items()}
+    for key in ("period_start", "period_end"):
+        if key in result:
+            try:
+                if date.fromisoformat(result[key]).isoformat() != result[key]:
+                    raise ValueError
+            except ValueError as exc:
+                raise ControlError("invalid_scope", "Scope dates must be valid YYYY-MM-DD") from exc
+    if result.get("period_start", "") > result.get("period_end", "9999-12-31"):
+        raise ControlError("invalid_scope", "Scope interval is reversed")
+    return result
+
+
+def _scope_match(first: Any, second: Any) -> str:
+    """Disjoint known values win; omitted dimensions never mean universal authority."""
+    try:
+        a, b = _dimensions(first), _dimensions(second)
+    except ControlError:
+        return "unknown"
+    for key in SCOPE_DIMENSIONS - {"period_start", "period_end"}:
+        if key in a and key in b and a[key] != b[key]:
+            return "disjoint"
+    if a.get("period_start", "") > b.get("period_end", "9999-12-31") or b.get(
+        "period_start", ""
+    ) > a.get("period_end", "9999-12-31"):
+        return "disjoint"
+    if not a or not b or set(a) != set(b):
+        return "unknown"
+    # A relationship must cover the whole selected interval, not merely intersect it.
+    if a.get("period_start", "") > b.get("period_start", "") or a.get(
+        "period_end", "9999-12-31"
+    ) < b.get("period_end", "9999-12-31"):
+        return "unknown"
+    return "matching"
+
+
+def _claim_scope(
+    session: Session, ctx: ActorContext, version: ClaimVersion, dimensions: dict[str, str]
+) -> bool:
+    assertion = version.structured_assertion or {}
+    if not isinstance(assertion, dict):
+        return False
+    claim = (
+        session.query(Claim)
+        .filter_by(id=version.claim_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one()
+    )
+    template = (
+        session.query(ClaimTemplate)
+        .filter_by(id=claim.template_id, workspace_id=ctx.workspace_id)
+        .one_or_none()
+    )
+    aliases = {
+        "line_item": ("line_item_ref",),
+        "milestone": ("milestone_ref", "milestone"),
+        "project": ("project_ref", "project_id", "project"),
+        "clause": ("clause_ref", "clause"),
+        "period_start": ("period_start",),
+        "period_end": ("period_end",),
+    }
+    known = True
+    for dimension, keys in aliases.items():
+        values = [assertion[key] for key in keys if key in assertion]
+        if any(not isinstance(value, str) or not value.strip() for value in values):
+            known = False
+            continue
+        values = [cast(str, value).strip() for value in values]
+        if dimension in dimensions:
+            if any(value != dimensions[dimension] for value in values):
+                raise ControlError(
+                    "scope_mismatch", f"{dimension} differs from the current assertion"
+                )
+            if not values:
+                known = False
+        elif values:
+            known = False
+    if template is None or (
+        template.claim_type == "quantity_variance"
+        and (not assertion.get("line_item_ref") or "line_item" not in dimensions)
+    ):
+        known = False
+    return bool(dimensions) and known
+
+
+def _source(session: Session, ctx: ActorContext, version_id: str) -> SourceVersion:
+    row = (
+        session.query(SourceVersion)
+        .filter_by(id=version_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
+    )
+    if row is None:
+        raise IntegrityError("invalid_target", "Source version is not in this case.")
+    return row
+
+
+def _exact_target(
+    session: Session, ctx: ActorContext, version_id: str, citation: Any
+) -> dict[str, Any]:
+    if not isinstance(citation, dict) or citation.get("target_type") not in (
+        "region",
+        "table_cell",
+    ):
+        raise IntegrityError("invalid_target", "An exact region or table cell is required.")
+    if citation.get("source_version_id", version_id) != version_id:
+        raise IntegrityError("invalid_target", "Target source version differs from the selection.")
+    if not isinstance(citation.get("target_id"), str) or not citation["target_id"]:
+        raise IntegrityError("invalid_target", "Target identity must be a nonempty string.")
+    if "verification_id" in citation and not isinstance(citation["verification_id"], str):
+        raise IntegrityError("invalid_verification", "Verification identity must be a string.")
+    resolved = target(
+        session, ctx, version_id, citation["target_type"], str(citation.get("target_id", ""))
+    )
+    if not resolved["processable"]:
+        raise IntegrityError("unavailable_extraction", "Target processing/lineage is incomplete.")
+    normalized = {
+        key: resolved[key]
+        for key in ("source_version_id", "target_type", "target_id", "processing_run_id")
+    }
+    normalized["target_digest"] = resolved["digest"]
+    normalized["low_confidence"] = resolved["low_confidence"]
+    if citation.get("verification_id"):
+        # The record supplies its confirmed value; caller flags/names supply no authority.
+        from civictrace.infrastructure.models_integrity import EvidenceValueVerification
+
+        record = (
+            session.query(EvidenceValueVerification)
+            .filter_by(
+                id=citation["verification_id"], workspace_id=ctx.workspace_id, case_id=ctx.case_id
+            )
+            .one_or_none()
+        )
+        if record is None:
+            raise IntegrityError("invalid_verification", "Verification not found in this scope.")
+        verification_for_citation(
+            session,
+            ctx,
+            {**normalized, "verification_id": record.id, "raw": record.confirmed_value},
+        )
+        normalized["verification_id"] = record.id
+    return normalized
+
+
+def _related_relationships(
+    session: Session, ctx: ActorContext, candidates: list[str], dimensions: dict[str, str]
+) -> list[tuple[SupersessionRelationship, str]]:
+    pending = []
+    for row in session.query(SupersessionRelationship).filter_by(
+        workspace_id=ctx.workspace_id, case_id=ctx.case_id
+    ):
+        if row.status == "rejected":
+            continue
+        match = _scope_match(row.applicability, dimensions)
+        if match != "disjoint":
+            pending.append((row, match))
+    connected = set(candidates)
+    related = []
+    while pending:
+        remaining = []
+        for row, match in pending:
+            if connected.intersection((row.earlier_version_id, row.later_version_id)):
+                related.append((row, match))
+                connected.update((row.earlier_version_id, row.later_version_id))
+            else:
+                remaining.append((row, match))
+        if len(remaining) == len(pending):
+            break
+        pending = remaining
+    return related
+
+
+def _relationship_problems(
     session: Session,
     ctx: ActorContext,
-    dimensions: dict[str, Any],
-) -> list[SupersessionRelationship]:
-    confirmed = (
-        session.query(SupersessionRelationship)
-        .filter_by(case_id=ctx.case_id, status="confirmed")
-        .all()
+    selected: str,
+    candidates: list[str],
+    dimensions: dict[str, str],
+) -> list[str]:
+    relevant = []
+    for row, match in _related_relationships(session, ctx, candidates, dimensions):
+        if match == "unknown":
+            return ["unknown relationship applicability"]
+        if row.status != "confirmed" or row.confidence == "ambiguous":
+            return ["conflicted or unconfirmed relationship applicability"]
+        for version_id, basis in (
+            (row.earlier_version_id, row.basis_earlier),
+            (row.later_version_id, row.basis_later),
+        ):
+            try:
+                exact = _exact_target(session, ctx, version_id, basis)
+            except IntegrityError:
+                return ["relationship basis is unavailable or lacks exact provenance"]
+            if any(
+                basis.get(key) != exact[key]
+                for key in ("source_version_id", "target_digest", "processing_run_id")
+            ) or (exact["low_confidence"] and not exact.get("verification_id")):
+                return ["relationship basis is unbound, changed or unverified"]
+        relevant.append(row)
+    if any(row.earlier_version_id == selected for row in relevant):
+        return ["superseded for the selected scope"]
+    successors: dict[str, set[str]] = {}
+    for row in relevant:
+        successors.setdefault(row.earlier_version_id, set()).add(row.later_version_id)
+    if any(len(values) > 1 for values in successors.values()):
+        return ["conflicted confirmed relationships cover this selection"]
+    return []
+
+
+def _invalidate_control_claim(
+    session: Session, ctx: ActorContext, claim_id: str, reason: str
+) -> None:
+    # Historical unbound decisions may contain non-claim IDs; never invent claims for them.
+    if (
+        session.query(Claim)
+        .filter_by(id=claim_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
+        is None
+    ):
+        return
+    invalidate_claim(session, ctx, claim_id, reason)
+    for computation in (
+        session.query(Computation)
+        .filter_by(workspace_id=ctx.workspace_id, case_id=ctx.case_id, claim_id=claim_id)
+        .filter(Computation.state.in_(["complete", "provisional"]))
+    ):
+        computation.state = "invalidated"
+        _audit(
+            session,
+            ctx.workspace_id,
+            ctx.user_id,
+            "computation.invalidate",
+            "computation",
+            computation.id,
+            after={"reason": reason},
+            case_id=ctx.case_id,
+        )
+    session.flush()
+
+
+def _stale_decision(
+    session: Session, ctx: ActorContext, decision: ControllingSourceDecision, reason: str
+) -> None:
+    if decision.status in ("cleared", "stale"):
+        return
+    decision.status = "stale"
+    decision.updated_at = utcnow()
+    source = decision.selected_version_id or next(iter(decision.candidate_version_ids or []), "")
+    if source:
+        session.add(
+            DependencyRecord(
+                id=new_id(),
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id or "",
+                source_version_id=source,
+                dependent_type="controlling_decision",
+                dependent_id=decision.id,
+                status="invalidated",
+                reason=reason,
+            )
+        )
+    _invalidate_control_claim(session, ctx, decision.claim_id, reason)
+    _audit(
+        session,
+        ctx.workspace_id,
+        ctx.user_id,
+        "control.invalidate",
+        "controlling_source_decision",
+        decision.id,
+        after={"reason": reason},
+        case_id=ctx.case_id,
     )
-    return [
-        r
-        for r in confirmed
-        if periods_overlap(r.applicability if isinstance(r.applicability, dict) else {}, dimensions)
-    ]
 
 
+@guarded("controlling_source_confirm", schema=True)
 def set_controlling_decision(
     session: Session,
     ctx: ActorContext,
     *,
     claim_id: str = "",
+    claim_version_id: str | None = None,
     input_role: str = "",
     scope_label: str = "",
     dimensions: dict[str, Any] | None = None,
@@ -384,47 +686,44 @@ def set_controlling_decision(
     selected_target: dict[str, Any] | None = None,
     reason: str = "",
 ) -> ControllingSourceDecision:
-    require_case_capability(
-        session,
-        ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id),
-        "controlling_source_confirm",
-    )
-    candidates = list(candidate_version_ids or [])
-    if not candidates:
-        raise ControlError("invalid_decision", "candidate set is required")
-    for version_id in candidates:
-        version = (
-            session.query(SourceVersion).filter_by(id=version_id, case_id=ctx.case_id).one_or_none()
+    version = current_version(session, ctx, claim_id)
+    if claim_version_id is not None and claim_version_id != version.id:
+        raise IntegrityError(
+            "claim_version_mismatch", "Control must name the current scoped claim version."
         )
-        if version is None:
-            raise ControlError("invalid_decision", f"candidate {version_id} not in this case")
-    dimensions = dict(dimensions or {})
-    if not reason.strip():
-        raise ControlError("invalid_decision", "a reviewer reason is required")
+    candidates = list(candidate_version_ids or [])
+    if not candidates or any(not isinstance(v, str) or not v for v in candidates):
+        raise ControlError("invalid_decision", "A nonempty candidate set is required")
+    if len(candidates) != len(set(candidates)):
+        raise ControlError("invalid_decision", "Candidates must be unique")
+    for version_id in candidates:
+        _source(session, ctx, version_id)
+    dimensions = _dimensions({} if dimensions is None else dimensions)
+    known_scope = _claim_scope(session, ctx, version, dimensions)
+    if not reason.strip() or not input_role.strip() or len(input_role) > 128:
+        raise ControlError("invalid_decision", "A role and reviewer reason are required")
+    input_role = input_role.strip()
+    normalized: dict[str, Any] = {}
     if not selected_version_id:
+        if selected_target:
+            raise ControlError("invalid_decision", "An empty selection cannot name a target")
         status = "ambiguous"  # explicit no_controlling_source_confirmed
     else:
         if selected_version_id not in candidates:
             raise ControlError("invalid_decision", "selected source must be a candidate")
-        overlapping = _conflicts_for_scope(session, ctx, dimensions)
-        party = [
-            r
-            for r in overlapping
-            if selected_version_id in (r.earlier_version_id, r.later_version_id)
-        ]
-        if any(
-            r.confidence == "ambiguous" or r.status in ("ambiguous", "conflicted") for r in party
-        ):
-            raise ControlError(
-                "conflicted", "ambiguous/conflicting applicability cannot silently control"
-            )
-        later_versions = {r.later_version_id for r in overlapping}
-        if len(later_versions) > 1 and selected_version_id in later_versions:
-            raise ControlError("conflicted", "conflicting confirmed relationships cover this scope")
-        superseded = {r.earlier_version_id for r in overlapping}
-        if selected_version_id in superseded:
-            raise ControlError("superseded", "selected source is superseded for this scope")
-        status = "confirmed"
+        normalized = _exact_target(session, ctx, selected_version_id, selected_target)
+        problems = _relationship_problems(session, ctx, selected_version_id, candidates, dimensions)
+        if problems and problems[0].startswith("superseded"):
+            raise ControlError("superseded", problems[0])
+        if problems and "conflicted" in problems[0]:
+            raise ControlError("conflicted", problems[0])
+        status = (
+            "confirmed"
+            if known_scope
+            and not problems
+            and (not normalized["low_confidence"] or normalized.get("verification_id"))
+            else "ambiguous"
+        )
     rejected = [
         {"version_id": v, "status": "rejected"} for v in candidates if v != selected_version_id
     ]
@@ -437,7 +736,7 @@ def set_controlling_decision(
         scope_label=scope_label[:2000],
         candidate_version_ids=candidates,
         selected_version_id=selected_version_id,
-        selected_target=dict(selected_target or {}),
+        selected_target=normalized,
         rejected=rejected,
         rule_version=RULE_VERSION,
         status=status,
@@ -448,6 +747,29 @@ def set_controlling_decision(
     )
     session.add(decision)
     session.flush()
+    payload = {
+        "source_version_id": selected_version_id,
+        "target_type": normalized.get("target_type", ""),
+        "target_id": normalized.get("target_id", ""),
+        "target_digest": normalized.get("target_digest", ""),
+        "processing_run_id": normalized.get("processing_run_id", ""),
+        "input_role": input_role,
+        "dimensions": dimensions,
+        "scope_label": decision.scope_label,
+        "candidate_version_ids": candidates,
+    }
+    if normalized.get("verification_id"):
+        payload["verification_id"] = normalized["verification_id"]
+    bind(session, ctx, "control", decision.id, version, payload)
+    for prior in session.query(ControllingSourceDecision).filter_by(
+        workspace_id=ctx.workspace_id, case_id=ctx.case_id, claim_id=claim_id, input_role=input_role
+    ):
+        if prior.id == decision.id:
+            continue
+        proof = binding(session, ctx, "control", prior.id)
+        if proof is not None and proof.claim_version_id == version.id:
+            _stale_decision(session, ctx, prior, f"replaced by control {decision.id}")
+    _invalidate_control_claim(session, ctx, claim_id, "controlling source changed")
     _audit(
         session,
         ctx.workspace_id,
@@ -458,27 +780,24 @@ def set_controlling_decision(
         after={"status": status, "selected": selected_version_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return decision
 
 
+@guarded("controlling_source_confirm", schema=True)
 def clear_decision(
     session: Session, ctx: ActorContext, decision_id: str
 ) -> ControllingSourceDecision:
-    require_case_capability(
-        session,
-        ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id),
-        "controlling_source_confirm",
-    )
     decision = (
         session.query(ControllingSourceDecision)
-        .filter_by(id=decision_id, case_id=ctx.case_id)
+        .filter_by(id=decision_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
         .one_or_none()
     )
     if decision is None:
-        raise DomainError("decision not found")
+        raise IntegrityError("not_found", "Decision not found in this scope.", 404)
     decision.status = "cleared"
     decision.updated_at = utcnow()
+    _invalidate_control_claim(session, ctx, decision.claim_id, "controlling source cleared")
     session.flush()
     _audit(
         session,
@@ -489,8 +808,170 @@ def clear_decision(
         decision.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return decision
+
+
+def control_problems(
+    session: Session,
+    ctx: ActorContext,
+    claim_version_id: str,
+    inputs: dict[str, Any],
+    roles: list[str],
+    params: dict[str, Any],
+) -> list[str]:
+    """Flush/commit-free proof for the exact inputs being reconciled, never latest labels."""
+    require_scope(session, ctx)
+    version = (
+        session.query(ClaimVersion)
+        .filter_by(id=claim_version_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
+    )
+    if version is None:
+        raise IntegrityError("not_found", "Claim version not found in this case.", 404)
+    if current_version(session, ctx, version.claim_id).id != version.id:
+        return ["control claim version is not current"]
+    reasons: list[str] = []
+    supplied_scope = None
+    if "scope_dimensions" in params:
+        supplied_scope = _dimensions(params["scope_dimensions"])
+    for role in roles:
+        citation = inputs.get(role)
+        if not isinstance(citation, dict) or not all(
+            isinstance(citation.get(key), str) and citation[key]
+            for key in ("source_version_id", "target_type", "target_id")
+        ):
+            reasons.append(f"{role}: control input lacks an exact source/target")
+            continue
+        resolved = target(
+            session,
+            ctx,
+            citation["source_version_id"],
+            citation["target_type"],
+            citation["target_id"],
+        )
+        if citation["target_type"] not in ("region", "table_cell"):
+            reasons.append(f"{role}: unsupported controlling target")
+            continue
+        if not resolved["processable"]:
+            reasons.append(f"{role}: controlling extraction is unavailable")
+        for key, expected_value in (
+            ("processing_run_id", resolved["processing_run_id"]),
+            ("target_digest", resolved["digest"]),
+        ):
+            if key in citation and citation[key] != expected_value:
+                reasons.append(f"{role}: input {key} differs from the current target")
+        current = []
+        for decision in session.query(ControllingSourceDecision).filter_by(
+            workspace_id=ctx.workspace_id,
+            case_id=ctx.case_id,
+            claim_id=version.claim_id,
+            input_role=role,
+        ):
+            proof = binding(session, ctx, "control", decision.id)
+            if (
+                proof is not None
+                and proof.claim_id == version.claim_id
+                and (proof.claim_version_id == version.id)
+                and decision.status not in ("stale", "cleared")
+            ):
+                current.append((decision, proof))
+        if len(current) != 1 or current[0][0].status != "confirmed":
+            reasons.append(
+                f"{role}: no unique current confirmed controlling source "
+                "(missing, legacy/unbound, old version, ambiguous, stale or cleared)"
+            )
+            continue
+        decision, proof = current[0]
+        payload = proof.payload
+        if proof.material_digest != digest(payload):
+            reasons.append(f"{role}: controlling binding content changed")
+            continue
+        if decision.reviewer != proof.created_by or not eligible_reviewer(
+            session, ctx, decision.reviewer, "controlling_source_confirm"
+        ):
+            reasons.append(f"{role}: controlling reviewer is no longer eligible")
+        if (
+            session.query(DependencyRecord)
+            .filter_by(
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+                dependent_type="controlling_decision",
+                dependent_id=decision.id,
+                status="invalidated",
+            )
+            .first()
+            is not None
+        ):
+            reasons.append(f"{role}: controlling decision has invalidated dependencies")
+        expected = {
+            "source_version_id": resolved["source_version_id"],
+            "target_type": resolved["target_type"],
+            "target_id": resolved["target_id"],
+            "target_digest": resolved["digest"],
+            "processing_run_id": resolved["processing_run_id"],
+            "input_role": role,
+            "scope_label": decision.scope_label,
+        }
+        if any(payload.get(key) != value for key, value in expected.items()):
+            reasons.append(f"{role}: input source/target/run differs from its controlling binding")
+        selected = decision.selected_target or {}
+        if decision.selected_version_id != payload.get("source_version_id") or any(
+            selected.get(key) != payload.get(key)
+            for key in (
+                "source_version_id",
+                "target_type",
+                "target_id",
+                "target_digest",
+                "processing_run_id",
+                "verification_id",
+            )
+        ):
+            reasons.append(f"{role}: decision differs from its immutable controlling binding")
+        candidates = decision.candidate_version_ids or []
+        if payload.get("candidate_version_ids") != candidates:
+            reasons.append(f"{role}: candidate set differs from its controlling binding")
+        if (
+            not candidates
+            or len(candidates) != len(set(candidates))
+            or (decision.selected_version_id not in candidates)
+        ):
+            reasons.append(f"{role}: invalid controlling candidate set")
+        for candidate in candidates:
+            _source(session, ctx, candidate)
+        try:
+            dimensions = _dimensions(payload.get("dimensions"))
+            if not _claim_scope(session, ctx, version, dimensions):
+                reasons.append(f"{role}: controlling applicability is unknown")
+        except ControlError:
+            reasons.append(
+                f"{role}: controlling applicability does not match the current assertion"
+            )
+            continue
+        if supplied_scope is not None and supplied_scope != dimensions:
+            reasons.append(f"{role}: computation scope differs from controlling applicability")
+        reasons.extend(
+            f"{role}: {problem}"
+            for problem in _relationship_problems(
+                session, ctx, decision.selected_version_id, candidates, dimensions
+            )
+        )
+        if resolved["low_confidence"] or payload.get("verification_id"):
+            try:
+                exact = _exact_target(
+                    session,
+                    ctx,
+                    resolved["source_version_id"],
+                    {**citation, "verification_id": payload.get("verification_id", "")},
+                )
+            except IntegrityError as exc:
+                if exc.code in ("invalid_target", "invalid_verification"):
+                    raise
+                reasons.append(f"{role}: controlling verification is unavailable ({exc.code})")
+                continue
+            if not exact.get("verification_id"):
+                reasons.append(f"{role}: low-confidence control has no durable verification")
+    return reasons
 
 
 def impact_preview(
@@ -828,4 +1309,4 @@ def run_amendment_benchmark() -> dict[str, Any]:
     return {"rule_version": RULE_VERSION, "cases": results, "pass": all(r["pass"] for r in results)}
 
 
-__all__ = ["ControlError", "REL_STATUSES", "DECISION_STATUSES"]
+__all__ = ["ControlError", "REL_STATUSES", "DECISION_STATUSES", "control_problems"]

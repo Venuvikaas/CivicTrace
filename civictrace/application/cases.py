@@ -7,13 +7,17 @@ an outbox row atomically (outbox pattern: dispatcher publishes later).
 
 from __future__ import annotations
 
-from sqlalchemy.orm import Session
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import update
+from sqlalchemy.orm import Session, aliased
 
 from civictrace.application.authz import (
     ActorContext,
     require_case_capability,
     require_workspace_capability,
 )
+from civictrace.application.transactions import command_commit, rollback_on_error, workspace_guarded
 from civictrace.domain import audit as audit_domain
 from civictrace.domain import new_id
 from civictrace.domain.identity import (
@@ -24,14 +28,17 @@ from civictrace.domain.identity import (
     check_transition,
     utcnow,
 )
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_identity import (
     AuditEvent,
     Case,
     CaseMembership,
     OutboxEvent,
+    User,
     Workspace,
     WorkspaceMembership,
 )
+from civictrace.infrastructure.postgres_context import is_postgres, set_scope
 
 
 def _audit(
@@ -44,17 +51,64 @@ def _audit(
     reason: str = "",
     before: dict[str, object] | None = None,
     after: dict[str, object] | None = None,
+    processing_job_id: str | None = None,
     case_id: str | None = None,
     request_id: str = "",
 ) -> AuditEvent:
-    last = (
-        session.query(AuditEvent)
-        .filter_by(workspace_id=workspace_id)
-        .order_by(AuditEvent.timestamp.desc(), AuditEvent.id.desc())
-        .first()
+    # Serialize/flush in the caller's transaction. Never rewrite historical rows.
+    session.execute(
+        update(Workspace).where(Workspace.id == workspace_id).values(status=Workspace.status)
     )
-    prev = last.hash if last else audit_domain.genesis_hash(workspace_id)
-    ts = utcnow()
+    if is_postgres(session):
+        from sqlalchemy import text
+
+        prev, ts = session.execute(
+            text("SELECT previous_hash,event_timestamp FROM ct_security.audit_position(:w)"),
+            {"w": workspace_id},
+        ).one()
+    else:
+        child = aliased(AuditEvent)
+        tips = (
+            session.query(AuditEvent)
+            .filter_by(workspace_id=workspace_id)
+            .filter(
+                ~session.query(child.id)
+                .filter(child.workspace_id == workspace_id, child.prev_hash == AuditEvent.hash)
+                .exists()
+            )
+            .all()
+        )
+        if len(tips) > 1 or (
+            not tips and session.query(AuditEvent.id).filter_by(workspace_id=workspace_id).first()
+        ):
+            raise IntegrityError(
+                "audit_chain_invalid", "Audit history requires reviewed recovery.", 409
+            )
+        last = tips[0] if tips else None
+        prev = last.hash if last else audit_domain.genesis_hash(workspace_id)
+        latest = (
+            session.query(AuditEvent.timestamp)
+            .filter_by(workspace_id=workspace_id)
+            .order_by(AuditEvent.timestamp.desc())
+            .first()
+        )
+        ts = utcnow()
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
+        if latest is not None:
+            floor = datetime.fromisoformat(audit_domain.canonical_ts(latest[0].isoformat()))
+            ts = max(ts, floor + timedelta(microseconds=1))
+    identity = new_id()
+    correlation = str(request_id or session.info.get("ct_request_id", ""))[:64]
+    trace = str(session.info.get("ct_trace_id", ""))[:64]
+    payload = dict(after or {})
+    if processing_job_id is not None:
+        payload["processing_job_id"] = processing_job_id
+    if audit_domain.CONTEXT_KEY in payload:
+        raise IntegrityError("audit_context_reserved", "Audit context is assigned by the server.")
+    payload[audit_domain.CONTEXT_KEY] = audit_domain.context(
+        identity, case_id, reason, correlation, trace
+    )
     h = audit_domain.event_hash(
         prev,
         workspace_id,
@@ -64,10 +118,10 @@ def _audit(
         object_id,
         ts.isoformat(),
         before or {},
-        after or {},
+        payload,
     )
     event = AuditEvent(
-        id=new_id(),
+        id=identity,
         workspace_id=workspace_id,
         case_id=case_id,
         actor=actor,
@@ -76,8 +130,9 @@ def _audit(
         object_id=object_id,
         reason=reason,
         before=before or {},
-        after=after or {},
-        request_id=request_id,
+        after=payload,
+        request_id=correlation,
+        trace_id=trace,
         timestamp=ts,
         prev_hash=prev,
         hash=h,
@@ -85,16 +140,33 @@ def _audit(
     session.add(event)
     session.add(
         OutboxEvent(
-            id=new_id(), aggregate=object_type, payload={"action": action, "object_id": object_id}
+            id=new_id(),
+            aggregate=object_type,
+            payload={
+                "action": action,
+                "object_id": object_id,
+                "workspace_id": workspace_id,
+                "case_id": case_id,
+                "audit_event_id": event.id,
+                **(
+                    {"processing_job_id": processing_job_id}
+                    if processing_job_id is not None
+                    else {}
+                ),
+            },
         )
     )
     return event
 
 
+@rollback_on_error
 def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
+    if session.query(User.id).filter_by(id=user_id, status="active").first() is None:
+        raise DomainError("user not found")
     if not name.strip():
         raise DomainError("workspace name is required")
     ws = Workspace(id=new_id(), name=name.strip(), created_by=user_id, created_at=utcnow())
+    set_scope(session, user_id, ws.id, bootstrap=True)
     session.add(ws)
     session.add(
         WorkspaceMembership(
@@ -107,10 +179,11 @@ def create_workspace(session: Session, user_id: str, name: str) -> Workspace:
     )
     session.flush()
     _audit(session, ws.id, user_id, "workspace.create", "workspace", ws.id, after={"name": ws.name})
-    session.commit()
+    command_commit(session)
     return ws
 
 
+@workspace_guarded("case_create")
 def create_case(session: Session, ctx: ActorContext, scope: CaseScope) -> Case:
     scope.validate()
     require_workspace_capability(session, ctx, "case_create")
@@ -156,10 +229,11 @@ def create_case(session: Session, ctx: ActorContext, scope: CaseScope) -> Case:
         after={"title": case.title},
         case_id=case.id,
     )
-    session.commit()
+    command_commit(session)
     return case
 
 
+@rollback_on_error
 def update_case(
     session: Session,
     ctx: ActorContext,
@@ -169,7 +243,10 @@ def update_case(
     reason: str = "",
 ) -> Case:
     ctx_case = ActorContext(ctx.user_id, ctx.workspace_id, case_id)
+    from civictrace.application.integrity import lock_scope
+
     require_case_capability(session, ctx_case, "source_write")
+    lock_scope(session, ctx_case, "source_write")
     case = session.query(Case).filter_by(id=case_id, workspace_id=ctx.workspace_id).one_or_none()
     if case is None:
         raise DomainError("case not found")
@@ -203,10 +280,11 @@ def update_case(
         after={"title": case.title, "status": case.status, "version_no": case.version_no},
         case_id=case.id,
     )
-    session.commit()
+    command_commit(session)
     return case
 
 
+@rollback_on_error
 def set_membership(
     session: Session,
     ctx: ActorContext,
@@ -216,7 +294,10 @@ def set_membership(
     status: str,
 ) -> CaseMembership:
     ctx_case = ActorContext(ctx.user_id, ctx.workspace_id, case_id)
+    from civictrace.application.integrity import lock_scope
+
     require_case_capability(session, ctx_case, "membership_manage")
+    lock_scope(session, ctx_case, "membership_manage")
     if role not in (
         "case_lead",
         "investigator",
@@ -226,9 +307,14 @@ def set_membership(
         "workspace_admin",
     ):
         raise DomainError(f"unknown role {role}")
+    from civictrace.infrastructure.postgres_context import authorization_session
+
+    with authorization_session(session) as metadata:
+        if metadata.query(User.id).filter_by(id=target_user_id, status="active").first() is None:
+            raise DomainError("user not found")
     m = (
         session.query(CaseMembership)
-        .filter_by(case_id=case_id, user_id=target_user_id)
+        .filter_by(workspace_id=ctx.workspace_id, case_id=case_id, user_id=target_user_id)
         .one_or_none()
     )
     if m is None:
@@ -259,7 +345,7 @@ def set_membership(
         after={"user": target_user_id, "role": role, "status": m.status},
         case_id=case_id,
     )
-    session.commit()
+    command_commit(session)
     return m
 
 

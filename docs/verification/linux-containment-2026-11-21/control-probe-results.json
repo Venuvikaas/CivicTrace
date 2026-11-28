@@ -1,0 +1,41 @@
+{
+  "descendants": {
+    "payload": {
+      "spawned": 31,
+      "limited": true
+    },
+    "backend": "strict",
+    "image": "sha256:c76b2e442ed64c935ee3b306ff9fc74b025a26e47b787e1c8fb995e749e0637d"
+  },
+  "disk": {
+    "payload": {
+      "limited": true,
+      "written": 67108864
+    },
+    "backend": "strict",
+    "image": "sha256:c76b2e442ed64c935ee3b306ff9fc74b025a26e47b787e1c8fb995e749e0637d"
+  },
+  "environment": {
+    "payload": {
+      "keys": [
+        "HOME",
+        "HOSTNAME",
+        "LANG",
+        "LC_ALL"
+      ],
+      "fds": [
+        "0",
+        "1",
+        "2",
+        "3"
+      ],
+      "uid": 65532,
+      "status": "Name:\tpython\nUmask:\t0022\nState:\tR (running)\nTgid:\t1\nNgid:\t0\nPid:\t1\nPPid:\t0\nTracerPid:\t0\nUid:\t65532\t65532\t65532\t65532\nGid:\t65532\t65532\t65532\t65532\nFDSize:\t64\nGroups:\t65532 \nNStgid:\t1\nNSpid:\t1\nNSpgid:\t1\nNSsid:\t1\nKthread:\t0\nVmPeak:\t   61972 kB\nVmSize:\t   37852 kB\nVmLck:\t       0 kB\nVmPin:\t       0 kB\nVmHWM:\t   31988 kB\nVmRSS:\t   31988 kB\nRssAnon:\t   17468 kB\nRssFile:\t   14520 kB\nRssShmem:\t       0 kB\nVmData:\t   18120 kB\nVmStk:\t     132 kB\nVmExe:\t       4 kB\nVmLib:\t   11052 kB\nVmPTE:\t     116 kB\nVmSwap:\t       0 kB\nHugetlbPages:\t       0 kB\nCoreDumping:\t0\nTHP_enabled:\t1\nuntag_mask:\t0xffffffffffffffff\nThreads:\t1\nSigQ:\t0/31137\nSigPnd:\t0000000000000000\nShdPnd:\t0000000000000000\nSigBlk:\t0000000000000000\nSigIgn:\t0000000001001000\nSigCgt:\t0000000000000002\nCapInh:\t0000000000000000\nCapPrm:\t0000000000000000\nCapEff:\t0000000000000000\nCapBnd:\t0000000000000000\nCapAmb:\t0000000000000000\nNoNewPrivs:\t1\nSeccomp:\t2\nSeccomp_filters:\t1\nSpeculation_Store_Bypass:\tthread vulnerable\nSpeculationIndirectBranch:\tconditional enabled\nCpus_allowed:\tffff\nCpus_allowed_list:\t0-15\nMems_allowed:\t00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000000,00000001\nMems_allowed_list:\t0\nvoluntary_ctxt_switches:\t25\nnonvoluntary_ctxt_switches:\t2\n",
+      "memory": "536870912",
+      "pids": "32",
+      "cpu": "100000 100000"
+    },
+    "backend": "strict",
+    "image": "sha256:c76b2e442ed64c935ee3b306ff9fc74b025a26e47b787e1c8fb995e749e0637d"
+  }
+}

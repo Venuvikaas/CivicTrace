@@ -1,0 +1,50 @@
+[
+  {
+    "path": "apps/web/lib/auth/store.ts",
+    "sha256": "3a099e08d6568736ba958d284084aa0baa97f726f9c891335dcd20c5698ef3db"
+  },
+  {
+    "path": "apps/web/lib/auth/browser.test.ts",
+    "sha256": "39e796021c6cf3eda160d7ee94cb492146ac26796a7a3cffd745865abcea4311"
+  },
+  {
+    "path": "scripts/semgrep_gate.py",
+    "sha256": "c450048084bda0f6fbdf6c8004786f505918cc06c81eaf93be256328eddc00eb"
+  },
+  {
+    "path": "scripts/trivy_source_gate.py",
+    "sha256": "7b61d0d9ae0872ad584fcb21fbb5ec8b0392bfd6eaaccafb401feec21688b8b5"
+  },
+  {
+    "path": "scripts/security.py",
+    "sha256": "dcbb20d63c595a4a3a677cdb3419921cb402e4e3128c73e8154d6c6a5700c79b"
+  },
+  {
+    "path": "scripts/verify_ci_postgres_probe.py",
+    "sha256": "f42ad8a3253cd8da6ccd61bd9376132190ce91fabff96e2998ef007d55b8eaaa"
+  },
+  {
+    "path": "scripts/disposable_postgres.py",
+    "sha256": "141cdc17f8a87ef62bf44979756a8521005526c34f31fb25bf330a71f25d217b"
+  },
+  {
+    "path": "scripts/verify_runtime_image_security.py",
+    "sha256": "670129abb547bec2f8d152708e9474ee6eb8de014d0853f0770a0d35a27f80db"
+  },
+  {
+    "path": ".github/workflows/ci.yml",
+    "sha256": "9009bf2c0b86f4acb46ffbde40d838df8fe724fc6f5916e004afc4da03733739"
+  },
+  {
+    "path": ".gitleaks.toml",
+    "sha256": "d09f93e7b39cb7621d7309345ebc126b3fbb2442af239bb9ffc32b48e51b332c"
+  },
+  {
+    "path": ".gitleaksignore",
+    "sha256": "5f8fe044b64efdb85d11b6378126caf0bd9301ce6b3452b4a792d953dee1f270"
+  },
+  {
+    "path": "tools/security/semgrep-policy.json",
+    "sha256": "bbeb539ca8eb405fc2ca3155de70b7f7a662f35943f460f294f51408ed19fc4d"
+  }
+]

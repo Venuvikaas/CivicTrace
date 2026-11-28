@@ -1,0 +1,97 @@
+{
+  "schema": "civictrace-synthetic-investigation-v1",
+  "license": "CC0-1.0",
+  "project": "Riverside Ward drainage upgrade (fictional)",
+  "contract": "CT-DEMO-001",
+  "line_item": "LI-042",
+  "milestone": "M-04",
+  "original_quantity": "1000 m",
+  "amended_quantity": "1200 m",
+  "invoice_quantity": "1260 m",
+  "measured_quantity": "1210 m",
+  "unit_rate_inr": "2500.00",
+  "documents": [
+    {
+      "alias": "contract",
+      "filename": "01_synthetic_original_contract.pdf",
+      "title": "Original contract and bill of quantities",
+      "date": "2024-01-01",
+      "paragraphs": [
+        "Fictional employer: Demo Borough Works Unit. Fictional contractor: CivicWorks Demo Ltd.",
+        "Contract CT-DEMO-001, milestone M-04: construct drainage channel lining in Riverside Ward.",
+        "Clause 5.2 / BOQ row LI-042 originally permits 1000 m at INR 2500.00 per metre.",
+        "Original line value: INR 2500000.00. Scope period: 2024-01-01 to 2024-08-05.",
+        "Changes require an explicit amendment. A later invoice is not an amendment or acceptance.",
+        "Fixture comparator tolerance: 10 m absolute. This rule has no authority outside this demo."
+      ],
+      "table_page": 2,
+      "rows": [["LI-042", "Channel lining", "1000 m", "INR 2500.00", "INR 2500000.00"]]
+    },
+    {
+      "alias": "amendment",
+      "filename": "02_synthetic_amendment_A2.pdf",
+      "title": "Amendment A2 - quantity replacement",
+      "date": "2024-06-01",
+      "paragraphs": [
+        "Amendment A2 to CT-DEMO-001, effective 2024-06-01, milestone M-04 only.",
+        "Explicit replacement: Clause 5.2 / BOQ row LI-042 quantity changes from 1000 m to 1200 m.",
+        "The unit remains metres and the unit rate remains INR 2500.00 per metre.",
+        "Revised line value: INR 3000000.00. Other rows and acceptance requirements are unchanged.",
+        "This fictional approval is scenario content. CivicTrace still requires source-control review."
+      ],
+      "table_page": 1,
+      "rows": [["LI-042", "Channel lining", "1200 m", "INR 2500.00", "INR 3000000.00"]]
+    },
+    {
+      "alias": "invoice",
+      "filename": "03_synthetic_invoice_INV007.pdf",
+      "title": "Invoice INV-007 - requested payment",
+      "date": "2024-07-31",
+      "paragraphs": [
+        "Invoice INV-007, contract CT-DEMO-001, milestone M-04, BOQ row LI-042.",
+        "The contractor requests payment for 1260 m at INR 2500.00 per metre.",
+        "Claimed line amount: INR 3150000.00. No tax or retention adjustment is included.",
+        "This invoice is a request, not evidence that payment occurred or work was accepted.",
+        "Compare against Amendment A2 and Measurement Book MB-11 before reaching a conclusion."
+      ],
+      "table_page": 1,
+      "rows": [["LI-042", "Channel lining", "1260 m", "INR 2500.00", "INR 3150000.00"]]
+    },
+    {
+      "alias": "measurement",
+      "filename": "04_synthetic_measurement_MB11.pdf",
+      "title": "Measurement and inspection record MB-11",
+      "date": "2024-07-25",
+      "paragraphs": [
+        "Measurement Book MB-11, contract CT-DEMO-001, milestone M-04, row LI-042.",
+        "The fictional site measurement records 1210 m of channel lining on 2024-07-25.",
+        "The inspection notes surface repairs pending and does not certify final acceptance.",
+        "Invoice INV-007 is dated six days later. Additional work or measurement timing needs review.",
+        "A measurement record alone cannot establish the authorized quantity or payment status."
+      ],
+      "table_page": 1,
+      "rows": [["LI-042", "Measured lining", "1210 m", "Not priced", "Not acceptance"]]
+    },
+    {
+      "alias": "register",
+      "filename": "05_synthetic_corpus_and_expenditure_register.pdf",
+      "title": "Corpus and expenditure comparison register",
+      "date": "2024-08-05",
+      "paragraphs": [
+        "DERIVED SUMMARY: transcribed from this synthetic corpus, not independent corroboration.",
+        "Question: does the invoice exceed the quantity stated in the latest collected amendment?",
+        "The register contains the original contract, A2, INV-007, MB-11 and this summary.",
+        "Final acceptance certificate: not present in the collected corpus. A records request is pending.",
+        "No payment certificate or bank record is supplied; paid amounts cannot be established.",
+        "Proposed variance: 60 m (5 percent). This does not establish fraud, breach or completion."
+      ],
+      "table_page": 1,
+      "rows": [
+        ["Original", "Original schedule", "1000 m", "INR 2500.00", "INR 2500000.00"],
+        ["A2", "Amended schedule", "1200 m", "INR 2500.00", "INR 3000000.00"],
+        ["INV-007", "Invoice request", "1260 m", "INR 2500.00", "INR 3150000.00"],
+        ["MB-11", "Measured", "1210 m", "Not priced", "Not acceptance"]
+      ]
+    }
+  ]
+}

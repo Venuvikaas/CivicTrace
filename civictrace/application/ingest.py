@@ -10,12 +10,28 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 
 from sqlalchemy.orm import Session
 
 from civictrace.application.authz import ActorContext, require_case_capability
 from civictrace.application.cases import _audit
+from civictrace.application.delivery import (
+    Publisher,
+    acknowledged,
+    database_now,
+    delivery_unavailable,
+)
+from civictrace.application.integrity import guarded, invalidate_case
+from civictrace.application.job_execution import bind_job_authority
+from civictrace.application.operations import (
+    MaintenanceService,
+    OperationsContext,
+    require_operations,
+)
+from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.corpus import (
     CATEGORY_FOR_MIME,
@@ -27,6 +43,7 @@ from civictrace.domain.corpus import (
     sniff,
 )
 from civictrace.domain.identity import DomainError, utcnow
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_corpus import (
     AcquisitionAssertion,
     OriginalArtifact,
@@ -39,6 +56,7 @@ from civictrace.infrastructure.models_corpus import (
     UploadSession,
 )
 from civictrace.infrastructure.models_identity import Case
+from civictrace.infrastructure.processing_contract import MAX_INPUT, BoundaryError
 from civictrace.infrastructure.safety import check_pdf, inspect_zip, scan_bytes
 from civictrace.infrastructure.storage import ObjectStore, StoreError
 
@@ -76,10 +94,11 @@ class IngestError(DomainError):
 
 def _limits() -> IngestLimits:
     return IngestLimits(
-        max_bytes=int(os.environ.get("CIVICTRACE_MAX_UPLOAD_BYTES", str(200 * 1024 * 1024)))
+        max_bytes=min(MAX_INPUT, int(os.environ.get("CIVICTRACE_MAX_UPLOAD_BYTES", str(MAX_INPUT))))
     )
 
 
+@guarded("source_write")
 def create_upload_session(
     session: Session,
     ctx: ActorContext,
@@ -143,10 +162,11 @@ def create_upload_session(
         case_id=ctx.case_id,
         after={"filename": us.filename},
     )
-    session.commit()
+    command_commit(session)
     return us
 
 
+@guarded("source_write")
 def store_session_bytes(
     session: Session, ctx: ActorContext, session_id: str, content: bytes, store: ObjectStore
 ) -> UploadSession:
@@ -168,10 +188,11 @@ def store_session_bytes(
         raise IngestError("store_failure", str(e)) from e
     us.status = "bytes_received"
     us.updated_at = utcnow()
-    session.commit()
+    command_commit(session)
     return us
 
 
+@guarded("source_write")
 def finalize_upload(
     session: Session,
     ctx: ActorContext,
@@ -216,12 +237,27 @@ def finalize_upload(
     expected_category = CATEGORY_FOR_MIME[us.declared_mime]
     actual_category = sniffed.category
     if actual_category == "zip":
-        report = inspect_zip(
-            content,
-            limits.max_archive_entries,
-            limits.max_archive_uncompressed,
-            limits.max_archive_ratio,
-        )
+        if expected_category != "xlsx":
+            return _reject(
+                session,
+                ctx,
+                us,
+                "mime_mismatch",
+                "Archive is not the declared format.",
+                store,
+            )
+        try:
+            report = inspect_zip(
+                content,
+                limits.max_archive_entries,
+                limits.max_archive_uncompressed,
+                limits.max_archive_ratio,
+                job_id=us.id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id or "",
+            )
+        except BoundaryError as error:
+            raise IngestError(error.code) from None
         if not report.safe:
             return _reject(session, ctx, us, report.code, report.detail, store)
         actual_category = "xlsx"  # inspected zip that is a spreadsheet
@@ -239,7 +275,10 @@ def finalize_upload(
         if not pdf.ok:
             return _reject(session, ctx, us, pdf.code, pdf.detail, store)
 
-    verdict = scan_bytes(content, host=os.environ.get("CIVICTRACE_CLAMAV_HOST"))
+    try:
+        verdict = scan_bytes(content, host=os.environ.get("CIVICTRACE_CLAMAV_HOST"))
+    except BoundaryError as error:
+        raise IngestError(error.code) from None
     if not verdict.clean:
         return _reject(session, ctx, us, "malware", verdict.detail, store)
 
@@ -251,7 +290,7 @@ def finalize_upload(
         raise IngestError("store_failure", str(e)) from e
     artifact = session.query(OriginalArtifact).filter_by(sha256=digest).one_or_none()
     if artifact is None:
-        artifact = OriginalArtifact(
+        values = dict(
             id=new_id(),
             sha256=digest,
             size_bytes=len(content),
@@ -262,8 +301,15 @@ def finalize_upload(
             scan_provenance={"checker": verdict.checker, "detail": verdict.detail},
             created_at=utcnow(),
         )
-        session.add(artifact)
-        session.flush()
+        from civictrace.infrastructure.postgres_context import artifact_registration, is_postgres
+
+        if is_postgres(session):
+            artifact_id = artifact_registration(session, ctx, values)
+            artifact = session.query(OriginalArtifact).filter_by(id=artifact_id).one()
+        else:
+            artifact = OriginalArtifact(**values)
+            session.add(artifact)
+            session.flush()
 
     # Duplicate behavior: same bytes in this case -> new Source record pointing at
     # the shared artifact + duplicate acquisition assertion (never a silent merge).
@@ -302,6 +348,7 @@ def finalize_upload(
         processing_status="pending",
     )
     session.add(version)
+    invalidate_case(session, ctx, "case corpus acquired a new source version")
     session.flush()
     if duplicate and prior_version is not None:
         session.add(
@@ -359,6 +406,7 @@ def finalize_upload(
         created_at=utcnow(),
         updated_at=utcnow(),
     )
+    bind_job_authority(session, ctx, job)
     session.add(job)
     session.flush()
     for stage in STAGE_PLAN:
@@ -379,6 +427,7 @@ def finalize_upload(
         "ingest.finalize",
         "source",
         source.id,
+        processing_job_id=job.id,
         after={
             "sha256": digest,
             "duplicate_within_case": duplicate,
@@ -387,7 +436,7 @@ def finalize_upload(
         },
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return FinalizeResult(
         source.id,
         version.id,
@@ -436,6 +485,7 @@ def _reject(
     raise IngestError(code, detail)
 
 
+@guarded("source_write")
 def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
     cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
     require_case_capability(session, cctx, "source_write")
@@ -448,7 +498,10 @@ def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob
         raise IngestError("unsupported_type", "max attempts exhausted")
     if job.error_code not in RETRYABLE_ERRORS and job.error_code != "":
         raise IngestError("unsupported_type", f"error {job.error_code} is not retryable")
+    bind_job_authority(session, ctx, job)
     job.state = "queued"
+    job.lease_owner = ""
+    job.lease_expires_at = None
     job.error_code = ""
     job.error_detail = ""
     job.updated_at = utcnow()
@@ -460,12 +513,14 @@ def retry_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob
         "job.retry",
         "processing_job",
         job.id,
+        processing_job_id=job.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return job
 
 
+@guarded("source_write")
 def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJob:
     cctx = ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
     require_case_capability(session, cctx, "source_write")
@@ -476,6 +531,7 @@ def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJo
         raise IngestError("unsupported_type", f"cannot cancel job in {job.state}")
     job.state = "canceled"  # committed outputs preserved; nothing deleted
     job.lease_owner = ""
+    job.lease_expires_at = None
     job.updated_at = utcnow()
     session.flush()
     _audit(
@@ -487,46 +543,223 @@ def cancel_job(session: Session, ctx: ActorContext, job_id: str) -> ProcessingJo
         job.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return job
 
 
-def recover_stale_leases(session: Session, now: object = None) -> int:
-    """Sweeper: requeue running jobs whose lease expired (Redis loss safe)."""
-    from datetime import UTC
-    from datetime import datetime as _dt
+def recover_stale_leases(
+    session: Session,
+    now: datetime | None = None,
+    *,
+    operator: OperationsContext | MaintenanceService,
+    limit: int = 20,
+) -> int:
+    """Atomically requeue expired running jobs; never overwrite a completed job."""
+    require_operations(session, operator, "leases")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise IntegrityError("invalid_batch", "Recovery batches must contain 1 to 20 jobs.", 422)
+    from sqlalchemy import update
 
-    moment = now or _dt.now(UTC)
-    stale = (
-        session.query(ProcessingJob)
-        .filter(
-            ProcessingJob.state == "running",
-            ProcessingJob.lease_expires_at.is_not(None),
-            ProcessingJob.lease_expires_at < moment,
-        )
-        .all()
-    )
-    for job in stale:
-        job.state = "queued"
-        job.lease_owner = ""
-        job.lease_expires_at = None
-        job.updated_at = utcnow()
-    session.commit()
-    return len(stale)
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres
+
+    if is_postgres(session) and not session.info.get("ct_metadata"):
+        with control_session(maintenance=True) as maintenance:
+            return recover_stale_leases(
+                maintenance, now, operator=MaintenanceService("leases"), limit=limit
+            )
+    moment = now or database_now(session)
+    try:
+        rows = session.execute(
+            update(ProcessingJob)
+            .where(
+                ProcessingJob.state == "running",
+                ProcessingJob.lease_expires_at < moment,
+                ProcessingJob.id.in_(
+                    session.query(ProcessingJob.id)
+                    .filter(
+                        ProcessingJob.state == "running", ProcessingJob.lease_expires_at < moment
+                    )
+                    .order_by(ProcessingJob.lease_expires_at, ProcessingJob.id)
+                    .limit(limit)
+                ),
+            )
+            .values(state="queued", lease_owner="", lease_expires_at=None, updated_at=moment)
+            .returning(ProcessingJob.id)
+        ).all()
+        _rearm_job_events(session, [str(row[0]) for row in rows])
+        session.commit()
+        return len(rows)
+    except Exception:
+        session.rollback()
+        raise
 
 
-def dispatch_pending_outbox(session: Session, publish: object) -> int:
-    """Publish unpublished outbox rows; Redis outage delays, never loses."""
+def _rearm_job_events(session: Session, job_ids: list[str]) -> None:
+    if not job_ids:
+        return
+    from sqlalchemy import update
+
     from civictrace.infrastructure.models_identity import OutboxEvent
 
-    pending = session.query(OutboxEvent).filter(OutboxEvent.published_at.is_(None)).all()
-    sent = 0
-    for row in pending:
-        publish(row.aggregate, row.payload)  # type: ignore[operator]
-        row.published_at = utcnow()
-        sent += 1
-    session.commit()
-    return sent
+    session.execute(
+        update(OutboxEvent)
+        .where(
+            OutboxEvent.payload["processing_job_id"].as_string().in_(job_ids),
+            OutboxEvent.published_at.is_not(None),
+        )
+        .values(published_at=None)
+    )
+
+
+def recover_unstarted_deliveries(
+    session: Session,
+    *,
+    operator: OperationsContext | MaintenanceService,
+    now: datetime | None = None,
+    force: bool = False,
+    limit: int = 20,
+) -> int:
+    """Rearm acknowledged jobs still queued after broker loss/backlog, with backoff.
+
+    Only new explicit job envelopes qualify. No legacy authority is manufactured.
+    Delivery leases are tagged metadata on queued jobs; parser leases belong only
+    to running jobs. Neither is a human evidence/review decision.
+    """
+    require_operations(session, operator, "outbox")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise IntegrityError("invalid_batch", "Recovery batches must contain 1 to 20 jobs.", 422)
+    from sqlalchemy import or_, update
+
+    from civictrace.infrastructure.models_identity import OutboxEvent
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres
+
+    if is_postgres(session) and not session.info.get("ct_metadata"):
+        with control_session(maintenance=True) as maintenance:
+            return recover_unstarted_deliveries(
+                maintenance,
+                operator=MaintenanceService("outbox"),
+                now=now,
+                force=force,
+                limit=limit,
+            )
+    moment = now or database_now(session)
+    sent = session.query(OutboxEvent.id).filter(
+        OutboxEvent.payload["processing_job_id"].as_string() == ProcessingJob.id,
+        OutboxEvent.published_at.is_not(None),
+    )
+    if not force:
+        sent = sent.filter(OutboxEvent.published_at <= moment - timedelta(seconds=60))
+    eligible = [ProcessingJob.state == "queued", sent.exists()]
+    if not force:
+        eligible.extend(
+            [
+                ProcessingJob.updated_at <= moment - timedelta(seconds=60),
+                or_(
+                    ProcessingJob.lease_expires_at.is_(None),
+                    ProcessingJob.lease_expires_at <= moment,
+                ),
+            ]
+        )
+    try:
+        rows = (
+            session.query(ProcessingJob.id, ProcessingJob.lease_owner)
+            .filter(*eligible)
+            .order_by(ProcessingJob.updated_at, ProcessingJob.id)
+            .with_for_update(skip_locked=True)
+            .limit(limit)
+            .all()
+        )
+        changed = []
+        for identity, owner in rows:
+            prior = re.fullmatch(r"delivery:([0-9]{1,2})", owner or "")
+            attempt = min(20, int(prior[1]) + 1) if prior and not force else 1
+            conditions = [ProcessingJob.id == identity, ProcessingJob.state == "queued"]
+            if not force:
+                conditions.append(
+                    or_(
+                        ProcessingJob.lease_expires_at.is_(None),
+                        ProcessingJob.lease_expires_at <= moment,
+                    )
+                )
+            updated = session.execute(
+                update(ProcessingJob)
+                .where(*conditions)
+                .values(
+                    lease_owner=f"delivery:{attempt}",
+                    lease_expires_at=moment
+                    + timedelta(seconds=min(900, 60 * 2 ** min(attempt - 1, 4))),
+                    updated_at=moment,
+                )
+                .returning(ProcessingJob.id)
+            ).all()
+            if updated:
+                changed.append(str(identity))
+        _rearm_job_events(session, changed)
+        session.commit()
+        return len(changed)
+    except Exception:
+        session.rollback()
+        raise delivery_unavailable() from None
+
+
+def dispatch_pending_outbox(
+    session: Session,
+    publish: Publisher,
+    *,
+    operator: OperationsContext | MaintenanceService,
+    limit: int = 20,
+) -> int:
+    """Bounded at-least-once publication; only an event-bound broker receipt acks it."""
+    require_operations(session, operator, "outbox")
+    if type(limit) is not int or not 1 <= limit <= 20:
+        raise IntegrityError("invalid_batch", "Delivery batches must contain 1 to 20 events.", 422)
+    from civictrace.infrastructure.models_identity import OutboxEvent
+    from civictrace.infrastructure.postgres_context import control_session, is_postgres
+
+    if is_postgres(session) and not session.info.get("ct_metadata"):
+        with control_session(maintenance=True) as maintenance:
+            return dispatch_pending_outbox(
+                maintenance, publish, operator=MaintenanceService("outbox"), limit=limit
+            )
+    try:
+        pending = (
+            session.query(OutboxEvent)
+            .filter(OutboxEvent.published_at.is_(None))
+            .order_by(OutboxEvent.created_at, OutboxEvent.id)
+            .with_for_update(skip_locked=True)
+            .limit(limit)
+            .all()
+        )
+        for row in pending:
+            if not isinstance(row.payload, dict):
+                raise IntegrityError(
+                    "delivery_unconfirmed", "Invalid outbox envelope; work is retained.", 503
+                )
+            job_id = row.payload.get("processing_job_id")
+            if "processing_job_id" in row.payload:
+                parent = (
+                    session.query(ProcessingJob.workspace_id, ProcessingJob.case_id)
+                    .filter_by(id=job_id)
+                    .one_or_none()
+                )
+                if parent != (row.payload.get("workspace_id"), row.payload.get("case_id")):
+                    raise IntegrityError(
+                        "delivery_unconfirmed", "Invalid job delivery scope; work is retained.", 503
+                    )
+            receipt = publish(row.id, row.aggregate, row.payload)
+            if not acknowledged(receipt, row.id):
+                raise IntegrityError(
+                    "delivery_unconfirmed", "No broker acknowledgement; work is retained.", 503
+                )
+            row.published_at = database_now(session)
+        session.commit()
+        return len(pending)
+    except IntegrityError:
+        session.rollback()
+        raise
+    except Exception:
+        session.rollback()
+        raise delivery_unavailable() from None
 
 
 __all__ = ["JOB_STATES", "FinalizeResult", "IngestError"]

@@ -14,8 +14,15 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
-from civictrace.application.authz import ActorContext, require_case_capability
+from civictrace.application.authz import (
+    ActorContext,
+    require_case_capability,
+    scoped_resource,
+)
 from civictrace.application.cases import _audit, _Conflict
+from civictrace.application.evidence_verification import verification_for_citation
+from civictrace.application.integrity import bind, current_version, guarded, require_scope, target
+from civictrace.application.transactions import command_commit, workspace_guarded
 from civictrace.domain import new_id
 from civictrace.domain.claims import (
     CLAIM_TRANSITIONS,
@@ -25,6 +32,7 @@ from civictrace.domain.claims import (
     check_wording,
 )
 from civictrace.domain.identity import DomainError, utcnow
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_claims import (
     Assignment,
     Claim,
@@ -39,6 +47,7 @@ from civictrace.infrastructure.models_claims import (
     RecordsRequest,
 )
 from civictrace.infrastructure.models_corpus import SourceVersion
+from civictrace.infrastructure.models_integrity import EvidenceValueVerification
 from civictrace.infrastructure.models_processing import ImageRegion, Region, TableCell
 
 PACK_PATH = Path(__file__).resolve().parents[2] / "fixtures" / "packs" / "demo_pack.yaml"
@@ -54,6 +63,7 @@ def _read_ctx(ctx: ActorContext) -> ActorContext:
     return ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id)
 
 
+@workspace_guarded("membership_manage")
 def seed_pack(session: Session, ctx: ActorContext) -> PolicyPack:
     from civictrace.application.authz import require_workspace_capability
 
@@ -115,11 +125,12 @@ def seed_pack(session: Session, ctx: ActorContext) -> PolicyPack:
         pack.id,
         after={"pack": pack_id, "version": version, "signature": pack.signature_status},
     )
-    session.commit()
+    command_commit(session)
     return pack
 
 
 def get_claim(session: Session, ctx: ActorContext, claim_id: str) -> Claim:
+    require_scope(session, ctx)
     require_case_capability(session, _read_ctx(ctx), "source_read")
     claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
     if claim is None:
@@ -127,6 +138,7 @@ def get_claim(session: Session, ctx: ActorContext, claim_id: str) -> Claim:
     return claim
 
 
+@guarded("source_write")
 def create_claim(
     session: Session,
     ctx: ActorContext,
@@ -230,10 +242,11 @@ def create_claim(
         after={"template": template_key, "title": title[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return claim
 
 
+@guarded("source_write")
 def edit_claim(
     session: Session,
     ctx: ActorContext,
@@ -288,10 +301,11 @@ def edit_claim(
         after={"version_no": claim.version_no, "reason": reason[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return version
 
 
+@guarded("source_write")
 def adapt_template(
     session: Session,
     ctx: ActorContext,
@@ -381,10 +395,11 @@ def adapt_template(
         after={"template": template_key, "version_no": claim.version_no},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return version
 
 
+@guarded("source_write")
 def transition_claim(session: Session, ctx: ActorContext, claim_id: str, to_state: str) -> Claim:
     require_case_capability(session, _read_ctx(ctx), "source_write")
     claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
@@ -417,10 +432,11 @@ def transition_claim(session: Session, ctx: ActorContext, claim_id: str, to_stat
         after={"state": to_state},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return claim
 
 
+@guarded("source_write")
 def set_coverage(
     session: Session,
     ctx: ActorContext,
@@ -488,10 +504,11 @@ def set_coverage(
         after={"state": state},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return entry
 
 
+@guarded("source_write")
 def create_records_request(
     session: Session,
     ctx: ActorContext,
@@ -505,6 +522,10 @@ def create_records_request(
     claim = session.query(Claim).filter_by(id=claim_id, case_id=ctx.case_id).one_or_none()
     if claim is None:
         raise DomainError("claim not found")
+    if requirement_id:
+        requirement = scoped_resource(session, ctx, EvidenceRequirement, requirement_id)
+        if requirement.claim_id != claim.id:
+            raise DomainError("requirement not found")
     rr = RecordsRequest(
         id=new_id(),
         workspace_id=ctx.workspace_id,
@@ -530,10 +551,11 @@ def create_records_request(
         after={"title": title[:200]},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return rr
 
 
+@guarded("source_write")
 def resolve_records_request(
     session: Session,
     ctx: ActorContext,
@@ -560,10 +582,11 @@ def resolve_records_request(
         after={"status": rr.status},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return rr
 
 
+@guarded("source_write")
 def create_assignment(
     session: Session,
     ctx: ActorContext,
@@ -575,6 +598,7 @@ def create_assignment(
     require_case_capability(session, _read_ctx(ctx), "source_write")
     if target_type not in ("claim", "records_request"):
         raise ClaimsError("unsupported_type", f"unknown target {target_type}")
+    scoped_resource(session, ctx, Claim if target_type == "claim" else RecordsRequest, target_id)
     assignment = Assignment(
         id=new_id(),
         workspace_id=ctx.workspace_id,
@@ -598,10 +622,11 @@ def create_assignment(
         after={"target": target_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return assignment
 
 
+@guarded("source_write")
 def propose_link(
     session: Session,
     ctx: ActorContext,
@@ -615,14 +640,14 @@ def propose_link(
     require_case_capability(session, _read_ctx(ctx), "source_write")
     version = (
         session.query(ClaimVersion)
-        .filter_by(id=claim_version_id, case_id=ctx.case_id)
+        .filter_by(id=claim_version_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
         .one_or_none()
     )
     if version is None:
         raise DomainError("claim version not found")
     source = (
         session.query(SourceVersion)
-        .filter_by(id=source_version_id, case_id=ctx.case_id)
+        .filter_by(id=source_version_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
         .one_or_none()
     )
     if source is None:
@@ -664,7 +689,7 @@ def propose_link(
         after={"target": f"{target_type}:{target_id}", "role": role},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
@@ -704,6 +729,7 @@ def _validate_target(
             raise ClaimsError("invalid_target", f"unknown metadata field {target_id}")
 
 
+@guarded("review", schema=True)
 def confirm_link(
     session: Session,
     ctx: ActorContext,
@@ -711,28 +737,67 @@ def confirm_link(
     *,
     reason: str = "",
     visual_verified: bool = False,
+    verification_id: str = "",
 ) -> EvidenceLink:
     from civictrace.application.authz import require_case_capability as _require
 
     _require(session, _read_ctx(ctx), "review")
-    link = session.query(EvidenceLink).filter_by(id=link_id, case_id=ctx.case_id).one_or_none()
+    link = (
+        session.query(EvidenceLink)
+        .filter_by(id=link_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
+    )
     if link is None:
         raise DomainError("evidence link not found")
     if link.status != "proposed":
-        raise ClaimsError("unsupported_type", f"link already {link.status}")
+        raise IntegrityError(
+            "state_conflict",
+            f"Link is already {link.status}; propose a new link to re-review.",
+            409,
+        )
     if not reason.strip():
         raise ClaimsError("invalid_confirmation", "confirmation requires a reason")
-    # Low-confidence extraction requires explicit visual verification.
-    if link.target_type == "region":
-        region = session.query(Region).filter_by(id=link.target_id).one_or_none()
-        if (
-            region is not None
-            and (region.needs_visual_verification or region.confidence < 0.5)
-            and not visual_verified
-        ):
-            raise ClaimsError(
+    version = current_version(session, ctx, link.claim_id)
+    if version.id != link.claim_version_id:
+        raise IntegrityError(
+            "stale_claim_version", "Evidence confirmation requires the current claim version.", 409
+        )
+    resolved = target(session, ctx, link.source_version_id, link.target_type, link.target_id)
+    if not resolved["processable"]:
+        raise IntegrityError(
+            "unavailable_extraction", "Evidence extraction is incomplete or stale."
+        )
+    verified = None
+    if verification_id:
+        record = (
+            session.query(EvidenceValueVerification)
+            .filter_by(
+                id=verification_id,
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
+            .one_or_none()
+        )
+        if record is None:
+            raise IntegrityError(
+                "invalid_verification", "Value verification not found in this scope."
+            )
+        verified = verification_for_citation(
+            session,
+            ctx,
+            {
+                "verification_id": record.id,
+                "source_version_id": link.source_version_id,
+                "target_type": link.target_type,
+                "target_id": link.target_id,
+                "raw": record.confirmed_value,
+            },
+        )
+    if resolved["low_confidence"] and link.target_type in ("region", "table_cell"):
+        if verified is None or not verified.visually_verified or not visual_verified:
+            raise IntegrityError(
                 "visual_verification_required",
-                "low-confidence extraction must be visually verified before confirm",
+                "Low-confidence region/cell needs durable target-specific visual verification.",
             )
     link.status = "confirmed"
     link.visual_verified = visual_verified
@@ -740,6 +805,24 @@ def confirm_link(
     link.review_reason = reason[:2000]
     link.updated_at = utcnow()
     session.flush()
+    bind(
+        session,
+        ctx,
+        "link",
+        link.id,
+        version,
+        {
+            "source_version_id": link.source_version_id,
+            "target_type": link.target_type,
+            "target_id": link.target_id,
+            "target_digest": resolved["digest"],
+            "processing_run_id": resolved["processing_run_id"],
+            "role": link.role,
+            "reviewer": ctx.user_id,
+            "visual_verified": visual_verified,
+            "verification_id": verified.id if verified else "",
+        },
+    )
     _invalidate_review(session, ctx, link.claim_id, "evidence confirmed")
     _audit(
         session,
@@ -751,10 +834,11 @@ def confirm_link(
         after={"reviewer": ctx.user_id},
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
+@guarded("source_write")
 def reject_link(
     session: Session,
     ctx: ActorContext,
@@ -782,10 +866,11 @@ def reject_link(
         link.id,
         case_id=ctx.case_id,
     )
-    session.commit()
+    command_commit(session)
     return link
 
 
+@guarded("source_write")
 def add_comment(
     session: Session,
     ctx: ActorContext,
@@ -808,7 +893,7 @@ def add_comment(
     )
     session.add(comment)
     session.flush()
-    session.commit()
+    command_commit(session)
     return comment
 
 

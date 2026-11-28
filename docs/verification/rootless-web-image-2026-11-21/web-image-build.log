@@ -1,0 +1,90 @@
+[1/2] STEP 1/7: FROM docker.io/library/node@sha256:0e2646ab57e77b7a384a0cb59b6815b182c77e1f9c3ba36bd8435bd9c4e6680e AS build
+[1/2] STEP 2/7: WORKDIR /app
+--> eb61dbee9fe4
+[1/2] STEP 3/7: ENV NEXT_TELEMETRY_DISABLED=1 CIVICTRACE_BROWSER_AUTH=disabled
+--> 68af66aa120d
+[1/2] STEP 4/7: COPY package.json package-lock.json ./
+--> ff26d1f9844a
+[1/2] STEP 5/7: RUN npm ci --ignore-scripts
+npm warn deprecated eslint@9.39.5: This version is no longer supported. Please see https://eslint.org/version-support for other options.
+
+added 458 packages, and audited 459 packages in 12s
+
+171 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+npm notice
+npm notice New major version of npm available! 11.19.1 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+--> 11aa6330c4df
+[1/2] STEP 6/7: COPY . .
+--> 2e64347d6ac2
+[1/2] STEP 7/7: RUN mkdir -p public && npm run build
+
+> civictrace-web@0.0.1 build
+> next build && node scripts/prepare-standalone.mjs
+
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 20ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 5.1s
+  Running TypeScript ...
+  Finished TypeScript in 5.0s ...
+  Collecting page data using 15 workers ...
+  Generating static pages using 15 workers (0/6) ...
+  Generating static pages using 15 workers (1/6)
+  Generating static pages using 15 workers (2/6)
+  Generating static pages using 15 workers (4/6)
+✓ Generating static pages using 15 workers (6/6) in 125ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /api/v1/[...path]
+├ ƒ /auth/callback
+├ ƒ /auth/login
+├ ƒ /auth/logout
+├ ƒ /auth/session
+├ ○ /cases
+├ ƒ /cases/[id]
+├ ƒ /cases/[id]/ai
+├ ƒ /cases/[id]/challenge
+├ ƒ /cases/[id]/claims
+├ ƒ /cases/[id]/claims/[claimId]
+├ ƒ /cases/[id]/export
+├ ƒ /cases/[id]/reconcile
+├ ƒ /cases/[id]/search
+├ ƒ /cases/[id]/sources
+├ ƒ /cases/[id]/timeline
+├ ƒ /cases/[id]/upload
+├ ○ /cases/new
+└ ○ /login
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+Packaged standalone startup validation and public assets.
+--> 84bd945238f9
+[2/2] STEP 1/7: FROM docker.io/library/node@sha256:0e2646ab57e77b7a384a0cb59b6815b182c77e1f9c3ba36bd8435bd9c4e6680e AS runtime
+[2/2] STEP 2/7: WORKDIR /app
+--> Using cache eb61dbee9fe4d3ff31e654337c535c95580f7fd103b82406f5fa8ad6b83a731a
+--> eb61dbee9fe4
+[2/2] STEP 3/7: ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
+--> 5e141d5cc660
+[2/2] STEP 4/7: COPY --from=build --chown=node:node /app/.next/standalone ./
+--> d6798dbcf9ab
+[2/2] STEP 5/7: USER node
+--> 3ee9acd5cb64
+[2/2] STEP 6/7: EXPOSE 3000
+--> aa28322520f2
+[2/2] STEP 7/7: CMD ["node", "start.cjs"]
+[2/2] COMMIT localhost/civictrace-web-fixture:20261121
+--> 4bd92e37d176
+Successfully tagged localhost/civictrace-web-fixture:20261121
+4bd92e37d1766f678b68ab10fbd49b019a28a3dd44007b4b4103af80dbad9062
