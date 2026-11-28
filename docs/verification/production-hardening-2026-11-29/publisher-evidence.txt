@@ -1,0 +1,6 @@
+Verifier 0.0.32
+Publisher https://github.com/ArtifexSoftware/aptest
+Workflow https://github.com/ArtifexSoftware/aptest/actions/runs/45720189724
+Publishing commit 7b9f617c19fb47634fb26a468f2f129ecaa392a2
+Publisher verification exit status 0
+Wrong-publisher verification exit status 1
