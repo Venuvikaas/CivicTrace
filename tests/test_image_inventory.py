@@ -48,6 +48,24 @@ def test_required_runtime_package_must_appear_in_both_inventories(documents, tar
         evaluate(report, sbom, IMAGE, {"next": "16.4.6"})
 
 
+@pytest.mark.parametrize("epoch, prefix", [(0, ""), (1, "1:")])
+def test_debian_revision_and_epoch_match_the_exact_sbom_version(documents, epoch, prefix):
+    report, sbom = documents
+    package = {"Name": "libpam0g", "Version": "1.5.2", "Release": "6+deb12u3"}
+    if epoch:
+        package["Epoch"] = epoch
+    report["Results"][0] = {"Type": "debian", "Packages": [package]}
+    version = prefix + "1.5.2-6+deb12u3"
+    sbom["components"][0] = {"name": "libpam0g", "version": version}
+
+    result = evaluate(report, sbom, IMAGE, {"libpam0g": version})
+    assert result["required_packages_present_in_report_and_sbom"] is True
+
+    package["Release"] = "6+deb12u2"
+    with pytest.raises(InventoryError, match="required_package_coverage_missing"):
+        evaluate(report, sbom, IMAGE, {"libpam0g": version})
+
+
 def test_empty_detection_is_not_a_clean_scan(documents):
     report, sbom = documents
     report["Results"] = []

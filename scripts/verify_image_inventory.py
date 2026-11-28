@@ -22,6 +22,19 @@ def _name(value: str) -> str:
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
+def _installed_version(kind: str, package: dict[str, Any]) -> str:
+    version = package["Version"]
+    if not isinstance(version, str) or not version:
+        raise InventoryError("invalid_package_version")
+    if kind != "debian":
+        return version
+    # Trivy splits dpkg versions in the report and joins them in CycloneDX.
+    epoch, release = package.get("Epoch", 0), package.get("Release", "")
+    if type(epoch) is not int or epoch < 0 or not isinstance(release, str):
+        raise InventoryError("invalid_debian_package_version")
+    return (f"{epoch}:" if epoch else "") + version + (f"-{release}" if release else "")
+
+
 def evaluate(
     report: dict[str, Any], sbom: dict[str, Any], image: str, required: dict[str, str]
 ) -> dict[str, Any]:
@@ -50,7 +63,7 @@ def evaluate(
     for result in results:
         kind = result.get("Type", "unknown")
         for package in result.get("Packages", []) or []:
-            packages.add((_name(package["Name"]), package["Version"]))
+            packages.add((_name(package["Name"]), _installed_version(kind, package)))
             types[kind] += 1
         for finding in result.get("Vulnerabilities", []) or []:
             severity = finding.get("Severity", "UNKNOWN")
