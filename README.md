@@ -2,6 +2,14 @@
 
 Claim-centric post-award evidence workbench for small public-interest investigation teams.
 
+## Current verification
+
+The localhost and hardening implementation passed all seven hosted CI jobs,
+with 1,386 Python tests passed and 622 skipped. Production remains **HOLD**
+pending final image, staging, identity and recovery acceptance.
+See the [current verification checkpoint](docs/verification/production-hardening-2026-11-29.md)
+and [local startup instructions](docs/runbooks/local-dev.md).
+
 > **AI proposes evidence and structure. Deterministic software computes and enforces. Authorized humans judge and approve.**
 
 CivicTrace helps reviewers turn piles of contract documents — schedules, amendments, invoices, measurements, site photos — into structured, traceable claims about what was agreed, what changed, and what the evidence actually supports. Every assertion links to the exact source version, page, and region it came from, and nothing consequential happens without human approval.
