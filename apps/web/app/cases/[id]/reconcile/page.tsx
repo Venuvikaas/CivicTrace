@@ -18,7 +18,7 @@ import type {
 import { ApiError, apiFetch, type ApiRequestOptions } from "../../../../lib/api";
 import { ApiErrorView, LoadingState } from "../../../../lib/api-state";
 import { useCase } from "../../../../lib/workspace-context";
-import { EvidenceValueVerification } from "../../../../components/EvidenceValueVerification";
+import { EvidenceValueVerification, VerifiedSpan, type ValueVerification } from "../../../../components/EvidenceValueVerification";
 import { ExactControlSelection } from "../../../../components/ExactControlSelection";
 import { DocumentViewer } from "../../../../components/viewer/DocumentViewer";
 
@@ -227,7 +227,7 @@ function CitationInput({ role, ws, caseId, claimId, claimVersion, currentVersion
       {regions.data && tables.data && targets.length === 0 ? <p className="text-sm text-ink-soft">No citation targets returned for this page.</p> : null}
       {target ? <p className="break-words text-xs leading-5 text-ink-soft">{provenance} · {target.location} · {target.id}<br />{target.text}</p> : null}
       {version ? <Button variant="quiet" onClick={() => setInspectVersion(inspectVersion === version.id ? "" : version.id)}>Inspect {role} source version</Button> : null}
-      {version && inspectVersion === version.id ? <div className="overflow-x-auto"><DocumentViewer key={version.id} versionId={version.id} workspaceId={ws} /></div> : null}
+      {version && inspectVersion === version.id ? <div className="overflow-x-auto"><DocumentViewer key={`${version.id}:${pageId}`} versionId={version.id} workspaceId={ws} initialPageIndex={page?.page_index} /></div> : null}
       <Field label="Source-backed quantity and unit" htmlFor={`reconcile-${role}`}
         hint="Editing clears the selected verification. Only an actual target-bound verification record can verify a value.">
         <input id={`reconcile-${role}`} aria-label={role} value={value?.raw ?? ""}
@@ -409,6 +409,9 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
                   <p className="ledger-kicker">Warnings</p>
                   <ul className="mt-2 space-y-2 text-sm text-ink">{computation.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
                 </div>
+                {Object.entries(computation.inputs).map(([role, input]) => input.verification_id
+                  ? <SavedCitation key={`${computation.id}:${role}`} input={input} role={role} workspaceId={ws} caseId={caseId} />
+                  : null)}
                 <details>
                   <summary className="cursor-pointer text-sm text-ink">Inspect saved inputs, tolerance, assumptions, and digest</summary>
                   <pre data-testid="reconcile-saved-details" className="mt-3 whitespace-pre-wrap break-all text-xs leading-5 text-ink-soft">{JSON.stringify(computation, null, 2)}</pre>
@@ -455,4 +458,38 @@ function CaseReconciliation({ ws, caseId }: { ws: string; caseId: string }) {
       </div>
     </div>
   );
+}
+
+function SavedCitation({ input, role, workspaceId, caseId }: {
+  input: Citation;
+  role: string;
+  workspaceId: string;
+  caseId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const query = new URLSearchParams({
+    workspace_id: workspaceId,
+    source_version_id: input.source_version_id,
+    target_type: input.target_type,
+    target_id: input.target_id,
+  });
+  const path = `/cases/${encodeURIComponent(caseId)}/evidence-verifications?${query}`;
+  const proof = useRead<{ items: ValueVerification[] }>(open ? path : null);
+  const record = proof.data?.items.find((item) =>
+    item.id === input.verification_id &&
+    item.source_version_id === input.source_version_id &&
+    item.target_type === input.target_type && item.target_id === input.target_id
+  );
+  return <div className="text-xs text-ink-soft">
+    <Button variant="quiet" onClick={() => setOpen(!open)} aria-expanded={open}>
+      {open ? "Hide" : "Inspect"} {role} citation
+    </Button>
+    {open && proof.loading ? <LoadingState message="Loading citation…" /> : null}
+    {open && proof.error ? <ApiErrorView error={proof.error} /> : null}
+    {open && proof.data && !record ? <p>Citation record unavailable.</p> : null}
+    {open && record ? <>
+      <p>{record.current ? "Current verification" : "Historical verification"} · {record.source_version_id}</p>
+      {record.text_span ? <VerifiedSpan record={record} /> : <p>{record.confirmed_value}</p>}
+    </> : null}
+  </div>;
 }

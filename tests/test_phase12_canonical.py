@@ -355,7 +355,39 @@ def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no
     amend_cell = _cell(client, ws, amend_v, A, "1200 m")
     invoice_cell = _cell(client, ws, invoice_v, A, "1260 m")
     measurement_cell = _cell(client, ws, aliases["04_measurement_record"], A, "1210 m")
-    permitted = _confirmed_input(client, ws, case, amend_v, amend_cell)
+    target = {
+        "source_version_id": amend_v,
+        "target_type": "table_cell",
+        "target_id": amend_cell["id"],
+    }
+    proof_url = f"/api/v1/cases/{case}/evidence-verifications?workspace_id={ws}"
+    extraction = client.get(
+        proof_url.split("?")[0], params={"workspace_id": ws, **target}, headers=A
+    )
+    assert extraction.status_code == 200, extraction.text
+    span_source = extraction.json()["span_source"]
+    permitted_proof = client.post(
+        proof_url,
+        json={
+            **target,
+            "confirmed_value": "1200 m",
+            "reason": "Checked the permitted quantity in this cell",
+            "visually_verified": True,
+            "text_span": {
+                "start": 0,
+                "end": 6,
+                "expected_target_digest": span_source["target_digest"],
+            },
+        },
+        headers=A,
+    )
+    assert permitted_proof.status_code == 201, permitted_proof.text
+    permitted = {
+        **target,
+        "raw": "1200 m",
+        "verification": "extracted_verified",
+        "verification_id": permitted_proof.json()["id"],
+    }
     invoiced = _confirmed_input(client, ws, case, invoice_v, invoice_cell)
     rate = _confirmed_input(client, ws, case, amend_v, _cell(client, ws, amend_v, A, "INR 2500"))
     _confirm_link(

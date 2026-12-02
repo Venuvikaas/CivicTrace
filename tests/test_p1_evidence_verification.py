@@ -914,3 +914,116 @@ def test_database_triggers_preserve_verification_records(
         h.session.execute(statement.where(EvidenceValueVerification.id == record.id))
     h.session.rollback()
     assert facts(h.session.get(EvidenceValueVerification, record.id)) == before
+
+
+def _span_digest(h: VerificationHarness, citation: dict[str, Any]) -> str:
+    response = h.client.get(
+        f"/api/v1/cases/{h.reviewer.case_id}/evidence-verifications",
+        params={
+            "workspace_id": h.reviewer.workspace_id,
+            **{key: citation[key] for key in ("source_version_id", "target_type", "target_id")},
+        },
+        headers=h.headers(h.reviewer),
+    )
+    assert response.status_code == 200, response.text
+    return str(response.json()["span_source"]["target_digest"])
+
+
+def test_repeated_quantity_span_verification_and_replay(h: VerificationHarness) -> None:
+    line = "🚧 Permitted: 1200 m; prior: 1200 m; reference: 1200 mm"
+    citation = _region(h.session, {**h.permitted, "raw": line})
+    h.session.commit()
+    first = line.index("1200 m")
+    second = line.index("1200 m", first + 1)
+    payload = {
+        "start": second,
+        "end": second + len("1200 m"),
+        "expected_target_digest": _span_digest(h, citation),
+    }
+    selected = {**citation, "raw": "1200 m", "verification": "extracted_verified"}
+    response = h.post(selected, text_span=payload)
+    assert response.status_code == 201, response.text
+    proof = response.json()
+    assert proof["current"] and proof["original_value"] == line
+    assert proof["text_span"]["start"] == second
+    assert proof["text_span"]["end"] == payload["end"]
+    assert proof["text_span"]["bbox"] == [1, 1, 100, 20]
+    assert proof["correction_annotation_id"] == ""
+    assert h.post(selected, text_span=payload).json()["id"] == proof["id"]
+
+    other = h.post(
+        selected,
+        text_span={**payload, "start": first, "end": first + len("1200 m")},
+    )
+    assert other.status_code == 201, other.text
+    assert other.json()["id"] != proof["id"]
+    assert other.json()["target_digest"] != proof["target_digest"]
+
+    h.session.expire_all()
+    inputs = h.inputs(
+        permitted={**selected, "verification_id": proof["id"]},
+        invoiced=h.verify(h.invoiced),
+    )
+    h.control(inputs)
+    run = h.run(inputs)
+    assert run.state == "complete"
+    assert run.inputs["permitted"]["verification_id"] == proof["id"]
+    assert run.outputs["delta"] == "60"
+    replay = h.client.post(
+        f"/api/v1/computations/{run.id}/replay",
+        params={"workspace_id": h.lead.workspace_id, "case_id": h.lead.case_id},
+        headers=h.headers(h.investigator),
+    )
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["match"] is True
+
+    switched = h.run(
+        {
+            **inputs,
+            "permitted": {**inputs["permitted"], "verification_id": other.json()["id"]},
+        }
+    )
+    assert switched.state == "provisional"
+    assert any("quantity span differs" in reason for reason in switched.provisional_reasons)
+
+    region = h.session.get(Region, citation["target_id"])
+    # Re-review is required even when the selected bytes did not change.
+    region.x0 = 2
+    h.session.commit()
+    with pytest.raises(IntegrityError, match="Extraction/correction/processing changed"):
+        h.run(inputs)
+    stale = h.post(selected, text_span=payload)
+    assert stale.status_code == 409 and stale.json()["code"] == "stale_verification"
+
+
+@pytest.mark.parametrize(
+    ("line", "value", "accepted"),
+    [
+        ("Permitted: 500 m", "00 m", False),
+        ("Permitted: .5 m", "5 m", False),
+        ("Permitted: − 500 m", "500 m", False),
+        ("Permitted: −500 m", "500 m", False),
+        ("Permitted: −500 m", "−500 m", True),
+        ("Permitted: 1,250.5 m", "250.5 m", False),
+        ("Permitted: 1,250.5 m", "1,250.5 m", True),
+        ("Permitted: 12,5 m", "12,5 m", False),
+        ("Permitted: 500 mm", "500 m", False),
+        ("Permitted: 500 m/s", "500 m", False),
+    ],
+)
+def test_table_cell_quantity_span_boundaries(
+    h: VerificationHarness, line: str, value: str, accepted: bool
+) -> None:
+    cell = h.session.get(TableCell, h.permitted["target_id"])
+    cell.normalized_value = line
+    h.session.commit()
+    start = line.index(value)
+    response = h.post(
+        {**h.permitted, "raw": value},
+        text_span={
+            "start": start,
+            "end": start + len(value),
+            "expected_target_digest": _span_digest(h, h.permitted),
+        },
+    )
+    assert response.status_code == (201 if accepted else 422), response.text

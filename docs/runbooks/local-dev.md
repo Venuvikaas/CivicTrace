@@ -88,6 +88,30 @@ enter that workspace ID into the UI. Alternatively create a workspace using
 `/api/v1/docs` under the same identity. Smoke data is retained. Without
 `--confirm-write`, no smoke records are created.
 
+### Verify a quantity inside an extracted line
+
+In a processed case, open Reconcile and choose the source version, page, and
+region or table cell. In Value verification, highlight the complete number and
+unit in Extracted text and select **Use highlighted quantity**. Enter a reason
+and confirm visual inspection when required. Create the record and select it
+in Existing verification. The selected record fills the calculation's quantity.
+Use **Show cited text** or **Inspect citation** on a saved result to see the
+original passage, page and parent bounding box. Review the controlling-source
+decision when switching to a different occurrence.
+
+Span offsets count Unicode code points in the stored normalized extraction,
+starting at zero and excluding the end. The proof binds those offsets to the
+source and extraction digest. A stale source requires a fresh selection.
+Use the supported units and number formats, including grouped commas and a
+decimal point. Ambiguous comma decimals and partial quantities are rejected.
+An accepted correction keeps its existing whole-value verification workflow.
+
+Fresh local databases include the span column. PostgreSQL requires migration
+`0017_evidence_text_spans`. To evaluate this feature alongside a preexisting
+local SQLite database, start with a separate SQLite profile or have the
+database owner apply the additive migration to a backed-up copy. The original
+legacy profile requires the new column for verification and review to proceed.
+
 ### Focused checks
 
 ```powershell

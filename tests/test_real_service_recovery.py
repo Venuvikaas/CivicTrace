@@ -78,7 +78,7 @@ def live(tmp_path, monkeypatch):
     statefile = Path(state["root"]) / (state["database"] + "-live.json")
     statefile.write_text(json.dumps(state), encoding="utf-8")
     statefile.chmod(0o600)
-    assert len(migrate(statefile, True)["executed"]) == 16
+    assert len(migrate(statefile, True)["executed"]) == 17
     urls = {
         r: role_url(state, r).render_as_string(hide_password=False)
         for r in ("ct_runtime", "ct_identity", "ct_maintenance")

@@ -69,7 +69,11 @@ F = TypeVar("F", bound=Callable[..., Any])
 
 
 def schema_available(session: Session) -> bool:
-    return INTEGRITY_TABLES.issubset(set(inspect(session.connection()).get_table_names()))
+    inspector = inspect(session.connection())
+    return INTEGRITY_TABLES.issubset(inspector.get_table_names()) and any(
+        column["name"] == "text_span"
+        for column in inspector.get_columns("evidence_value_verifications")
+    )
 
 
 def require_schema(session: Session) -> None:
@@ -163,6 +167,9 @@ def eligible_reviewer(
 
 
 def facts(row: Any, *, exclude: tuple[str, ...] = ()) -> dict[str, Any]:
+    # Preserve the canonical serialization of existing whole-target proofs.
+    if isinstance(row, EvidenceValueVerification) and row.text_span is None:
+        exclude = (*exclude, "text_span")
     return {
         column.key: canonical_value(getattr(row, column.key))
         for column in row.__table__.columns
