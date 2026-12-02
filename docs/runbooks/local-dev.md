@@ -16,10 +16,92 @@ The launcher starts the API and web app on loopback, creates a separate
 SQLite database and filesystem store, and processes the five demo PDFs through
 the API job runner. It sets the initial workspace and prints the case URL.
 The explicit synthetic profile pins the generated fixture bytes and uses
-development identity and simulated AI proposals.
+development identity. Simulated proposals are the default. The optional local
+summary model runs in the same isolated development profile.
 
 Press Ctrl+C to stop the session. Each launch uses a fresh directory under
 `var/local` and retains previous sessions. Ports 8000 and 3000 must be free.
+
+## Enable local AI summaries
+
+The guided demo supports Qwen3-4B-Instruct-2507 in Q4_K_M format on Linux x86-64
+or WSL2 with an NVIDIA driver compatible with CUDA 12.8. It uses the existing
+Python and Node 24 setup. Allow about 5 GB of free disk space for the verified
+model and runtime, including the provisioning archives.
+
+From Linux or WSL2, provision the pinned files once. Keep the directory on your
+Linux filesystem, owned by your user and protected from writes by other users.
+The download uses public artifacts and requires no provider credentials.
+
+```bash
+(
+  set -eu
+  umask 077
+  model_dir="$HOME/.local/share/civictrace/summary-b12923"
+  mkdir -p "$model_dir"
+  cd "$model_dir"
+
+  fetch_verified() {
+    name="$1"
+    url="$2"
+    digest="$3"
+    if [ ! -f "$name" ]; then
+      curl -fLSs --retry 2 -C - "$url" -o "$name.part"
+      printf '%s  %s\n' "$digest" "$name.part" | sha256sum -c
+      mv "$name.part" "$name"
+    else
+      printf '%s  %s\n' "$digest" "$name" | sha256sum -c
+    fi
+  }
+
+  weights=Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+  model=https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve
+  revision=a06e946bb6b655725eafa393f4a9745d460374c9
+  fetch_verified "$weights" "$model/$revision/$weights" \
+    3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
+
+  release=https://github.com/ggml-org/llama.cpp/releases/download/b12923
+  runtime=llama-b12923-bin-ubuntu-cuda-12.8-x64.tar.gz
+  cuda=cudart-llama-b12923-bin-ubuntu-cuda-12.8-x64.tar.gz
+  fetch_verified "$runtime" "$release/$runtime" \
+    027855f8fe69f927b78001b5ccbf77b814cb49e69415c72557a9cf497f643e3b
+  fetch_verified "$cuda" "$release/$cuda" \
+    87f6b042dee18af1ef697dcd7191267d153812e2cc3b9c8a51faf6ed10ed1ed5
+  tar -xzf "$runtime" --skip-old-files
+  tar -xzf "$cuda" --skip-old-files
+)
+```
+
+The launch command takes the directory explicitly. Replace `.venv-local` with
+your existing project environment if it has a different name.
+
+```bash
+.venv-local/bin/python scripts/guided_demo.py --processing synthetic \
+  --local-summary-dir "$HOME/.local/share/civictrace/summary-b12923"
+```
+
+Open the case URL printed by the launcher. Go to **Claims**, open the claim,
+and select source passages under **Evidence links → Local evidence summary**.
+Select **Generate local summary**, then open each evidence link. Accept the
+summary only after checking it against the sources and recording a reason.
+Citation validation checks the selected evidence identity and current lineage.
+The reviewer checks whether the evidence supports the statement.
+
+The registry reports whether the verified local artifacts are ready. A missing
+or changed artifact, unavailable driver, exceeded budget, timeout, cancellation,
+or invalid output keeps the manual workflow available. The API records the model
+revision, runtime, settings, timing and proposal outcome. Proposals are hidden
+when their cited evidence is no longer eligible. No inference request leaves
+the machine. The subprocess uses the installed host OS libraries and NVIDIA
+driver, and is available only in the explicitly configured development profile.
+
+In the WSL2 smoke run on an RTX 5060 Laptop GPU, the browser generated a
+summary of the synthetic 1200 m and 1260 m excerpts in 2.9 seconds of API
+time. Total GPU memory peaked at 4133 MiB, including a 162 MiB starting
+baseline. The citation opened the evidence link, the reviewer accepted the
+summary, and a separate attempt recorded cancellation. This is a single
+workflow check. Model quality and performance across cases still require
+evaluation.
 
 ## Windows localhost profile (P0)
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import time
+from threading import Event
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -22,6 +23,7 @@ from civictrace.application.authz import (
 )
 from civictrace.application.cases import _audit
 from civictrace.application.integrity import guarded
+from civictrace.application.integrity import target as resolve_target
 from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
 from civictrace.domain.ai_ops import (
@@ -30,6 +32,7 @@ from civictrace.domain.ai_ops import (
     FAKE_RUNTIME,
     FAKE_VISUAL_MODEL,
     FAKE_VISUAL_REVISION,
+    LOCAL_SUMMARY_MODEL,
     MAX_OUTPUT_CHARS,
     OPERATIONS,
     PROMPT_VERSION,
@@ -37,6 +40,7 @@ from civictrace.domain.ai_ops import (
     QWEN_INSTRUCT_MODEL,
     QWEN_VL_MODEL,
     SCHEMA_VERSION,
+    SUMMARY_OPERATION,
     VERDICTS,
     check_forbidden,
     check_prohibited_observable,
@@ -46,8 +50,9 @@ from civictrace.domain.ai_ops import (
     sanitize_evidence,
 )
 from civictrace.domain.identity import DomainError, utcnow
+from civictrace.domain.integrity import IntegrityError
 from civictrace.domain.modeling import content_hash
-from civictrace.infrastructure import ai_fake
+from civictrace.infrastructure import ai_fake, ai_local
 from civictrace.infrastructure.models_ai import (
     AIProposal,
     EvidenceSummary,
@@ -56,7 +61,7 @@ from civictrace.infrastructure.models_ai import (
     VisualGate,
 )
 from civictrace.infrastructure.models_claims import Claim, ClaimVersion, EvidenceLink
-from civictrace.infrastructure.models_corpus import OriginalArtifact, SourceVersion
+from civictrace.infrastructure.models_corpus import OriginalArtifact, Source, SourceVersion
 from civictrace.infrastructure.models_processing import (
     ImageRegion,
     Region,
@@ -122,7 +127,9 @@ def _case_regions(
 
 def _version_in_case(session: Session, ctx: ActorContext, version_id: str) -> SourceVersion:
     version = (
-        session.query(SourceVersion).filter_by(id=version_id, case_id=ctx.case_id).one_or_none()
+        session.query(SourceVersion)
+        .filter_by(id=version_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
+        .one_or_none()
     )
     if version is None:
         raise AIError("invalid_input", "source version not in this case")
@@ -176,6 +183,8 @@ def propose(
     operation: str,
     payload: dict[str, Any],
     model: str | None = None,
+    *,
+    cancelled: Event | None = None,
 ) -> AIProposal:
     require_case_capability(
         session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "source_write"
@@ -190,15 +199,46 @@ def propose(
         return _failed(session, ctx, operation, model, [], [e.code])
     max_evidence = int(spec["max_evidence"])
     start = time.perf_counter()
+    local = model == LOCAL_SUMMARY_MODEL
     try:
+        if local:
+            ai_local.artifacts()
         excerpts, extra, candidate_ids, routes = _gather(
             session, ctx, operation, payload, max_evidence
         )
-        output, uncertainty, abstention = _generate(
-            session, ctx, operation, payload, excerpts, extra
+        if local:
+            _bind_summary_excerpts(session, ctx, excerpts)
+            cancellation = cancelled if cancelled is not None else Event()
+            # Release the read transaction while the model runs. Reauthorize using
+            # fresh rows before storing any output or exposing it to this caller.
+            session.rollback()
+            try:
+                output = ai_local.generate(excerpts, cancellation)
+            finally:
+                require_case_capability(session, ctx, "source_write")
+            fresh, _, _, _ = _gather(session, ctx, operation, payload, max_evidence)
+            _bind_summary_excerpts(session, ctx, fresh)
+            if fresh != excerpts:
+                raise AIError("evidence_changed")
+            if cancellation.is_set():
+                raise AIError("model_cancelled")
+            uncertainty = "high"
+            abstention = "insufficient_evidence" if output.get("abstain") is True else ""
+        else:
+            output, uncertainty, abstention = _generate(
+                session, ctx, operation, payload, excerpts, extra
+            )
+    except (AIError, ai_local.LocalSummaryError) as exc:
+        code = exc.code if isinstance(exc, AIError) else str(exc)
+        return _failed(
+            session,
+            ctx,
+            operation,
+            model,
+            [],
+            [code],
+            latency_ms=int((time.perf_counter() - start) * 1000),
         )
-    except AIError as e:
-        return _failed(session, ctx, operation, model, [], [e.code])
     latency_ms = int((time.perf_counter() - start) * 1000)
     failures = validate_output(operation, output, excerpts)
     revision = FAKE_VISUAL_REVISION if model == FAKE_VISUAL_MODEL else FAKE_ASSISTANT_REVISION
@@ -218,6 +258,17 @@ def propose(
                 "image_fingerprint": content_hash(json.dumps(extra, sort_keys=True))
                 if operation == "observable_attribute_proposal"
                 else "",
+                **({"summary_link_ids": list(payload["link_ids"])} if local else {}),
+                **(
+                    {
+                        "generation_settings": ai_local.SETTINGS,
+                        "summary_target_digests": {
+                            e["handle"]: e["target_digest"] for e in excerpts
+                        },
+                    }
+                    if local
+                    else {}
+                ),
                 "target_hashes": [
                     content_hash(_target_text(session, e["target_type"], e["target_id"]))
                     for e in excerpts
@@ -239,6 +290,7 @@ def propose(
                     "target_type": e["target_type"],
                     "target_id": e["target_id"],
                     "source_version_id": e["source_version_id"],
+                    **({"link_id": e["link_id"], "page_id": e["page_id"]} if local else {}),
                 }
                 for e in excerpts
             },
@@ -246,13 +298,13 @@ def propose(
         input_hashes=[content_hash(e["text"]) for e in excerpts],
         candidate_ids=list(candidate_ids),
         routes=list(routes),
-        prompt_version=PROMPT_VERSION,
-        prompt_hash=prompt_hash(PROMPT_VERSION, operation),
+        prompt_version=ai_local.PROMPT_VERSION if local else PROMPT_VERSION,
+        prompt_hash=ai_local.PROMPT_HASH if local else prompt_hash(PROMPT_VERSION, operation),
         model=model,
-        model_revision=revision,
-        runtime=FAKE_RUNTIME,
+        model_revision=ai_local.MODEL_REVISION if local else revision,
+        runtime=ai_local.RUNTIME if local else FAKE_RUNTIME,
         schema_version=SCHEMA_VERSION,
-        output=dict(output),
+        output={} if local and failures else dict(output),
         uncertainty=uncertainty,
         abstention_reason=abstention,
         tokens=estimate_tokens(json.dumps(output, default=str)),
@@ -287,7 +339,10 @@ def _failed(
     model: str,
     excerpts: list[Any],
     reasons: list[str],
+    *,
+    latency_ms: int = 0,
 ) -> AIProposal:
+    local = model == LOCAL_SUMMARY_MODEL
     proposal = AIProposal(
         id=new_id(),
         workspace_id=ctx.workspace_id,
@@ -297,12 +352,13 @@ def _failed(
         input_hashes=[],
         candidate_ids=[],
         routes=[],
-        prompt_version=PROMPT_VERSION,
-        prompt_hash=prompt_hash(PROMPT_VERSION, operation),
+        prompt_version=ai_local.PROMPT_VERSION if local else PROMPT_VERSION,
+        prompt_hash=ai_local.PROMPT_HASH if local else prompt_hash(PROMPT_VERSION, operation),
         model=model,
-        model_revision="",
-        runtime=FAKE_RUNTIME,
+        model_revision=ai_local.MODEL_REVISION if local else "",
+        runtime=ai_local.RUNTIME if local else FAKE_RUNTIME,
         schema_version=SCHEMA_VERSION,
+        latency_ms=latency_ms,
         output={},
         uncertainty="high",
         status="failed",
@@ -468,12 +524,14 @@ def _gather(
                 _excerpt(target_type, target_id, str(target.get("source_version_id", "")), text, i)
             )
         return excerpts, {"statement": sanitize_evidence(str(payload.get("statement", "")))}, [], []
-    if operation == "selected_evidence_summary":
-        from civictrace.infrastructure.models_claims import EvidenceLink
-
+    if operation == SUMMARY_OPERATION:
         summary_version = (
             session.query(ClaimVersion)
-            .filter_by(id=str(payload.get("claim_version_id", "")), case_id=ctx.case_id)
+            .filter_by(
+                id=str(payload.get("claim_version_id", "")),
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
             .one_or_none()
         )
         if summary_version is None:
@@ -483,26 +541,37 @@ def _gather(
             raise AIError("invalid_input", "summary needs reviewer-selected links")
         if len(link_ids) > max_evidence:
             raise AIError("too_much_evidence", "link budget exceeded")
+        if any(not isinstance(key, str) or len(key) > 36 for key in link_ids):
+            raise AIError("invalid_input", "invalid evidence link ID")
+        if len(set(link_ids)) != len(link_ids):
+            raise AIError("invalid_input", "duplicate evidence link")
         excerpts = []
         for i, link_id in enumerate(link_ids):
             link = (
                 session.query(EvidenceLink)
-                .filter_by(id=str(link_id), case_id=ctx.case_id)
+                .filter_by(id=link_id, workspace_id=ctx.workspace_id, case_id=ctx.case_id)
                 .one_or_none()
             )
             if link is None:
                 raise AIError("invalid_input", "link not in this case")
             if link.claim_version_id != summary_version.id:
                 raise AIError("invalid_input", "link not in the selected claim version")
-            excerpts.append(
-                _excerpt(
-                    link.target_type,
-                    link.target_id,
-                    link.source_version_id,
-                    _target_text(session, link.target_type, link.target_id),
-                    i,
-                )
+            if link.status not in ("proposed", "confirmed"):
+                raise AIError("invalid_input", "link is no longer available")
+            _version_in_case(session, ctx, link.source_version_id)
+            if not _target_exists(
+                session, ctx, link.target_type, link.target_id, link.source_version_id
+            ):
+                raise AIError("invalid_input", "link target is no longer available")
+            excerpt = _excerpt(
+                link.target_type,
+                link.target_id,
+                link.source_version_id,
+                _target_text(session, link.target_type, link.target_id),
+                i,
             )
+            excerpt.update(link_id=link.id, link_status=link.status)
+            excerpts.append(excerpt)
         return excerpts, {"claim_version_id": summary_version.id}, [], []
     if operation == "photograph_retrieval":
         gate = (
@@ -545,6 +614,80 @@ def _gather(
             [],
         )
     raise AIError("unknown_operation", operation)
+
+
+def _bind_summary_excerpts(
+    session: Session, ctx: ActorContext, excerpts: list[dict[str, Any]]
+) -> None:
+    for excerpt in excerpts:
+        if excerpt["target_type"] not in ("region", "table_cell") or not excerpt["text"].strip():
+            raise AIError("invalid_input", "Select extracted text regions or table cells")
+        try:
+            resolved = resolve_target(
+                session,
+                ctx,
+                excerpt["source_version_id"],
+                excerpt["target_type"],
+                excerpt["target_id"],
+            )
+        except IntegrityError:
+            raise AIError("evidence_changed") from None
+        if not resolved["processable"]:
+            raise AIError("evidence_changed")
+        source = (
+            session.query(Source)
+            .filter_by(
+                id=resolved["identity"]["source_version"]["source_id"],
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+            )
+            .one_or_none()
+        )
+        if source is None:
+            raise AIError("evidence_changed")
+        label = sanitize_evidence(source.original_filename, 160)
+        excerpt.update(
+            target_digest=content_hash(f"{resolved['digest']}:{label}"),
+            page_id=resolved["identity"]["page"]["id"],
+            source_label=label,
+        )
+
+
+def local_summary_evidence_current(
+    session: Session, ctx: ActorContext, proposal: AIProposal
+) -> bool:
+    """Check that every local citation still points to its original eligible target."""
+    binding = proposal.input_handles.get("_authorization")
+    if not isinstance(binding, dict) or any(
+        binding.get(key) != value
+        for key, value in {
+            "workspace_id": ctx.workspace_id,
+            "case_id": ctx.case_id,
+            "operation": SUMMARY_OPERATION,
+        }.items()
+    ):
+        return False
+    try:
+        excerpts, _, _, _ = _gather(
+            session,
+            ctx,
+            SUMMARY_OPERATION,
+            {
+                "claim_version_id": binding["claim_version_id"],
+                "link_ids": binding["summary_link_ids"],
+            },
+            OPERATIONS[SUMMARY_OPERATION]["max_evidence"],
+        )
+        _bind_summary_excerpts(session, ctx, excerpts)
+    except (AIError, KeyError):
+        return False
+    for excerpt in excerpts:
+        target = proposal.input_handles.get(excerpt["handle"])
+        if not isinstance(target, dict) or target.get("link_id") != excerpt["link_id"]:
+            return False
+    return {e["handle"]: e["target_digest"] for e in excerpts} == binding.get(
+        "summary_target_digests"
+    ) and [content_hash(e["text"]) for e in excerpts] == proposal.input_hashes
 
 
 def _target_text(session: Session, target_type: str, target_id: str) -> str:
@@ -662,7 +805,9 @@ def validate_output(
     known = {e["handle"] for e in excerpts}
 
     def _handles_ok(handles: Any) -> bool:
-        return isinstance(handles, list) and all(h in known for h in handles)
+        return isinstance(handles, list) and all(
+            isinstance(handle, str) and handle in known for handle in handles
+        )
 
     if operation == "ocr_correction_proposal":
         if not isinstance(output.get("corrected_text"), str):
@@ -716,16 +861,18 @@ def validate_output(
     elif operation == "selected_evidence_summary":
         sentences = output.get("sentences", [])
         if not isinstance(sentences, list) or not sentences:
-            failures.append("schema_failure: sentences required")
+            return ["schema_failure: sentences required"]
         for sentence in sentences:
             if (
                 not isinstance(sentence, dict)
+                or not isinstance(sentence.get("text"), str)
+                or not sentence["text"].strip()
                 or not sentence.get("citations")
                 or not _handles_ok(sentence.get("citations", []))
             ):
                 failures.append("unsupported_claim: sentence without valid citation")
                 break
-        if "limitations" not in output:
+        if not isinstance(output.get("limitations"), str) or not output["limitations"].strip():
             failures.append("schema_failure: limitations required")
     elif operation == "photograph_retrieval":
         if not isinstance(output.get("results"), list):
@@ -881,6 +1028,8 @@ def accept(
         require_case_capability(
             session, ActorContext(ctx.user_id, ctx.workspace_id, ctx.case_id), "review"
         )
+        if output.get("abstain") is True:
+            raise AIError("invalid_accept", "An abstention has no summary to accept")
         sentences = output.get("sentences", [])
         summary = EvidenceSummary(
             id=new_id(),
@@ -1019,6 +1168,10 @@ def _acceptance_scope(
             or content_hash(_target_text(session, kind, target_id)) != expected_hash
         ):
             raise AIError("invalid_accept", "Proposal evidence changed; propose again")
+    if proposal.model == LOCAL_SUMMARY_MODEL and not local_summary_evidence_current(
+        session, ctx, proposal
+    ):
+        raise AIError("invalid_accept", "Selected evidence changed; propose again")
     if proposal.operation == "candidate_evidence_link":
         links = proposal.output.get("links", [])
         if not isinstance(links, list):

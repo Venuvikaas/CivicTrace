@@ -107,7 +107,7 @@ flowchart TB
 ## AI Architecture
 
 - **Deterministic / no-AI workflow:** the default. Everything above works end-to-end with no model; the AI page states plainly when no operations exist and the manual path stays fully available.
-- **AI proposal workflow:** `fake-assistant-v1` executes deterministic proposals in-process; real local inference (`qwen3` ids) fails closed with `model_unavailable` — no pinned weights ship in this repository.
+- **AI proposal workflow:** The development demo can run real, on-device Qwen3 inference for selected-evidence summaries. Each sentence carries citations to the selected evidence and requires human review. Other proposal operations use the simulated providers. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries)
 - **Provenance & uncertainty:** proposals carry model/revision, uncertainty category, and abstention states; unsupported content is never presented as found.
 - **Unavailable-model behavior:** outage/degraded paths are first-class (chaos drill covers model outage; AI page degrades to manual review without blocking the reviewer).
 

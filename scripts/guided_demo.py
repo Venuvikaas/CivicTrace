@@ -87,6 +87,9 @@ def stop(child: subprocess.Popen[bytes]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Start a separate synthetic CivicTrace demo.")
     parser.add_argument("--processing", choices=("strict", "synthetic"), default="strict")
+    parser.add_argument(
+        "--local-summary-dir", type=Path, help="Directory of verified Qwen artifacts"
+    )
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     children: list[subprocess.Popen[bytes]] = []
@@ -137,6 +140,8 @@ def main() -> int:
             NEXT_PUBLIC_API_BASE_URL=API,
             CIVICTRACE_API_BASE_URL=API,
         )
+        if args.local_summary_dir is not None:
+            env["CIVICTRACE_LOCAL_SUMMARY_DIR"] = str(args.local_summary_dir.resolve())
         if args.processing == "synthetic":
             env.update(
                 CIVICTRACE_UNSAFE_PROCESSING_ACK=processing_runner.UNSAFE_ACK,
@@ -206,9 +211,17 @@ def main() -> int:
         wait_ready(case, workspace, web)
         print(f"Demo ready: {WEB}/cases/{case}", flush=True)
         print(f"Workspace: {workspace}", flush=True)
-        print(
-            f"Processing: {processing} via the local API job runner. AI: simulated demo proposals."
+        from civictrace.infrastructure.ai_local import readiness
+
+        summary = readiness()
+        ai = (
+            f"local summaries available ({summary['model']})"
+            if summary["ready"]
+            else "simulated demo proposals"
         )
+        if args.local_summary_dir is not None and not summary["ready"]:
+            ai = f"local summary unavailable ({summary['reason']})"
+        print(f"Processing: {processing} via the local API job runner. AI: {ai}.")
         print("Press Ctrl+C to stop the demo.", flush=True)
         while api_thread.is_alive() and all(child.poll() is None for child in children):
             time.sleep(0.5)

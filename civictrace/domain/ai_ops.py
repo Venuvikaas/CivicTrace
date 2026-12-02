@@ -17,6 +17,9 @@ FAKE_RUNTIME = "fake-runtime-v1"
 SCHEMA_VERSION = "ai-op-v1"
 PROMPT_VERSION = "prompts-v1"
 
+LOCAL_SUMMARY_MODEL = "qwen3-4b-instruct-2507-q4-k-m"
+SUMMARY_OPERATION = "selected_evidence_summary"
+
 QWEN_INSTRUCT_MODEL = "qwen3-8b-instruct"
 QWEN_VL_MODEL = "qwen3-vl-embedding-2b"
 FAKE_VISUAL_MODEL = "fake-visual-v1"
@@ -122,7 +125,7 @@ OPERATIONS: dict[str, dict[str, Any]] = {
         "acceptance": "macro_f1",
         "models": [FAKE_ASSISTANT_MODEL],
     },
-    "selected_evidence_summary": {
+    SUMMARY_OPERATION: {
         "modalities": ["text"],
         "max_evidence": 20,
         "egress_class": "local",
@@ -131,7 +134,7 @@ OPERATIONS: dict[str, dict[str, Any]] = {
         "fallback": "manual_summary",
         "eval_task": "summarization",
         "acceptance": "citation_coverage",
-        "models": [FAKE_ASSISTANT_MODEL],
+        "models": [FAKE_ASSISTANT_MODEL, LOCAL_SUMMARY_MODEL],
     },
     "photograph_retrieval": {
         "modalities": ["image", "text"],
