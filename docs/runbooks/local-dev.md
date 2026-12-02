@@ -1,5 +1,26 @@
 # Runbook: local development
 
+## Start a populated demo
+
+After the dependency setup below, start the fictional Riverside investigation
+from the repository root.
+
+`.\.venv-local\Scripts\python.exe scripts/guided_demo.py --processing synthetic`
+
+On Linux, use the installed project Python environment. The default strict
+profile requires rootless Podman and a local immutable processor image
+configured through `CIVICTRACE_PROCESSING_IMAGE`. See the
+[processing isolation runbook](processing-isolation.md).
+
+The launcher starts the API and web app on loopback, creates a separate
+SQLite database and filesystem store, and processes the five demo PDFs through
+the API job runner. It sets the initial workspace and prints the case URL.
+The explicit synthetic profile pins the generated fixture bytes and uses
+development identity and simulated AI proposals.
+
+Press Ctrl+C to stop the session. Each launch uses a fresh directory under
+`var/local` and retains previous sessions. Ports 8000 and 3000 must be free.
+
 ## Windows localhost profile (P0)
 
 Run from the repository root with Python 3.12+ and Node 24 LTS (24.15+).
