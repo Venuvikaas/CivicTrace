@@ -175,3 +175,9 @@ def test_source_data_cannot_insert_chat_delimiters() -> None:
     )
     assert prompt.count(b"<|im_end|>") == 2
     assert b"\\u003c|im_end|>" in prompt
+
+
+def test_sentence_cannot_name_a_different_inline_reference() -> None:
+    raw = b'{"sentences":[{"text":"ev:999 lists 500 m.","citations":["ev:123"]}]}'
+    with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
+        ai_local._parse(raw)

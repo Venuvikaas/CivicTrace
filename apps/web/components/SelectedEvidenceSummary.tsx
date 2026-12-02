@@ -16,6 +16,7 @@ const FAILURES: Record<string, string> = {
   model_runtime_failed: "The local runtime could not finish. Check the setup guide.",
   unsupported_claim: "A generated statement had no valid citation.",
   invalid_input: "Choose available extracted evidence for this claim version.",
+  citation_mismatch: "A statement named a different source from its citation.",
   schema_failure: "The model returned an invalid summary.",
   evidence_changed: "Selected evidence changed during generation. Select it again.",
   too_much_evidence: "The selected evidence is too long. Select fewer passages.",

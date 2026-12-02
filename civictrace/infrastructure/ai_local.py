@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import selectors
 import stat
 import subprocess
@@ -222,9 +223,14 @@ def _parse(raw: bytes) -> dict[str, Any]:
         output = json.loads(raw, object_pairs_hook=_unique_object)
         if isinstance(output, dict) and output.keys() == {"abstain"} and output["abstain"] is True:
             return {"abstain": True}
-        return {**Summary.model_validate(output).model_dump(), "limitations": LIMITATIONS}
+        summary = Summary.model_validate(output)
     except (ValueError, ValidationError, RecursionError):
         raise LocalSummaryError("schema_failure") from None
+    for sentence in summary.sentences:
+        inline = set(re.findall(r"(?i)\bev:[a-z0-9]+", sentence.text))
+        if inline.difference(sentence.citations):
+            raise LocalSummaryError("citation_mismatch")
+    return {**summary.model_dump(), "limitations": LIMITATIONS}
 
 
 def _read_generation(child: subprocess.Popen[bytes], deadline: float, cancelled: Event) -> bytes:
