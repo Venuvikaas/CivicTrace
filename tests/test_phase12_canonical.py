@@ -563,6 +563,66 @@ def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no
     assert any("not present in the collected corpus" in lim for lim in snapshot_doc["limitations"])
     assert snapshot_doc["claims"][0]["computations"][0]["outputs"]["delta"] == "60"
 
+    scope = f"workspace_id={ws}&case_id={case}"
+    claim_url = f"/api/v1/claims/{claim_id}"
+    export_url = f"/api/v1/exports/{requested['id']}"
+    pending = client.post(f"{claim_url}/exports/request?{scope}", json={}, headers=A)
+    assert pending.status_code == 201, pending.text
+    pending_url = f"/api/v1/exports/{pending.json()['id']}"
+    approval = client.post(
+        f"{pending_url}/approve?{scope}",
+        json={"reason": "Review a second package before the new computation"},
+        headers=C,
+    )
+    assert approval.status_code == 200, approval.text
+
+    unverified = dict(invoiced)
+    unverified.pop("verification_id")
+    replacement = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}",
+        json={
+            "recipe_key": "quantity_permitted_vs_invoiced",
+            "claim_id": claim_id,
+            "claim_version_id": vid,
+            "tolerance": dict(TOLERANCE),
+            "assumptions": ["metres; fixture tolerance 10 m"],
+            "inputs": {"permitted": permitted, "invoiced": unverified},
+        },
+        headers=A,
+    )
+    assert replacement.status_code == 201, replacement.text
+    provisional = replacement.json()
+    assert provisional["state"] == "provisional"
+    assert provisional["outputs"]["delta"] == computation["outputs"]["delta"] == "60"
+    assert provisional["supersedes_id"] == computation["id"]
+    assert any("no durable target-bound" in reason for reason in provisional["provisional_reasons"])
+
+    computation_url = f"/api/v1/computations/{provisional['id']}"
+    replay = client.post(f"{computation_url}/replay?{scope}", headers=A)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["match"] is True
+    assert replay.json()["recomputed_digest"] == provisional["result_digest"]
+    assert client.get(f"{computation_url}?workspace_id={ws}", headers=A).json()["state"] == (
+        "provisional"
+    )
+
+    readiness = client.get(f"{claim_url}/readiness?{scope}", headers=A).json()
+    assert readiness["ready"] is False
+    assert any("provisional computation" in reason for reason in readiness["unmet_gates"])
+    blocked = client.post(
+        f"{claim_url}/approve-export?{scope}", json={"reason": "Reapprove"}, headers=C
+    )
+    assert blocked.status_code == 422, blocked.text
+    blocked = client.post(f"{claim_url}/exports/request?{scope}", json={}, headers=A)
+    assert blocked.status_code == 422, blocked.text
+    blocked = client.get(f"{export_url}/download?{scope}", headers=A)
+    assert blocked.status_code == 422, blocked.text[:500]
+    assert blocked.json()["code"] == "stale_disclosure"
+    rebuilt = client.post(f"{pending_url}/build?{scope}", headers=A)
+    assert rebuilt.status_code == 200, rebuilt.text
+    assert rebuilt.json()["status"] == "failed"
+    assert rebuilt.json()["error_code"] == "readiness_blocked"
+
 
 def test_canonical_ai_flow(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]
     ws, case = _bootstrap(client, A, "WS-P12AI")
