@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from civictrace.application.ai import validate_output
-from civictrace.domain.ai_ops import SUMMARY_OPERATION, opaque_handle
+from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
 from civictrace.infrastructure import ai_local
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
@@ -124,7 +124,7 @@ def main() -> None:
     }
     report = {
         "dataset_sha256": hashlib.sha256(blob).hexdigest(),
-        "model": ai_local.LOCAL_SUMMARY_MODEL,
+        "model": LOCAL_SUMMARY_MODEL,
         "revision": ai_local.MODEL_REVISION,
         "runtime": ai_local.RUNTIME,
         "weights_sha256": ai_local.WEIGHTS_SHA256,
