@@ -91,7 +91,10 @@ def test_summary_fails_closed_or_requires_review(
     assert len(valid["citations"]) == 1
     assert next(iter(valid["citations"].values()))["link_id"] == link
     with TestingSession() as session:
-        assert session.query(EvidenceSummary).count() == 0
+        assert (
+            session.query(EvidenceSummary).filter_by(workspace_id=workspace, case_id=case).count()
+            == 0
+        )
     accept_body = {"reason": "Checked selected source", "extra": {"claim_version_id": version}}
     accept = f"/api/v1/ai/proposals/{valid['id']}/accept?workspace_id={workspace}&case_id={case}"
     assert client.post(accept, json=accept_body, headers=A).json()["status"] == "accepted"
@@ -166,7 +169,7 @@ def test_membership_revoked_during_local_generation(
 )
 def test_output_schema_rejects_invalid_generation(raw: bytes) -> None:
     with pytest.raises(ai_local.LocalSummaryError, match="schema_failure"):
-        ai_local._parse(raw)
+        ai_local._parse(raw, {"ref:01": "ev:123", "ref:02": "ev:456"})
 
 
 def test_source_data_cannot_insert_chat_delimiters() -> None:
@@ -178,9 +181,9 @@ def test_source_data_cannot_insert_chat_delimiters() -> None:
 
 
 def test_sentence_cannot_name_a_different_inline_reference() -> None:
-    raw = b'{"sentences":[{"text":"ev:999 lists 500 m.","citations":["ev:123"]}]}'
+    raw = b'{"sentences":[{"text":"ref:02 lists 500 m.","citations":["ref:01"]}]}'
     with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
-        ai_local._parse(raw)
+        ai_local._parse(raw, {"ref:01": "ev:123", "ref:02": "ev:456"})
 
 
 def test_fresh_summary_rejects_a_region_with_accepted_correction(
@@ -221,3 +224,18 @@ def test_fresh_summary_rejects_a_region_with_accepted_correction(
     )
     assert result["failure_reasons"] == ["corrected_evidence_unsupported"]
     assert result["output"] == {}
+
+
+def test_model_labels_resolve_to_scoped_handles() -> None:
+    raw = b'{"sentences":[{"text":"ref:01 lists 500 m.","citations":["ref:01"]}]}'
+    result = ai_local._parse(raw, {"ref:01": "ev:actual"})
+    assert result["sentences"] == [{"text": "Source 01 lists 500 m.", "citations": ["ev:actual"]}]
+    with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
+        ai_local._parse(raw, {"ref:02": "ev:other"})
+
+
+@pytest.mark.parametrize("inline", ["ref:01_extra", "ref:01.2", "ref:", "ev:actual"])
+def test_rejects_partial_or_unmapped_inline_references(inline: str) -> None:
+    raw = ('{"sentences":[{"text":"' + inline + ' lists 500 m.","citations":["ref:01"]}]}').encode()
+    with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
+        ai_local._parse(raw, {"ref:01": "ev:actual"})

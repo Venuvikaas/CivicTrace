@@ -55,8 +55,9 @@ the demo's disposable case and creates new evidence and review records. Use
 a fresh demo directory on each run. Playwright can use its installed Chromium
 or a local executable supplied in `CIVICTRACE_CHROMIUM`.
 
-A fresh-session repeat failed at local summary generation with
-`citation_mismatch`. The backend returned empty output, and repeated
-generation on the same inputs refused the same mismatch. The successful
-run establishes a working path. Repeatability across newly assigned source
-handles remains a merge blocker.
+The first implementation sometimes rejected its own inline citations in a
+fresh session because the model had to copy the case-specific evidence IDs.
+The repaired adapter gives the model short request-local labels, checks the
+prose and citation fields against the provided labels, and then maps each
+citation back to its original evidence record. Three consecutive fresh
+strict browser journeys passed with the short-label prompt.

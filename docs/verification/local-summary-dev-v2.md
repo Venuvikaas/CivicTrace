@@ -35,3 +35,13 @@ python -m evals.local_models.summary_documents --output /tmp/summary-dev-v2-pdfs
 
 Choose new output paths on each run. Dataset SHA-256 is
 `fbc393f98a7ac8b40990ff192cf74f799ee69d805d9911a4912f9108ad0b9ed0`.
+
+## Short citation label follow-up
+
+The `local-summary-v2` prompt was evaluated against the same frozen dataset
+using request-local citation labels. All 32 responses validated, 26 of 26
+answerable cases returned cited summaries, and all six expected abstentions
+were correct. The run recovered 34 of 38 labeled facts (89.5%), down from
+35 of 38. The model also omitted the delivery caveat, and still included the
+irrelevant desk-lamp instruction. The slowest later request took 2.10 s.
+The browser reliability result does not change the AI expansion hold.

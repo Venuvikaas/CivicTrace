@@ -187,7 +187,7 @@ export function SelectedEvidenceSummary({ workspaceId, caseId, claimVersionId, e
                       return reference ? (
                         <a key={`${handle}:${citation}`} className="mr-2 underline"
                           href={`#evidence-link-${reference.link_id}`}>
-                          Evidence {citation + 1}
+                          Source {String(Object.keys(proposal.citations).indexOf(handle) + 1).padStart(2, "0")}
                         </a>
                       ) : null;
                     })}

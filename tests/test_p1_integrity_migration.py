@@ -9,12 +9,13 @@ from __future__ import annotations
 import io
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
+from importlib import import_module
 from pathlib import Path
 
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import create_engine, delete, event, inspect, select, text, update
+from sqlalchemy import MetaData, Table, create_engine, delete, event, inspect, select, text, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import URL, Engine
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -278,6 +279,14 @@ def binding(**overrides):
 def install(engine: Engine, method: str) -> None:
     if method == "revision":
         migrate(engine)
+        # These cases exercise the current ORM and the guards from revision
+        # 0013. Apply the additive span migration before loading current rows.
+        spans = import_module("migrations.versions.0017_evidence_text_spans")
+        with (
+            engine.begin() as connection,
+            Operations.context(MigrationContext.configure(connection)),
+        ):
+            spans.upgrade()
     else:
         Base.metadata.create_all(engine)
         Base.metadata.create_all(engine)  # existing tables do not reinstall/duplicate triggers
@@ -285,13 +294,19 @@ def install(engine: Engine, method: str) -> None:
 
 def insert_sidecars(engine: Engine) -> None:
     with engine.begin() as connection:
-        connection.execute(EvidenceValueVerification.__table__.insert().values(**verification()))
+        table = Table(EvidenceValueVerification.__tablename__, MetaData(), autoload_with=connection)
+        connection.execute(table.insert().values(**verification()))
         connection.execute(IntegrityBinding.__table__.insert().values(**binding()))
 
 
 def sidecar_rows(engine: Engine):
     with engine.connect() as connection:
-        return [connection.execute(select(model.__table__)).fetchall() for model in MODELS]
+        return [
+            connection.execute(
+                select(Table(model.__tablename__, MetaData(), autoload_with=connection))
+            ).fetchall()
+            for model in MODELS
+        ]
 
 
 def test_revision_adds_only_two_empty_tables_and_disposable_downgrade_reupgrade(legacy):
