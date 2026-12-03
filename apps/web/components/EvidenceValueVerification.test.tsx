@@ -129,3 +129,62 @@ test("uses newly committed callbacks without refetching or clearing proof on cal
   expect(oldSelect).not.toHaveBeenCalled();
   expect(oldAvailability).not.toHaveBeenCalled();
 });
+
+
+test("sends code-point offsets and highlights the verified occurrence in context", async () => {
+  const line = "🚧 Current: 1200 m; prior: 1200 m";
+  const start = line.lastIndexOf("1200 m");
+  const targetDigest = "b".repeat(64);
+  const span = { start: Array.from(line.slice(0, start)).length, end: Array.from(line).length };
+  const selection = { ...record, original_value: line, text_span: {
+    ...span, page_index: 1, page_id: "page-2", bbox: [1, 2, 100, 20],
+  } };
+  let saved = false;
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") {
+      saved = true;
+      return response(selection, 201);
+    }
+    return response({ items: saved ? [selection] : [], span_source: { text: line, target_digest: targetDigest } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<EvidenceValueVerification workspaceId="ws-1" caseId="case-1" target={target}
+    initialValue={line} label="quantity" onSelect={vi.fn()} />);
+  await screen.findByText(/No durable verification records/);
+  const field = screen.getByLabelText("quantity extracted text") as HTMLTextAreaElement;
+  field.setSelectionRange(start, line.length);
+  fireEvent.click(screen.getByRole("button", { name: "Use highlighted quantity" }));
+  fireEvent.change(screen.getByLabelText("quantity verification reason"), { target: { value: "Checked prior quantity" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create value verification" }));
+  const show = await screen.findByRole("button", { name: /Show cited text/ });
+  const request = fetchMock.mock.calls.find(([, init]) => init?.method === "POST")?.[1];
+  expect(JSON.parse(String(request?.body))).toMatchObject({
+    confirmed_value: "1200 m", text_span: { ...span, expected_target_digest: targetDigest },
+  });
+  fireEvent.click(show);
+  expect(screen.getByText(/Page 2.*bounds/)).toBeDefined();
+  expect(screen.getByText("1200 m", { selector: "mark" }).previousSibling?.textContent).toBe(line.slice(0, start));
+});
+
+test("a changed source digest keeps an identical-text draft from becoming a whole-target proof", async () => {
+  let targetDigest = "a".repeat(64);
+  const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return response(record, 201);
+    return response({ items: [], span_source: { text: "500 m", target_digest: targetDigest } });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<EvidenceValueVerification workspaceId="ws-1" caseId="case-1" target={target}
+    initialValue="500 m" label="quantity" onSelect={vi.fn()} />);
+  const field = await screen.findByLabelText("quantity extracted text") as HTMLTextAreaElement;
+  field.setSelectionRange(0, 5);
+  fireEvent.click(screen.getByRole("button", { name: "Use highlighted quantity" }));
+  fireEvent.change(screen.getByLabelText("quantity verification reason"), { target: { value: "Checked source" } });
+  const create = screen.getByRole("button", { name: "Create value verification" }) as HTMLButtonElement;
+  expect(create.disabled).toBe(false);
+  targetDigest = "b".repeat(64);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh verification records" }));
+  await screen.findByText(/The source changed/);
+  expect(create.disabled).toBe(true);
+  fireEvent.click(create);
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});

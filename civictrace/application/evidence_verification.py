@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -18,13 +19,62 @@ from civictrace.application.integrity import (
 )
 from civictrace.application.transactions import command_commit
 from civictrace.domain import new_id
-from civictrace.domain.integrity import IntegrityError
+from civictrace.domain.integrity import IntegrityError, digest
+from civictrace.domain.reconcile import QUANTITY_RE, ReconcileError, parse_quantity
 from civictrace.infrastructure.models_integrity import EvidenceValueVerification
 from civictrace.infrastructure.models_processing import CorrectionAnnotation
 
 
 def clean(value: str) -> str:
     return " ".join(value.split())
+
+
+def _quantity_span(
+    resolved: dict[str, Any], selection: dict[str, Any], confirmed_value: str
+) -> dict[str, Any]:
+    text = resolved["original_value"]
+    start, end = selection.get("start"), selection.get("end")
+    if resolved["digest"] != selection.get("expected_target_digest"):
+        raise IntegrityError(
+            "stale_verification", "Source or extraction changed. Reopen the source.", 409
+        )
+    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
+        raise IntegrityError("invalid_text_span", "Select a valid range in the extracted text.")
+    selected = text[start:end]
+    if selected != confirmed_value or selected != selected.strip():
+        raise IntegrityError(
+            "invalid_text_span", "Verify the exact selected text, without padding."
+        )
+    before, after = text[:start], text[end:]
+    if (
+        (before and (before[-1].isalnum() or before[-1] in "+-−_"))
+        or (after and (after[0].isalnum() or after[0] in "%²³/_"))
+        or re.search(r"(?:[+−-]\s*|[.,]|\d[.,\s]\s*)$", before)
+        or re.match(r"[.,]\s*\d", after)
+        or re.match(r"\s*(?:[/⁄∕÷×*·⋅^⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]|per\s+\w)", after, re.IGNORECASE)
+    ):
+        raise IntegrityError("invalid_text_span", "Select a complete quantity and unit.")
+    match = QUANTITY_RE.fullmatch(selected.replace("−", "-"))
+    if not match or not re.fullmatch(r"[+-]?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?", match[1]):
+        raise IntegrityError("invalid_text_span", "Select a supported quantity and unit.")
+    try:
+        parse_quantity(selected, "selected evidence")
+    except ReconcileError as exc:
+        raise IntegrityError("invalid_text_span", "Select a supported quantity and unit.") from exc
+    identity = resolved["identity"]
+    return {
+        "start": start,
+        "end": end,
+        "page_id": identity["page"]["id"],
+        "page_index": identity["page"]["page_index"],
+        "bbox": [identity["target"][key] for key in ("x0", "y0", "x1", "y1")],
+    }
+
+
+def _verification_digest(resolved: dict[str, Any], span: dict[str, Any] | None) -> str:
+    if span is None:
+        return str(resolved["digest"])
+    return digest({"target": resolved["digest"], "normalized_text_span_v1": span})
 
 
 @guarded("review", schema=True)
@@ -39,6 +89,7 @@ def verify_value(
     reason: str,
     visually_verified: bool = False,
     correction_annotation_id: str = "",
+    text_span: dict[str, Any] | None = None,
     commit: bool = True,
 ) -> EvidenceValueVerification:
     if target_type not in ("region", "table_cell"):
@@ -48,6 +99,7 @@ def verify_value(
     resolved = target(session, ctx, source_version_id, target_type, target_id)
     if not resolved["processable"]:
         raise IntegrityError("unavailable_extraction", "Required processing/lineage is incomplete.")
+    exact_value = confirmed_value
     confirmed_value = clean(confirmed_value)
     if not confirmed_value or not reason.strip():
         raise IntegrityError(
@@ -71,7 +123,15 @@ def verify_value(
             .order_by(CorrectionAnnotation.updated_at.desc(), CorrectionAnnotation.id.desc())
             .first()
         )
-    if correction_annotation_id:
+    span = None
+    if text_span is not None:
+        if correction_annotation_id or correction is not None:
+            raise IntegrityError(
+                "correction_reference_required",
+                "Use the accepted correction to verify this target.",
+            )
+        span = _quantity_span(resolved, text_span, exact_value)
+    elif correction_annotation_id:
         if correction is None or correction.id != correction_annotation_id:
             raise IntegrityError(
                 "correction_target_mismatch",
@@ -90,12 +150,13 @@ def verify_value(
             "verification_value_mismatch",
             "Value differs from this target's extraction; use a target-bound accepted correction.",
         )
+    target_digest = _verification_digest(resolved, span)
     existing = (
         session.query(EvidenceValueVerification)
         .filter_by(
             workspace_id=ctx.workspace_id,
             case_id=ctx.case_id,
-            target_digest=resolved["digest"],
+            target_digest=target_digest,
             reviewer_id=ctx.user_id,
             confirmed_value=confirmed_value,
             reason=reason.strip(),
@@ -115,10 +176,11 @@ def verify_value(
         target_id=target_id,
         processing_run_id=resolved["processing_run_id"],
         source_sha256=resolved["source_sha256"],
-        target_digest=resolved["digest"],
+        target_digest=target_digest,
         raw_extracted_value=resolved["raw_extracted_value"],
         original_value=resolved["original_value"],
         confirmed_value=confirmed_value,
+        text_span=span,
         correction_annotation_id=correction_annotation_id,
         visually_verified=visually_verified,
         reviewer_id=ctx.user_id,
@@ -139,6 +201,7 @@ def verify_value(
             "target_type": target_type,
             "target_id": target_id,
             "target_digest": record.target_digest,
+            **({"text_span": span} if span is not None else {}),
             "reviewer_id": ctx.user_id,
             "reason": record.reason,
         },
@@ -188,7 +251,7 @@ def verification_for_citation(
         )
     resolved = target(session, ctx, record.source_version_id, record.target_type, record.target_id)
     if (
-        record.target_digest != resolved["digest"]
+        record.target_digest != _verification_digest(resolved, record.text_span)
         or record.processing_run_id != resolved["processing_run_id"]
         or not resolved["processable"]
     ):
@@ -206,7 +269,13 @@ def verification_for_citation(
         raise IntegrityError(
             "visual_verification_required", "No durable visual confirmation exists."
         )
-    supplied = str(citation.get("raw", "")) or resolved["original_value"]
+    if record.text_span is not None:
+        span = record.text_span
+        if clean(resolved["original_value"][span["start"] : span["end"]]) != record.confirmed_value:
+            raise IntegrityError("stale_verification", "Selected quantity changed.", 409)
+    default_value = record.confirmed_value if record.text_span else resolved["original_value"]
+    raw = citation.get("raw")
+    supplied = default_value if raw is None or raw == "" else str(raw)
     if clean(supplied) != clean(record.confirmed_value):
         raise IntegrityError(
             "verification_value_mismatch", "Input value does not match its durable verification."

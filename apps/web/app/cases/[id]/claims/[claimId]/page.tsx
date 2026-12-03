@@ -31,6 +31,7 @@ import {
   PanelHeader,
   type BadgeTone,
 } from "../../../../../components/ui/ledger";
+import { SelectedEvidenceSummary } from "../../../../../components/SelectedEvidenceSummary";
 import { DocumentViewer } from "../../../../../components/viewer/DocumentViewer";
 import type {
   SelectedRegion,
@@ -165,7 +166,7 @@ function isLowConfidence(confidence: number | undefined, needsVisual: boolean | 
 }
 
 /** Nonexistence-safe coverage wording (EXECUTION.md / ADR 011). */
-export function coverageLabel(state: string, searchScope?: string): string {
+function coverageLabel(state: string, searchScope?: string): string {
   switch (state) {
     case "not_searched":
       return "not searched";
@@ -873,6 +874,18 @@ function ClaimDossier({ ws, caseId, claimId }: { ws: string; caseId: string; cla
               ))}
             </ul>
           ) : null}
+          {currentVersion && !linksLoading && !linksError && links.some(isSummaryEvidence) ? (
+            <SelectedEvidenceSummary
+              key={currentVersion.id}
+              workspaceId={ws}
+              caseId={caseId}
+              claimVersionId={currentVersion.id}
+              evidence={links.filter(isSummaryEvidence).map((link) => ({
+                id: link.id,
+                label: linkRegions[link.id]?.normalized_text || `${link.target_type} ${shortId(link.target_id)}`,
+              }))}
+            />
+          ) : null}
         </div>
       </LedgerPanel>
 
@@ -1077,6 +1090,11 @@ function ClaimDossier({ ws, caseId, claimId }: { ws: string; caseId: string; cla
   );
 }
 
+function isSummaryEvidence(link: LinkDto): boolean {
+  return (link.status === "confirmed" || link.status === "proposed")
+    && (link.target_type === "region" || link.target_type === "table_cell");
+}
+
 function LinkRow({
   link,
   region,
@@ -1126,6 +1144,8 @@ function LinkRow({
 
   return (
     <li
+      id={`evidence-link-${link.id}`}
+      tabIndex={-1}
       data-testid={`link-${link.id}`}
       aria-label={`Evidence link ${link.id}`}
       className="border border-rule bg-paper/55 p-4 shadow-ledger sm:p-5"

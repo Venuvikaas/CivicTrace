@@ -64,7 +64,7 @@ def _reject_float(value: Any, role: str) -> str:
 
 def parse_quantity(raw: Any, role: str) -> tuple[Decimal, str]:
     text = _reject_float(raw, role)
-    match = QUANTITY_RE.match(text)
+    match = QUANTITY_RE.match(text.replace("−", "-"))
     if not match:
         raise ReconcileError("invalid_quantity", f"{role}: cannot parse {text!r}")
     try:

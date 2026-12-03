@@ -3,11 +3,14 @@ visual index/benchmark/gate, AI evaluation."""
 
 from __future__ import annotations
 
+import asyncio
+from threading import Event
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from apps.api.deps import get_principal, get_session, set_rls_context
 from apps.api.errors import problem
@@ -18,6 +21,7 @@ from civictrace.application.ai import (
     ai_eval,
     build_visual_index,
     dismiss,
+    local_summary_evidence_current,
     propose,
     run_visual_benchmark,
     set_visual_gate,
@@ -26,8 +30,9 @@ from civictrace.application.authz import ActorContext
 from civictrace.application.cases import get_case_for_read
 from civictrace.application.claims import ClaimsError
 from civictrace.application.control import ControlError
-from civictrace.domain.ai_ops import OPERATIONS
+from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, OPERATIONS, SUMMARY_OPERATION
 from civictrace.domain.identity import DomainError
+from civictrace.infrastructure import ai_local
 from civictrace.infrastructure.models_ai import AIProposal, VisualGate
 from civictrace.infrastructure.oidc import Principal
 
@@ -42,7 +47,16 @@ def _ai_error(request: Request, e: AIError) -> JSONResponse:
     return problem(422, e.code, str(e), _cid(request))
 
 
-def _dto(proposal: AIProposal) -> dict[str, Any]:
+def _dto(session: Session, ctx: ActorContext, proposal: AIProposal) -> dict[str, Any]:
+    local = proposal.model == LOCAL_SUMMARY_MODEL and proposal.operation == SUMMARY_OPERATION
+    handles = proposal.input_handles or {}
+    authorization = handles.get("_authorization")
+    binding = authorization if isinstance(authorization, dict) else {}
+    stale = (
+        local
+        and proposal.status != "failed"
+        and not local_summary_evidence_current(session, ctx, proposal)
+    )
     return {
         "id": proposal.id,
         "operation": proposal.operation,
@@ -53,16 +67,30 @@ def _dto(proposal: AIProposal) -> dict[str, Any]:
         "prompt_version": proposal.prompt_version,
         "candidate_ids": proposal.candidate_ids,
         "routes": proposal.routes,
-        "output": proposal.output,
+        "output": {} if stale else proposal.output,
         "uncertainty": proposal.uncertainty,
-        "abstention_reason": proposal.abstention_reason,
+        "abstention_reason": "" if stale else proposal.abstention_reason,
         "tokens": proposal.tokens,
         "cost_estimate": proposal.cost_estimate,
         "latency_ms": proposal.latency_ms,
-        "status": proposal.status,
-        "failure_reasons": proposal.failure_reasons,
+        "status": "expired" if stale else proposal.status,
+        "failure_reasons": ["evidence_changed"] if stale else proposal.failure_reasons,
         "reviewer": proposal.reviewer,
         "contract": OPERATIONS.get(proposal.operation, {}),
+        **(
+            {
+                "generation_settings": binding.get("generation_settings", {}),
+                "citations": {
+                    handle: target
+                    for handle, target in handles.items()
+                    if handle != "_authorization"
+                }
+                if not stale and proposal.status in ("proposed", "accepted", "rejected")
+                else {},
+            }
+            if local
+            else {}
+        ),
     }
 
 
@@ -81,6 +109,7 @@ def list_operations(
                 "operation": name,
                 **{k: v for k, v in spec.items() if k != "models"},
                 "model_allowlist": spec["models"],
+                **({"local_model": ai_local.readiness()} if name == SUMMARY_OPERATION else {}),
             }
             for name, spec in OPERATIONS.items()
         ]
@@ -88,7 +117,7 @@ def list_operations(
 
 
 @router.post("/cases/{case_id}/ai/propose", response_model=None)
-def post_propose(
+async def post_propose(
     case_id: str,
     body: dict[str, Any],
     request: Request,
@@ -96,23 +125,51 @@ def post_propose(
     principal: Annotated[Principal, Depends(get_principal)],
     workspace_id: str = Query(...),
 ) -> APIResult:
-    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    ctx = _ctx(principal, workspace_id, case_id)
+    if body.get("model") != LOCAL_SUMMARY_MODEL or body.get("operation") != SUMMARY_OPERATION:
+        return await run_in_threadpool(_request_proposal, request, session, ctx, body)
+
+    cancelled = Event()
+
+    async def watch_disconnect() -> None:
+        while True:
+            if (await request.receive())["type"] == "http.disconnect":
+                cancelled.set()
+                return
+
+    watcher = asyncio.create_task(watch_disconnect())
     try:
-        get_case_for_read(session, _ctx(principal, workspace_id, case_id), case_id)
+        return await run_in_threadpool(_request_proposal, request, session, ctx, body, cancelled)
+    finally:
+        cancelled.set()
+        watcher.cancel()
+
+
+def _request_proposal(
+    request: Request,
+    session: Session,
+    ctx: ActorContext,
+    body: dict[str, Any],
+    cancelled: Event | None = None,
+) -> APIResult:
+    set_rls_context(session, ctx.workspace_id, ctx.user_id, ctx.case_id or "")
+    try:
+        get_case_for_read(session, ctx, ctx.case_id or "")
         payload = body.get("payload", {})
         model = body.get("model")
         proposal = propose(
             session,
-            _ctx(principal, workspace_id, case_id),
+            ctx,
             str(body.get("operation", "")),
             dict(payload) if isinstance(payload, dict) else {},
             model=str(model) if model else None,
+            cancelled=cancelled,
         )
     except AIError as e:
         return _ai_error(request, e)
     except DomainError as e:
         return _domain_error(request, e)
-    return _dto(proposal)
+    return _dto(session, ctx, proposal)
 
 
 @router.get("/cases/{case_id}/ai/proposals", response_model=None)
@@ -129,9 +186,13 @@ def list_proposals(
     except DomainError as e:
         return _domain_error(request, e)
     rows = (
-        session.query(AIProposal).filter_by(case_id=case_id).order_by(AIProposal.created_at).all()
+        session.query(AIProposal)
+        .filter_by(workspace_id=workspace_id, case_id=case_id)
+        .order_by(AIProposal.created_at)
+        .all()
     )
-    return {"items": [_dto(p) for p in rows]}
+    ctx = _ctx(principal, workspace_id, case_id)
+    return {"items": [_dto(session, ctx, p) for p in rows]}
 
 
 @router.post("/ai/proposals/{proposal_id}/accept", response_model=None)

@@ -357,15 +357,13 @@ def _execute(
         provisional.extend(
             _check_verification(session, ctx, role, citation, required=role in schema["required"])
         )
+        verification_record = verification_for_citation(session, ctx, citation)
         raw_value = citation.get("raw", "")
-        if (raw_value is None or raw_value == "") and target_text:
-            raw_value = target_text  # fall back to cited text deterministically
+        if raw_value is None or raw_value == "":
+            raw_value = verification_record.confirmed_value if verification_record else target_text
         if raw_value is None or raw_value == "":
             raise ComputationError("invalid_input", f"{role}: no value to compute")
         raws[role] = raw_value
-        verification_record = verification_for_citation(
-            session, ctx, {**citation, "raw": raw_value}
-        )
         resolved = (
             target(
                 session,

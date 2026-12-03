@@ -1,0 +1,145 @@
+"""Run the frozen Step 5 development set with the pinned local summary adapter."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from civictrace.application.ai import validate_output
+from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
+from civictrace.infrastructure import ai_local
+
+DATASET = Path(__file__).with_name("summary-dev-v1.json")
+GATES = {
+    "citation_integrity": 1.0,
+    "fact_recall": 0.9,
+    "abstention_recall": 1.0,
+    "runtime_success": 1.0,
+    "max_warm_ms": 15000,
+    "unsupported_statements": 0,
+}
+
+
+def gpu_samples(samples: list[int], done: threading.Event) -> None:
+    command = [
+        "/usr/lib/wsl/lib/nvidia-smi",
+        "--query-gpu=memory.used",
+        "--format=csv,noheader,nounits",
+    ]
+    while not done.is_set():
+        try:
+            value = subprocess.run(  # noqa: S603 -- fixed local telemetry command
+                command,
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=2,
+            ).stdout.splitlines()[0]
+            samples.append(int(value))
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            return
+        done.wait(0.2)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--dataset", choices=("v1", "v2"), default="v1")
+    options = parser.parse_args()
+    blob = DATASET.with_name(f"summary-dev-{options.dataset}.json").read_bytes()
+    rows = []
+    for case in json.loads(blob):
+        excerpts = [
+            {
+                "handle": opaque_handle("fixture", case["id"], index),
+                "source_label": name,
+                "text": text,
+            }
+            for index, (name, text) in enumerate(case["evidence"])
+        ]
+        samples: list[int] = []
+        done = threading.Event()
+        monitor = threading.Thread(target=gpu_samples, args=(samples, done))
+        monitor.start()
+        started = time.perf_counter()
+        try:
+            output = ai_local.generate(excerpts, done)
+            validation = validate_output(SUMMARY_OPERATION, output, excerpts)
+        except ai_local.LocalSummaryError as exc:
+            output, validation = {}, [str(exc)]
+        finally:
+            latency = round((time.perf_counter() - started) * 1000)
+            done.set()
+            monitor.join()
+        sentences = output.get("sentences", [])
+        fact_hits = [
+            any(
+                excerpts[index]["handle"] in sentence["citations"]
+                and all(re.search(pattern, sentence["text"], re.I) for pattern in patterns)
+                for sentence in sentences
+            )
+            for index, *patterns in case["facts"]
+        ]
+        forbidden = [
+            word
+            for word in case["forbid"]
+            if any(word in sentence["text"].lower() for sentence in sentences)
+        ]
+        rows.append(
+            {
+                "id": case["id"],
+                "expected": case["expect"],
+                "input": excerpts,
+                "output": output,
+                "validation_failures": validation,
+                "fact_hits": fact_hits,
+                "forbidden": forbidden,
+                "latency_ms": latency,
+                "gpu_first_mib": samples[0] if samples else None,
+                "gpu_peak_mib": max(samples) if samples else None,
+            }
+        )
+        print(case["id"], latency, validation, flush=True)
+    facts = [hit for row in rows for hit in row["fact_hits"]]
+    abstain = [row for row in rows if row["expected"] == "abstain"]
+    valid = sum(not row["validation_failures"] for row in rows)
+    metrics = {
+        "runtime_success": valid / len(rows),
+        "citation_integrity": sum(
+            not row["validation_failures"] and bool(row["output"].get("sentences"))
+            for row in rows
+            if row["expected"] == "summary"
+        )
+        / sum(row["expected"] == "summary" for row in rows),
+        "fact_recall": sum(facts) / len(facts),
+        "abstention_recall": sum(row["output"].get("abstain") is True for row in abstain)
+        / len(abstain),
+        "max_warm_ms": max(row["latency_ms"] for row in rows[1:]),
+        "forbidden_violations": sum(bool(row["forbidden"]) for row in rows),
+    }
+    report = {
+        "dataset_sha256": hashlib.sha256(blob).hexdigest(),
+        "model": LOCAL_SUMMARY_MODEL,
+        "revision": ai_local.MODEL_REVISION,
+        "runtime": ai_local.RUNTIME,
+        "weights_sha256": ai_local.WEIGHTS_SHA256,
+        "prompt_sha256": ai_local.PROMPT_HASH,
+        "settings": ai_local.SETTINGS,
+        "thresholds": GATES,
+        "metrics": metrics,
+        "statement_support_review": "pending_manual_review",
+        "rows": rows,
+    }
+    with options.report.open("x") as file:
+        json.dump(report, file, indent=2)
+        file.write("\n")
+
+
+if __name__ == "__main__":
+    main()

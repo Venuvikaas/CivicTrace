@@ -78,6 +78,7 @@ class EvidenceValueVerification(Base):
     raw_extracted_value: Mapped[str] = mapped_column(Text)
     original_value: Mapped[str] = mapped_column(Text)
     confirmed_value: Mapped[str] = mapped_column(Text)
+    text_span: Mapped[dict[str, Any] | None] = mapped_column(JSON(none_as_null=True))
     correction_annotation_id: Mapped[str] = mapped_column(String(36), default="", server_default="")
     visually_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     reviewer_id: Mapped[str] = mapped_column(ForeignKey("users.id"))

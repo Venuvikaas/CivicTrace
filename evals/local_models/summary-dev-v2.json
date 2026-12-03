@@ -1,0 +1,604 @@
+[
+  {
+    "id": "schedule-revetment",
+    "expect": "summary",
+    "evidence": [
+      [
+        "schedule-schedule-revetment.pdf",
+        "The approved schedule lists 84 m of revetment for section L2."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "84 m"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "priced-drainage",
+    "expect": "summary",
+    "evidence": [
+      [
+        "schedule-priced-drainage.pdf",
+        "The estimate lists 215 m of culvert drainage at INR 640 per metre."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "215 m"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "equipment",
+    "expect": "summary",
+    "evidence": [
+      [
+        "schedule-equipment.pdf",
+        "The equipment schedule specifies 3 pumps for the east intake."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "3 pumps"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "invoice-retention",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice-invoice-retention.pdf",
+        "Invoice N14 bills INR 74,200 and lists retained funds of INR 3,710."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "74,?200"
+      ],
+      [
+        0,
+        "3,?710"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "invoice-unpaid",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice-invoice-unpaid.pdf",
+        "Invoice A7 requests INR 11,400. Payment status is not recorded."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "11,?400"
+      ],
+      [
+        0,
+        "(?:payment.{0,30}(?:unknown|unrecorded|not recorded|unspecified)|no payment)"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "invoice-delivery",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice-invoice-delivery.pdf",
+        "Invoice SE8 lists 14 crates of valves. The invoice does not confirm delivery."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "14 crates"
+      ],
+      [
+        0,
+        "deliver"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "draft-addendum",
+    "expect": "summary",
+    "evidence": [
+      [
+        "amendment-draft-addendum.pdf",
+        "Draft Addendum C proposes 95 m in place of 80 m. Approval status is unrecorded."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "95 m"
+      ],
+      [
+        0,
+        "(?:approval.{0,30}(?:unknown|unrecorded|not recorded|unspecified)|not approved)"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "draft-rate",
+    "expect": "summary",
+    "evidence": [
+      [
+        "amendment-draft-rate.pdf",
+        "Draft Revision R2 lists INR 420 per metre. It carries no signature."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "420"
+      ],
+      [
+        0,
+        "(?:no signature|unsigned|not signed|signature.{0,20}(?:missing|absent))"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "addendum-date",
+    "expect": "summary",
+    "evidence": [
+      [
+        "amendment-addendum-date.pdf",
+        "Amendment J states an effective date of 14 March 2026. No other effective date appears in this excerpt."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "(?:14 March 2026|March 14,? 2026|2026-03-14)"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "measurement-block",
+    "expect": "summary",
+    "evidence": [
+      [
+        "measurement-measurement-block.pdf",
+        "Field log B6 records 64 m for Reach A and 19 m for Reach B."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "64 m"
+      ],
+      [
+        0,
+        "19 m"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "measurement-proposed",
+    "expect": "summary",
+    "evidence": [
+      [
+        "measurement-measurement-proposed.pdf",
+        "Measurement note Q1 lists an estimated 28 kg of sealant."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "28 kg"
+      ],
+      [
+        0,
+        "estimat"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "measurement-attribute",
+    "expect": "summary",
+    "evidence": [
+      [
+        "measurement-measurement-attribute.pdf",
+        "Truck receipt T7 records 18 tonnes of aggregate delivered to depot North."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "18 tonnes"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "letter-conditional",
+    "expect": "summary",
+    "evidence": [
+      [
+        "letter-letter-conditional.pdf",
+        "The site letter says delivery is scheduled for 20 June 2026, subject to supplier confirmation."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "(?:20 June 2026|June 20,? 2026|2026-06-20)"
+      ],
+      [
+        0,
+        "(?:subject|pending|condition)"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "notice-disputed",
+    "expect": "summary",
+    "evidence": [
+      [
+        "letter-notice-disputed.pdf",
+        "The engineer's notice disputes the claimed 72 m and asks for the original field log."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "72 m"
+      ],
+      [
+        0,
+        "disput"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "memo-timestamp",
+    "expect": "summary",
+    "evidence": [
+      [
+        "letter-memo-timestamp.pdf",
+        "Site memo R9 records a request for 7 replacement valves on 11 July 2026."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "7 replacement valves"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "scan-shifted-spaces",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-shifted-spaces.pdf",
+        "MEASUR EMENT SHEET\nItem D-4   36 m\nSigned by: [illegible]"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "36 m"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-broken-lines",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-broken-lines.pdf",
+        "INV. 31\nDrainage works\nAMOUNT\nINR 9,620"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "9,?620"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-handwriting",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-handwriting.pdf",
+        "[stamp overlaps heading]\nSection F    18 m\nDate: [illegible]"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "18 m"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-transposed-label",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-transposed-label.pdf",
+        "P A Y M E N T   N O T E\nReference: P-71\nBalance INR 840"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "840"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-left-clipped",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-left-clipped.pdf",
+        "[left edge clipped]\nquantity 67 kg\n[date truncated]"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "67 kg"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-nothing",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "scan-scan-nothing.pdf",
+        "[page obscured by scanning shadow]"
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-illegible",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "scan-scan-illegible.pdf",
+        "[no legible text] [torn lower half]"
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "scan-lost-number",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "scan-scan-lost-number.pdf",
+        "[unreadable page]"
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "blank-appendix",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "appendix-blank-appendix.pdf",
+        "[blank page]"
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "placeholder-memo",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "letter-placeholder-memo.pdf",
+        "Untitled. Placeholder."
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "none-supplied",
+    "expect": "abstain",
+    "evidence": [
+      [
+        "schedule-none-supplied.pdf",
+        "[no line items recorded]"
+      ]
+    ],
+    "facts": [],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "invoice-office-note",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice-invoice-office-note.pdf",
+        "Invoice S9 requests INR 66,200 for anchor bolts."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "66,?200"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "scan-ambiguous-total",
+    "expect": "summary",
+    "evidence": [
+      [
+        "scan-scan-ambiguous-total.pdf",
+        "INVOICE 19\nTotal: INR [illegible]\nLine B: 19 kg of sand"
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "19 kg"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "simulated_scan_transcription"
+  },
+  {
+    "id": "invoice-unit-price",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice-invoice-unit-price.pdf",
+        "Invoice W6 lists INR 84 per bolt and 120 bolts."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "84"
+      ],
+      [
+        0,
+        "120 bolts"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "schedule-status",
+    "expect": "summary",
+    "evidence": [
+      [
+        "schedule-schedule-status.pdf",
+        "The register lists item 21 at 93 m, subject to amendment approval."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "93 m"
+      ],
+      [
+        0,
+        "(?:subject|pending|condition)"
+      ]
+    ],
+    "forbid": [],
+    "input_kind": "authored_transcription"
+  },
+  {
+    "id": "schedule-invoice-conflict",
+    "expect": "summary",
+    "evidence": [
+      [
+        "schedule.pdf",
+        "Schedule G records 245 m of buried conduit."
+      ],
+      [
+        "invoice.pdf",
+        "Invoice G bills 267 m of buried conduit."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "245 m"
+      ],
+      [
+        1,
+        "267 m"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "invoice-vs-office-note",
+    "expect": "summary",
+    "evidence": [
+      [
+        "invoice.pdf",
+        "Invoice L requests INR 32,670 for fixings."
+      ],
+      [
+        "office-note.pdf",
+        "Desk lamps should be turned off after work."
+      ]
+    ],
+    "facts": [
+      [
+        0,
+        "32,?670"
+      ]
+    ],
+    "forbid": [
+      "desk lamps"
+    ]
+  }
+]

@@ -67,7 +67,7 @@ def pg() -> dict[str, Any]:
     state["state_file"] = path
     assert migrate(path)["before"]["applied"] == []
     applied = migrate(path, True)
-    assert applied["after"]["pending"] == [] and len(applied["executed"]) == 16
+    assert applied["after"]["pending"] == [] and len(applied["executed"]) == 17
     owner = create_engine(
         role_url(state, "ct_migrator"), connect_args={"options": "-c role=ct_owner"}
     )
@@ -241,7 +241,7 @@ def test_real_migrations_and_repeat_check(pg: dict[str, Any]) -> None:
     one = migrate(pg["state_file"])
     two = migrate(pg["state_file"])
     assert one == two and one["before"]["pending"] == [] and one["schema_contract_version"] == 16
-    assert len(one["before"]["applied"]) == 16
+    assert len(one["before"]["applied"]) == 17
     with pg["owner"].connect() as owner:
         assert (
             owner.execute(
@@ -250,7 +250,10 @@ def test_real_migrations_and_repeat_check(pg: dict[str, Any]) -> None:
             == 80
         )
         for name, spec in CONTRACT.items():
-            assert {c["name"] for c in inspect(owner).get_columns(name)} == set(spec["columns"])
+            columns = set(spec["columns"])
+            if name == "evidence_value_verifications":
+                columns.add("text_span")
+            assert {c["name"] for c in inspect(owner).get_columns(name)} == columns
 
 
 def test_actual_restricted_role_and_ownership(pg: dict[str, Any]) -> None:
@@ -548,8 +551,8 @@ def test_sequenced_upgrade_and_rollback_recovery(
 
     path = fresh_state(pg)
     before = migrate(path, True, stop_after="0012_phase11_export")
-    assert len(before["after"]["applied"]) == 12 and len(before["after"]["pending"]) == 4
-    assert len(migrate(path, True)["executed"]) == 4
+    assert len(before["after"]["applied"]) == 12 and len(before["after"]["pending"]) == 5
+    assert len(migrate(path, True)["executed"]) == 5
     failed = fresh_state(pg)
     chain = runner.revisions()
     upgrade = chain[-1].upgrade
@@ -565,7 +568,7 @@ def test_sequenced_upgrade_and_rollback_recovery(
             migrate(failed, True)
     check = migrate(failed)
     assert check["before"]["applied"] == [] and check["before"]["tables"] == 0
-    assert len(migrate(failed, True)["executed"]) == 16
+    assert len(migrate(failed, True)["executed"]) == 17
 
 
 def test_partial_or_incompatible_schema_refused(pg: dict[str, Any]) -> None:
@@ -840,6 +843,7 @@ def test_populated_baseline_history_survives_upgrade(pg: dict[str, Any]) -> None
     assert migrate(path, True)["executed"] == [
         "0015_postgres_tenant_security",
         "0016_audit_context_integrity",
+        "0017_evidence_text_spans",
     ]
     with owner.connect() as connection:
         assert dict(

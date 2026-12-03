@@ -956,6 +956,30 @@ def control_problems(
                 session, ctx, decision.selected_version_id, candidates, dimensions
             )
         )
+        selected_proof = payload.get("verification_id")
+        input_proof = citation.get("verification_id")
+        if selected_proof != input_proof and (selected_proof or input_proof):
+            from civictrace.infrastructure.models_integrity import EvidenceValueVerification
+
+            # A different reviewer may verify the same occurrence. The span
+            # digest, rather than the record ID, is what the decision binds.
+            spans = {
+                proof_id: proof_digest
+                for proof_id, proof_digest in (
+                    session.query(
+                        EvidenceValueVerification.id, EvidenceValueVerification.target_digest
+                    )
+                    .filter(
+                        EvidenceValueVerification.workspace_id == ctx.workspace_id,
+                        EvidenceValueVerification.case_id == ctx.case_id,
+                        EvidenceValueVerification.id.in_([selected_proof, input_proof]),
+                        EvidenceValueVerification.text_span.is_not(None),
+                    )
+                    .all()
+                )
+            }
+            if spans.get(selected_proof) != spans.get(input_proof):
+                reasons.append(f"{role}: quantity span differs from the controlling decision")
         if resolved["low_confidence"] or payload.get("verification_id"):
             try:
                 exact = _exact_target(

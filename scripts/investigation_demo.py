@@ -138,7 +138,9 @@ class Demo:
     def scope(self) -> str:
         return f"workspace_id={self.state['workspace_id']}&case_id={self.state['case_id']}"
 
-    def populate(self) -> None:
+    def populate(
+        self, *, output_dir: Path | None = None, fixture_bytes: dict[str, bytes] | None = None
+    ) -> None:
         data = load_fixture()
         self.call("GET", "health/ready")
         if "workspace_id" not in self.state:
@@ -176,12 +178,12 @@ class Demo:
             self.save()
         case_id = self.state["case_id"]
         self.call("GET", f"cases/{case_id}?workspace_id={ws}")
-        output = FIXTURE / "generated" / case_id
+        output = output_dir if output_dir is not None else FIXTURE / "generated" / case_id
         output.mkdir(parents=True, exist_ok=True)
         for document in data["documents"]:
             alias = document["alias"]
             if alias not in self.state["documents"]:
-                content = pdf_bytes(document)
+                content = fixture_bytes[alias] if fixture_bytes is not None else pdf_bytes(document)
                 file = output / document["filename"]
                 if file.exists():
                     if file.read_bytes() != content:

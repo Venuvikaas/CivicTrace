@@ -98,9 +98,10 @@ def status(connection: Any, chain: list[Any]) -> dict[str, Any]:
         (ROOT / "migrations/contracts/0015-ownership.json").read_text(encoding="utf8")
     )["tables"]
     for table in existing.intersection(contract):
-        if {c["name"] for c in inspect(connection).get_columns(table)} != set(
-            contract[table]["columns"]
-        ):
+        columns = set(contract[table]["columns"])
+        if table == "evidence_value_verifications" and "0017_evidence_text_spans" in applied:
+            columns.add("text_span")
+        if {c["name"] for c in inspect(connection).get_columns(table)} != columns:
             raise ValueError("Incompatible column inventory: " + table)
     return {"applied": applied, "pending": names[len(applied) :], "tables": len(existing)}
 

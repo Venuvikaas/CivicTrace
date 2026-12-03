@@ -322,6 +322,8 @@ def smoke(api_base: str, web_base: str, *, confirm_write: bool) -> None:
 def require_free_port(port: int) -> None:
     try:
         with socket.socket() as probe:
+            if os.name != "nt":
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(("127.0.0.1", port))
     except OSError as exc:
         raise LocalDevError(

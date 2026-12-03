@@ -11,11 +11,19 @@ from sqlalchemy.orm import Session
 from apps.api.deps import get_principal, get_session, set_rls_context
 from civictrace.application.authz import ActorContext
 from civictrace.application.evidence_verification import verification_dto, verify_value
-from civictrace.application.integrity import require_schema, require_scope
+from civictrace.application.integrity import require_schema, require_scope, target
+from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_integrity import EvidenceValueVerification
 from civictrace.infrastructure.oidc import Principal
 
 router = APIRouter(tags=["evidence-verification"])
+
+
+class VerificationSpan(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    start: int = Field(ge=0, le=65536)
+    end: int = Field(ge=1, le=65536)
+    expected_target_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
 class VerificationCommand(BaseModel):
@@ -27,6 +35,7 @@ class VerificationCommand(BaseModel):
     reason: str = Field(min_length=1, max_length=2000)
     visually_verified: bool = False
     correction_annotation_id: str = Field(default="", max_length=36)
+    text_span: VerificationSpan | None = None
 
 
 @router.post("/cases/{case_id}/evidence-verifications", status_code=201)
@@ -67,9 +76,25 @@ def get_verifications(
     ):
         if value is not None:
             query = query.filter(getattr(EvidenceValueVerification, field) == value)
+    span_source = None
+    if source_version_id and target_id and target_type in ("region", "table_cell"):
+        try:
+            resolved = target(session, ctx, source_version_id, target_type, target_id)
+        except IntegrityError as exc:
+            if exc.code not in ("invalid_target", "invalid_provenance"):
+                raise
+        else:
+            extracted = resolved["original_value"]
+            if (
+                resolved["processable"]
+                and not resolved["identity"]["accepted_corrections"]
+                and 0 < len(extracted) <= 65536
+            ):
+                span_source = {"text": extracted, "target_digest": resolved["digest"]}
     return {
+        "span_source": span_source,
         "items": [
             verification_dto(session, ctx, record)
             for record in query.order_by(EvidenceValueVerification.created_at)
-        ]
+        ],
     }

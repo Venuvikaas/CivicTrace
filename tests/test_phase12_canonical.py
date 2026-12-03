@@ -355,7 +355,39 @@ def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no
     amend_cell = _cell(client, ws, amend_v, A, "1200 m")
     invoice_cell = _cell(client, ws, invoice_v, A, "1260 m")
     measurement_cell = _cell(client, ws, aliases["04_measurement_record"], A, "1210 m")
-    permitted = _confirmed_input(client, ws, case, amend_v, amend_cell)
+    target = {
+        "source_version_id": amend_v,
+        "target_type": "table_cell",
+        "target_id": amend_cell["id"],
+    }
+    proof_url = f"/api/v1/cases/{case}/evidence-verifications?workspace_id={ws}"
+    extraction = client.get(
+        proof_url.split("?")[0], params={"workspace_id": ws, **target}, headers=A
+    )
+    assert extraction.status_code == 200, extraction.text
+    span_source = extraction.json()["span_source"]
+    permitted_proof = client.post(
+        proof_url,
+        json={
+            **target,
+            "confirmed_value": "1200 m",
+            "reason": "Checked the permitted quantity in this cell",
+            "visually_verified": True,
+            "text_span": {
+                "start": 0,
+                "end": 6,
+                "expected_target_digest": span_source["target_digest"],
+            },
+        },
+        headers=A,
+    )
+    assert permitted_proof.status_code == 201, permitted_proof.text
+    permitted = {
+        **target,
+        "raw": "1200 m",
+        "verification": "extracted_verified",
+        "verification_id": permitted_proof.json()["id"],
+    }
     invoiced = _confirmed_input(client, ws, case, invoice_v, invoice_cell)
     rate = _confirmed_input(client, ws, case, amend_v, _cell(client, ws, amend_v, A, "INR 2500"))
     _confirm_link(
@@ -562,6 +594,66 @@ def test_canonical_core_flow(client, store_dir, monkeypatch):  # type: ignore[no
     assert snapshot_doc["claims"][0]["wording"] == CANONICAL_WORDING
     assert any("not present in the collected corpus" in lim for lim in snapshot_doc["limitations"])
     assert snapshot_doc["claims"][0]["computations"][0]["outputs"]["delta"] == "60"
+
+    scope = f"workspace_id={ws}&case_id={case}"
+    claim_url = f"/api/v1/claims/{claim_id}"
+    export_url = f"/api/v1/exports/{requested['id']}"
+    pending = client.post(f"{claim_url}/exports/request?{scope}", json={}, headers=A)
+    assert pending.status_code == 201, pending.text
+    pending_url = f"/api/v1/exports/{pending.json()['id']}"
+    approval = client.post(
+        f"{pending_url}/approve?{scope}",
+        json={"reason": "Review a second package before the new computation"},
+        headers=C,
+    )
+    assert approval.status_code == 200, approval.text
+
+    unverified = dict(invoiced)
+    unverified.pop("verification_id")
+    replacement = client.post(
+        f"/api/v1/cases/{case}/computations?workspace_id={ws}",
+        json={
+            "recipe_key": "quantity_permitted_vs_invoiced",
+            "claim_id": claim_id,
+            "claim_version_id": vid,
+            "tolerance": dict(TOLERANCE),
+            "assumptions": ["metres; fixture tolerance 10 m"],
+            "inputs": {"permitted": permitted, "invoiced": unverified},
+        },
+        headers=A,
+    )
+    assert replacement.status_code == 201, replacement.text
+    provisional = replacement.json()
+    assert provisional["state"] == "provisional"
+    assert provisional["outputs"]["delta"] == computation["outputs"]["delta"] == "60"
+    assert provisional["supersedes_id"] == computation["id"]
+    assert any("no durable target-bound" in reason for reason in provisional["provisional_reasons"])
+
+    computation_url = f"/api/v1/computations/{provisional['id']}"
+    replay = client.post(f"{computation_url}/replay?{scope}", headers=A)
+    assert replay.status_code == 200, replay.text
+    assert replay.json()["match"] is True
+    assert replay.json()["recomputed_digest"] == provisional["result_digest"]
+    assert client.get(f"{computation_url}?workspace_id={ws}", headers=A).json()["state"] == (
+        "provisional"
+    )
+
+    readiness = client.get(f"{claim_url}/readiness?{scope}", headers=A).json()
+    assert readiness["ready"] is False
+    assert any("provisional computation" in reason for reason in readiness["unmet_gates"])
+    blocked = client.post(
+        f"{claim_url}/approve-export?{scope}", json={"reason": "Reapprove"}, headers=C
+    )
+    assert blocked.status_code == 422, blocked.text
+    blocked = client.post(f"{claim_url}/exports/request?{scope}", json={}, headers=A)
+    assert blocked.status_code == 422, blocked.text
+    blocked = client.get(f"{export_url}/download?{scope}", headers=A)
+    assert blocked.status_code == 422, blocked.text[:500]
+    assert blocked.json()["code"] == "stale_disclosure"
+    rebuilt = client.post(f"{pending_url}/build?{scope}", headers=A)
+    assert rebuilt.status_code == 200, rebuilt.text
+    assert rebuilt.json()["status"] == "failed"
+    assert rebuilt.json()["error_code"] == "readiness_blocked"
 
 
 def test_canonical_ai_flow(client, store_dir, monkeypatch):  # type: ignore[no-untyped-def]

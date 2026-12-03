@@ -12,7 +12,13 @@ jobs:
       - run: mypy civictrace apps/api
       - run: python scripts/check_migrations.py
       - run: python scripts/export_openapi.py --check --out packages/api-client/openapi.json
-      - run: pytest -q
+      - run: pytest -q --junitxml=pytest-baseline.xml
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: pytest-baseline-junit
+          path: pytest-baseline.xml
+          if-no-files-found: ignore
 
   security:
     runs-on: ubuntu-latest

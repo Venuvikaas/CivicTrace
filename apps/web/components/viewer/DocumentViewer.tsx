@@ -22,6 +22,7 @@ import type { SelectedRegion, ViewerPage, ViewerRegion } from "./types";
 interface DocumentViewerProps {
   versionId: string;
   workspaceId: string;
+  initialPageIndex?: number;
   onRegionSelect?: (selection: SelectedRegion | null) => void;
 }
 
@@ -32,14 +33,14 @@ export function DocumentViewer(props: DocumentViewerProps): React.JSX.Element {
 }
 
 function DocumentReview({
-  versionId, workspaceId, onRegionSelect,
+  versionId, workspaceId, initialPageIndex = 0, onRegionSelect,
 }: DocumentViewerProps): React.JSX.Element {
   const [pages, setPages] = useState<ViewerPage[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true);
   const [pagesError, setPagesError] = useState<ApiError | null>(null);
   const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null);
   const [pdfError, setPdfError] = useState<ApiError | null>(null);
-  const [pageIndex, setPageIndex] = useState(0);
+  const [pageIndex, setPageIndex] = useState(initialPageIndex);
   const [selected, setSelected] = useState<SelectedRegion | null>(null);
   const [zoom, setZoom] = useState(1);
   const [containerWidth, setContainerWidth] = useState(FALLBACK_WIDTH_PX);
