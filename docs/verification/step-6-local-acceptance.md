@@ -54,3 +54,9 @@ session directory printed by the launcher. From `apps/web`, run
 the demo's disposable case and creates new evidence and review records. Use
 a fresh demo directory on each run. Playwright can use its installed Chromium
 or a local executable supplied in `CIVICTRACE_CHROMIUM`.
+
+A fresh-session repeat failed at local summary generation with
+`citation_mismatch`. The backend returned empty output, and repeated
+generation on the same inputs refused the same mismatch. The successful
+run establishes a working path. Repeatability across newly assigned source
+handles remains a merge blocker.

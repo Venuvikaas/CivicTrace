@@ -99,7 +99,13 @@ test("upload, verify exact quantities, compute, and review a cited local summary
   for (const text of selectedTexts) {
     await panel.getByRole("checkbox", { name: text, exact: true }).check();
   }
+  const requested = page.waitForResponse((response) => response.request().method() === "POST"
+    && response.url().includes("/ai/propose?"), { timeout: 100000 });
   await panel.getByRole("button", { name: "Generate local summary" }).click();
+  const response = await requested;
+  expect(response.ok(), await response.text()).toBe(true);
+  const summary = await response.json();
+  expect(summary.status, JSON.stringify(summary.failure_reasons)).toBe("proposed");
   const proposal = panel.locator('[aria-label="Summary proposal"]');
   await expect(proposal).toContainText("1200 m", { timeout: 100000 });
   await expect(proposal).toContainText("1260 m");
