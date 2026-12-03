@@ -181,3 +181,43 @@ def test_sentence_cannot_name_a_different_inline_reference() -> None:
     raw = b'{"sentences":[{"text":"ev:999 lists 500 m.","citations":["ev:123"]}]}'
     with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
         ai_local._parse(raw)
+
+
+def test_fresh_summary_rejects_a_region_with_accepted_correction(
+    client: TestClient,
+    summary_case: tuple[str, str, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from civictrace.infrastructure.models_claims import EvidenceLink
+    from civictrace.infrastructure.models_processing import CorrectionAnnotation
+
+    workspace, case, version, link = summary_case
+    with TestingSession() as session:
+        target = session.get(EvidenceLink, link)
+        assert target is not None
+        session.add(
+            CorrectionAnnotation(
+                id="85cb17c7-8178-4de7-95cb-8f3304153ecc",
+                workspace_id=workspace,
+                case_id=case,
+                region_id=target.target_id,
+                proposed_text="Corrected transcription",
+                status="accepted",
+            )
+        )
+        session.commit()
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    monkeypatch.setattr(
+        ai_local, "generate", lambda *_: pytest.fail("Superseded text reached model")
+    )
+    result = _propose(
+        client,
+        workspace,
+        case,
+        A,
+        SUMMARY_OPERATION,
+        {"claim_version_id": version, "link_ids": [link]},
+        LOCAL_SUMMARY_MODEL,
+    )
+    assert result["failure_reasons"] == ["corrected_evidence_unsupported"]
+    assert result["output"] == {}

@@ -634,6 +634,8 @@ def _bind_summary_excerpts(
             raise AIError("evidence_changed") from None
         if not resolved["processable"]:
             raise AIError("evidence_changed")
+        if resolved["identity"]["accepted_corrections"]:
+            raise AIError("corrected_evidence_unsupported")
         source = (
             session.query(Source)
             .filter_by(

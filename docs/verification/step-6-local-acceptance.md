@@ -15,9 +15,13 @@ with the port-preflight fix in this checkpoint.
   Two additional real Linux checks passed for native PDF and image/CSV extraction.
 - **Quantity workflow.** 21 focused Python tests and 25 frontend reconciliation
   tests passed, including evidence verification and provisional computation
-  handling. These checks and the strict browser run cover separate portions
-  of the workflow. A single browser session from text highlighting through
-  verified computation and AI review remains due.
+  handling. The PR #6 follow-up ran the full browser journey in 18.8 seconds
+  with strict processing. It uploaded and processed a new synthetic invoice,
+  selected exact quantities in extracted prose, and recorded both verification
+  IDs in the calculation. The delta was 60 m. Its disposition remained
+  provisional because this journey creates no controlling-source decisions.
+  The same claim then produced a real local AI summary over the selected
+  passages, opened its citation, and recorded reviewer acceptance.
 - **Browser identity and sessions.** A fresh disposable certificate and the
   local TLS Redis fixture passed 23 tests with zero skips through
   `verify_browser_identity.py`. This run built the local identity adapter.
@@ -40,3 +44,13 @@ or release promotion was performed. Follow the [deployment handoff](../deploymen
 and the [local identity](local-browser-identity-2026-11-21.md),
 [physical recovery](physical-recovery-2026-11-21.md), and
 [containment](linux-containment-2026-11-21.md) procedures.
+
+## Repeat the single-session browser journey
+
+Start the [strict guided demo with local Qwen](../runbooks/local-dev.md#enable-local-ai-summaries).
+Set `CIVICTRACE_JOURNEY_STATE` to the absolute path of `state.json` in the
+session directory printed by the launcher. From `apps/web`, run
+`npx playwright test -c playwright.verified-local.config.ts`. The journey uses
+the demo's disposable case and creates new evidence and review records. Use
+a fresh demo directory on each run. Playwright can use its installed Chromium
+or a local executable supplied in `CIVICTRACE_CHROMIUM`.

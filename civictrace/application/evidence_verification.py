@@ -51,7 +51,7 @@ def _quantity_span(
         or (after and (after[0].isalnum() or after[0] in "%²³/_"))
         or re.search(r"(?:[+−-]\s*|[.,]|\d[.,\s]\s*)$", before)
         or re.match(r"[.,]\s*\d", after)
-        or re.match(r"\s*[/×^]", after)
+        or re.match(r"\s*(?:[/⁄∕÷×*·⋅^⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]|per\s+\w)", after, re.IGNORECASE)
     ):
         raise IntegrityError("invalid_text_span", "Select a complete quantity and unit.")
     match = QUANTITY_RE.fullmatch(selected.replace("−", "-"))

@@ -200,6 +200,7 @@ def main() -> int:
                 node,
                 str(local_dev.WEB / "node_modules/next/dist/bin/next"),
                 "dev",
+                "--webpack",
                 "--hostname",
                 "127.0.0.1",
                 "--port",
