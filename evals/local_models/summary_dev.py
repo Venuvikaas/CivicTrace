@@ -50,8 +50,9 @@ def gpu_samples(samples: list[int], done: threading.Event) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--dataset", choices=("v1", "v2"), default="v1")
     options = parser.parse_args()
-    blob = DATASET.read_bytes()
+    blob = DATASET.with_name(f"summary-dev-{options.dataset}.json").read_bytes()
     rows = []
     for case in json.loads(blob):
         excerpts = [
