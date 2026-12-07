@@ -5,6 +5,9 @@ WSL2 evaluation on 7 December 2026. The candidate is on
 The [packaged processor benchmark](local-summary-public-records-v1.md) is
 reviewed separately in [PR #7](https://github.com/Venuvikaas/CivicTrace/pull/7).
 
+The [scan OCR and blank-field follow-up](scan-ocr-and-blank-fields.md) records
+the later regression results. The original holdout decision below remains frozen.
+
 ## Frozen inputs
 
 The [holdout cases](../../evals/local_models/summary-dev-public-holdout-v1.json)

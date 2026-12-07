@@ -76,6 +76,13 @@ _NO_TEXT = re.compile(
     re.I,
 )
 _SCAN_DAMAGE = re.compile(r"torn (?:lower|upper) half\.?", re.I)
+# Explicit transcription notes about an empty value slot. Other named omissions
+# (such as a missing signature), along with mixed notes, remain in scope.
+_EMPTY_VALUE_NOTE = re.compile(
+    r"\[the selected (?:base bid|bid|quantity|(?:unit )?price|(?:payment )?amount) "
+    r"(?:cell|entry|field) is blank\.?\]",
+    re.I,
+)
 _TENTATIVE_SOURCE = re.compile(
     r"\b(?:(?:draft|proposed)[ _-]+(?:resolution|award|approval|decision)\b"
     r"|notice[ _-]+of[ _-]+intent[ _-]+to[ _-]+award\b"
@@ -348,7 +355,9 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         for index, excerpt in enumerate(excerpts, start=1)
         if _usable_text(excerpt["text"])
     ]
-    if not usable:
+    if not usable or all(
+        _EMPTY_VALUE_NOTE.fullmatch(excerpt["text"].strip()) for _, excerpt in usable
+    ):
         return {"abstain": True}
     passages = [{**excerpt, "handle": label} for label, excerpt in usable]
     references = {label: excerpt["handle"] for label, excerpt in usable}
