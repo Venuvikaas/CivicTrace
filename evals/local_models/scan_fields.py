@@ -44,14 +44,14 @@ def _score_field(observed: Observations, field: dict[str, Any]) -> dict[str, Any
     pairs: set[tuple[int, int, int]] = set()
     for i, table in enumerate(observed.tables):
         for cell in table.cells:
-            if not (_within(cell.bbox, area) and _matches(pattern, cell.normalized_value)):
+            if not (_within(area, list(cell.bbox)) and _matches(pattern, cell.normalized_value)):
                 continue
             cell_hit = True
             grid = field.get("grid")
             if grid and any(
                 label.row == cell.row
                 and label.col < cell.col
-                and _within(label.bbox, grid["anchor_box"])
+                and _within(grid["anchor_box"], list(label.bbox))
                 and _matches(grid["anchor_pattern"], label.normalized_value)
                 for label in table.cells
             ):
