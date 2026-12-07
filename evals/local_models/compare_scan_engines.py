@@ -210,6 +210,7 @@ class Docling:
             enable_remote_services=False,
             document_timeout=240,
             do_ocr=True,
+            generate_parsed_pages=True,
             do_table_structure=True,
             ocr_options=RapidOcrOptions(mode=OcrMode.FULL_PAGE, lang=["en"], backend="onnxruntime"),
             table_structure_options=TableStructureOptions(
@@ -245,6 +246,8 @@ class Docling:
         ):
             return PageOutput(False, [], []), elapsed, state
         page = result.pages[0]
+        if page.parsed_page is None:
+            raise RuntimeError("Docling did not retain the OCR geometry")
         height = float(page.size.height)
         bound = page.page_no == 1 and _valid_page_size(bounds, float(page.size.width), height)
         regions = [Reading(c.text, self._box(c.rect.to_bounding_box(), height)) for c in page.cells]
@@ -260,7 +263,7 @@ class Docling:
                 if c.bbox is not None
             ]
             for table in result.document.tables
-            if [prov.page_no for prov in table.prov] == [1]
+            if table.prov and all(prov.page_no == 1 for prov in table.prov)
         ]
         return PageOutput(bound, regions, tables), elapsed, state
 
