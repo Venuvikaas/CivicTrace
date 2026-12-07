@@ -72,8 +72,7 @@ PROMPT_HASH = hashlib.sha256(SYSTEM.encode()).hexdigest()
 _BRACKET_NOTE = re.compile(r"\[([^\[\]\r\n]+)\]")
 _NO_TEXT = re.compile(
     r"(?:(?:blank|unreadable|illegible)(?: (?:page|cell|field|selection))?"
-    r"|no legible text|page obscured by scanning shadow"
-    r"|the selected (?:[a-z]+ ){0,5}(?:cell|field|entry|page) is blank)\.?",
+    r"|no legible text|page obscured by scanning shadow)\.?",
     re.I,
 )
 _SCAN_DAMAGE = re.compile(r"torn (?:lower|upper) half\.?", re.I)

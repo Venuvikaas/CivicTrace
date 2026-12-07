@@ -259,6 +259,7 @@ def test_unusable_selection_abstains_before_inference(
         "[line D-4 illegible]",
         "[no legible text]\nQuantity 67 kg",
         "[Owner signature blank; engineer signed]",
+        "[The selected owner signature field is blank.]",
         "[blank page] [Engineer signed the attachment]",
     ],
 )
