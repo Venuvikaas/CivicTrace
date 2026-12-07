@@ -17,6 +17,7 @@ const FAILURES: Record<string, string> = {
   unsupported_claim: "A generated statement had no valid citation.",
   invalid_input: "Choose available extracted evidence for this claim version.",
   citation_mismatch: "A statement named a different source from its citation.",
+  status_overstated: "A generated statement presented a tentative action as final.",
   schema_failure: "The model returned an invalid summary.",
   corrected_evidence_unsupported: "Review the accepted correction directly before summarizing this evidence.",
   evidence_changed: "Selected evidence changed during generation. Select it again.",
