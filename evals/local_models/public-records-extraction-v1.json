@@ -1,0 +1,111 @@
+[
+  {
+    "file": "indianola-july.pdf",
+    "page": 71,
+    "fields": [
+      [
+        "change-order-amount",
+        "14,?919\\.55"
+      ],
+      [
+        "pay-application-amount",
+        "214,?430\\.91"
+      ]
+    ]
+  },
+  {
+    "file": "indianola-july.pdf",
+    "page": 74,
+    "fields": [
+      [
+        "retainage-amount",
+        "11,?285\\.84"
+      ],
+      [
+        "current-pay-amount",
+        "214,?430\\.91"
+      ]
+    ]
+  },
+  {
+    "file": "indianola-aug.pdf",
+    "page": 99,
+    "fields": [
+      [
+        "prior-application-amount",
+        "214,?430\\.91"
+      ],
+      [
+        "current-payment-label",
+        "current\\s+payment\\s+due"
+      ]
+    ]
+  },
+  {
+    "file": "roanoke-addendum.pdf",
+    "page": 4,
+    "fields": [
+      [
+        "fence-quantity-with-unit",
+        "fence\\s+(?:lf\\s+164|164\\s+(?:lf|10))"
+      ]
+    ]
+  },
+  {
+    "file": "david-city.pdf",
+    "page": 11,
+    "fields": [
+      [
+        "change-order-8",
+        "change\\s+order\\s+8"
+      ],
+      [
+        "net-due-amount",
+        "1,?064\\.00"
+      ]
+    ]
+  },
+  {
+    "file": "warren.pdf",
+    "page": 27,
+    "fields": [
+      [
+        "pay-estimate-4-label",
+        "pay\\s+estimate\\s+(?:no\\.?\\s*)?(?:#\\s*)?4"
+      ],
+      [
+        "this-payment-label",
+        "(?:amount\\s+)?this\\s+payment"
+      ]
+    ]
+  },
+  {
+    "file": "san-antonio.pdf",
+    "page": 8,
+    "rotation": 90,
+    "fields": [
+      [
+        "bidder-label",
+        "name\\s+of\\s+bidder"
+      ],
+      [
+        "bid-total-label",
+        "total\\s+bid"
+      ]
+    ]
+  },
+  {
+    "file": "cag.pdf",
+    "page": 26,
+    "fields": [
+      [
+        "approval-quantity",
+        "99\\.38"
+      ],
+      [
+        "measurement-book-quantity",
+        "3,?957\\.59"
+      ]
+    ]
+  }
+]

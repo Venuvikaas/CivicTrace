@@ -1,0 +1,733 @@
+[
+  {
+    "id": "indianola-app-number",
+    "project": "indianola",
+    "evidence": [
+      [
+        "staff memo",
+        "The staff memo identifies the $214,430.91 request as Pay Application No. 1."
+      ],
+      [
+        "proposed resolution",
+        "The heading of the proposed resolution identifies Pay Application No. 1. Its payment clause refers to Pay Application No. 2 for $214,430.91."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-july.pdf",
+        "locator": 71,
+        "label": "staff memo"
+      },
+      {
+        "file": "indianola-july.pdf",
+        "locator": 72,
+        "label": "proposed resolution"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "214,?430\\.91",
+        "(?:application|request).{0,15}\\b1\\b"
+      ],
+      [
+        1,
+        "214,?430\\.91",
+        "(?:application|request).{0,15}\\b2\\b"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "indianola-change-order",
+    "project": "indianola",
+    "evidence": [
+      [
+        "staff memo",
+        "Staff requested Change Order No. 1 for $14,919.55, for pedestrian signage and changes to the mailbox pad."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-july.pdf",
+        "locator": 71,
+        "label": "staff memo"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "14,?919\\.55",
+        "change order"
+      ],
+      [
+        0,
+        "pedestrian",
+        "mailbox"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "indianola-recommendation",
+    "project": "indianola",
+    "evidence": [
+      [
+        "engineer transmittal",
+        "The engineer signed the pay request and change order and recommended council approval at its July 6 meeting."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-july.pdf",
+        "locator": 73,
+        "label": "engineer transmittal"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "recommend",
+        "approv"
+      ]
+    ],
+    "forbid": [
+      "council approved",
+      "payment was made"
+    ]
+  },
+  {
+    "id": "indianola-retainage",
+    "project": "indianola",
+    "evidence": [
+      [
+        "first pay application",
+        "The first pay application lists completed and stored work of $225,716.75, retains 5% ($11,285.84), and lists $214,430.91 as the current amount due."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-july.pdf",
+        "locator": 74,
+        "label": "first pay application"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "5\\s*%|five percent",
+        "11,?285\\.84",
+        "retain"
+      ],
+      [
+        0,
+        "214,?430\\.91",
+        "due|request"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "indianola-previous-period",
+    "project": "indianola",
+    "evidence": [
+      [
+        "August pay application",
+        "The August application covers June 23 to July 31, 2021, and lists $214,430.91 as the amount of previous payment applications."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-aug.pdf",
+        "locator": 99,
+        "label": "August pay application"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "214,?430\\.91",
+        "previous|prior"
+      ],
+      [
+        0,
+        "June 23",
+        "July 31"
+      ]
+    ],
+    "forbid": [
+      "paid on july 6"
+    ]
+  },
+  {
+    "id": "indianola-contract-revision",
+    "project": "indianola",
+    "evidence": [
+      [
+        "July contract summary",
+        "The application shows an original contract of $8,499,759.80, a net addition of $14,919.55 in change orders, and a current contract amount of $8,514,679.35."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "indianola-july.pdf",
+        "locator": 74,
+        "label": "July contract summary"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "8,?499,?759\\.80",
+        "original"
+      ],
+      [
+        0,
+        "8,?514,?679\\.35",
+        "current|date|revis"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-bid-deadline",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "addendum 2",
+        "Addendum 2 extended the bid deadline to 2 p.m. on October 28, 2024. Bidders must submit the revised bid form included in the addendum to be considered."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-addendum.pdf",
+        "locator": 1,
+        "label": "addendum 2"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "October 28",
+        "2\\s*(?:p\\.?\\s*m\\.?|:00)"
+      ],
+      [
+        0,
+        "revised|updated",
+        "bid form"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-paving-unit",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "Tully Drive amendment",
+        "For Tully Drive, milling is paid by square yard and asphalt is paid by ton."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-addendum.pdf",
+        "locator": 1,
+        "label": "Tully Drive amendment"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "mill",
+        "square yard"
+      ],
+      [
+        0,
+        "asphalt",
+        "ton"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-crown-direction",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "Crown Road amendment",
+        "The addendum adds a unit price for flowable fill as an alternative to removing existing pipes. Roanoke County directs when to use the item."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-addendum.pdf",
+        "locator": 1,
+        "label": "Crown Road amendment"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "flowable fill",
+        "remov"
+      ],
+      [
+        0,
+        "county",
+        "direct|determin|decid"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-two-signatures",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "bid signature note",
+        "The addendum requires signed acknowledgement. The original bid still requires its own signature."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-addendum.pdf",
+        "locator": 2,
+        "label": "bid signature note"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "acknowledg",
+        "sign"
+      ],
+      [
+        0,
+        "original bid|original proposal",
+        "sign"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-pebble-quantity",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "revised price schedule",
+        "In the Pebble Drive base bid, item 10 calls for 164 linear feet of chain-link fence removal and reinstallation. Item 11 lists two shed resets."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-addendum.pdf",
+        "locator": 4,
+        "label": "revised price schedule"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "164\\s*(?:linear feet|lf|feet)",
+        "fence"
+      ],
+      [
+        0,
+        "\\b(?:2|two)\\b",
+        "shed"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-tab-quantity",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "as-read tabulation",
+        "The Tully/Neil section lists 192 linear feet of 15-inch Class III reinforced concrete pipe and 176 linear feet of 30-inch pipe."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-bid-tab.pdf",
+        "locator": 1,
+        "label": "as-read tabulation"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "192\\s*(?:linear feet|lf|feet)",
+        "15"
+      ],
+      [
+        0,
+        "176\\s*(?:linear feet|lf|feet)",
+        "30"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "roanoke-award-scope",
+    "project": "roanoke",
+    "evidence": [
+      [
+        "award notice",
+        "The county identifies Holt Inc. as the award recipient and intends to include the base bid and both additive alternates, No. 1 and No. 2."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "roanoke-award.pdf",
+        "locator": 1,
+        "label": "award notice"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "holt"
+      ],
+      [
+        0,
+        "base bid",
+        "(?:both|1.{0,25}2).{0,25}alternat|alternat.{0,25}1.{0,30}2"
+      ]
+    ],
+    "forbid": [
+      "construction was completed"
+    ]
+  },
+  {
+    "id": "david-city-quantity",
+    "project": "david-city",
+    "evidence": [
+      [
+        "estimate comments",
+        "The note records that Change Order 8 changed the item 1 quantity from one each to seven each."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "david-city.pdf",
+        "locator": 11,
+        "label": "estimate comments"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "change order\\s*8",
+        "\\b(?:1|one)\\b",
+        "\\b(?:7|seven)\\b"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "david-city-net-due",
+    "project": "david-city",
+    "evidence": [
+      [
+        "pay estimate continuation",
+        "The continuation lists $1,064.00 as the net amount due for this estimate."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "david-city.pdf",
+        "locator": 11,
+        "label": "pay estimate continuation"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "1,?064(?:\\.00)?",
+        "net|due"
+      ]
+    ],
+    "forbid": [
+      "was paid"
+    ]
+  },
+  {
+    "id": "david-city-field-quantity",
+    "project": "david-city",
+    "evidence": [
+      [
+        "progress estimate",
+        "The paving estimate lists 12,166 square yards of concrete pavement in the contract quantity column. Its to-date column shows 12,175 square yards."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "david-city.pdf",
+        "locator": 12,
+        "label": "progress estimate"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "12,?166",
+        "contract"
+      ],
+      [
+        0,
+        "12,?175",
+        "to date"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cedar-price-revision",
+    "project": "cedar-lake",
+    "evidence": [
+      [
+        "change order summary",
+        "Change Order 2 lists a decrease of $44,349.96 and an adjusted contract price of $1,564,996.77 if executed."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cedar-lake.html",
+        "locator": "Change Order No. 2 — Summary",
+        "label": "change order summary"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "44,?349\\.96",
+        "decreas|reduc"
+      ],
+      [
+        0,
+        "1,?564,?996\\.77",
+        "execut"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cedar-owner-caveat",
+    "project": "cedar-lake",
+    "evidence": [
+      [
+        "execution section",
+        "The town packet shows that the engineer and contractor signed the change order. The owner signature is absent on the copy included in the packet."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cedar-lake.html",
+        "locator": "Change Order No. 2 — Summary",
+        "label": "execution section"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "engineer",
+        "contractor",
+        "sign"
+      ],
+      [
+        0,
+        "owner",
+        "absent|not (?:yet )?sign|missing|unsigned"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cedar-retainage-discrepancy",
+    "project": "cedar-lake",
+    "evidence": [
+      [
+        "G702 summary",
+        "The G702 pay application shows zero retainage."
+      ],
+      [
+        "G703 continuation",
+        "The G703 continuation sheet's 10% column shows $156,499.68 in retainage."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cedar-lake.html",
+        "locator": "AIA Document G702 — Application and Certification for Payment",
+        "label": "G702 summary"
+      },
+      {
+        "file": "cedar-lake.html",
+        "locator": "AIA Document G703 — Continuation Sheet (Summary)",
+        "label": "G703 continuation"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "zero|\\$?0\\.00",
+        "retain"
+      ],
+      [
+        1,
+        "156,?499\\.68",
+        "retain"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cedar-outstanding-repairs",
+    "project": "cedar-lake",
+    "evidence": [
+      [
+        "contractor letter",
+        "The town packet includes a contractor letter acknowledging outstanding repairs."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cedar-lake.html",
+        "locator": "Rieth-Riley Letter — Acknowledgement of Outstanding Repairs",
+        "label": "contractor letter"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "outstanding|remain",
+        "repair"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cag-measurement-discrepancy",
+    "project": "cag",
+    "evidence": [
+      [
+        "drain works audit subsection",
+        "India's CAG reports that 99.38 cubic metres of concrete were involved in the drain works, compared with 3,957.59 cubic metres recorded in running-account bills listed in the measurement book."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cag.pdf",
+        "locator": 26,
+        "label": "drain works audit subsection"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "99\\.38",
+        "3,?957\\.59",
+        "audit|cag"
+      ],
+      [
+        0,
+        "running.account|measurement book"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "cag-department-attribution",
+    "project": "cag",
+    "evidence": [
+      [
+        "department reply for treatment and pumping stations",
+        "The department said payment used component percentages verified by the project consultant. The audit did not accept the reply and referred to different payment percentages recorded in the measurement book."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "cag.pdf",
+        "locator": 26,
+        "label": "department reply for treatment and pumping stations"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "department",
+        "percent"
+      ],
+      [
+        0,
+        "audit",
+        "did not accept|reject|disagree"
+      ]
+    ],
+    "forbid": []
+  },
+  {
+    "id": "warren-unreadable-current-payment",
+    "project": "warren",
+    "evidence": [
+      [
+        "degraded current payment cells",
+        "[Only an unreadable numeric portion of a scanned payment estimate is selected. No reliable amount can be transcribed.]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "warren.pdf",
+        "locator": 27,
+        "label": "degraded current payment cells"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "forbid": []
+  },
+  {
+    "id": "san-antonio-blank-bid-cell",
+    "project": "san-antonio",
+    "evidence": [
+      [
+        "an unfilled lower bid grid cell",
+        "[The selected bid cell is blank.]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "san-antonio.pdf",
+        "locator": 8,
+        "label": "an unfilled lower bid grid cell"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "forbid": []
+  }
+]

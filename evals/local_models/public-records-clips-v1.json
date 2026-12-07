@@ -1,0 +1,83 @@
+{
+  "indianola-app-number": [
+    {
+      "clip": [
+        66,
+        458,
+        550,
+        513
+      ]
+    },
+    {
+      "clip": [
+        88,
+        235,
+        551,
+        384
+      ]
+    }
+  ],
+  "indianola-retainage": [
+    {
+      "clip": [
+        40,
+        288,
+        595,
+        437
+      ],
+      "ocr": true
+    }
+  ],
+  "roanoke-paving-unit": [
+    {
+      "clip": [
+        65,
+        412,
+        550,
+        463
+      ]
+    }
+  ],
+  "roanoke-award-scope": [
+    {
+      "clip": [
+        65,
+        232,
+        550,
+        349
+      ]
+    }
+  ],
+  "david-city-quantity": [
+    {
+      "clip": [
+        315,
+        310,
+        535,
+        349
+      ],
+      "ocr": true
+    }
+  ],
+  "david-city-net-due": [
+    {
+      "clip": [
+        99,
+        483,
+        296,
+        502
+      ],
+      "ocr": true
+    }
+  ],
+  "cag-measurement-discrepancy": [
+    {
+      "clip": [
+        109,
+        477,
+        532,
+        626
+      ]
+    }
+  ]
+}
