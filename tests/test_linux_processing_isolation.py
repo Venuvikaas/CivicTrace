@@ -246,3 +246,44 @@ def test_ocr_downsamples_large_scan_without_losing_geometry():
         assert 0.22 < span.bbox[3] / observed.pages[0].height_pt < 0.27
         if mime == "image/png":
             assert observed.images[0].width_px == observed.images[0].height_px == 3600
+
+
+def test_axis_aligned_raster_grid_preserves_row_and_unit():
+    import pymupdf
+
+    from civictrace.infrastructure.processing_contract import Observations
+
+    with pymupdf.open() as design, pymupdf.open() as document:
+        page = design.new_page(width=420, height=280)
+        for x in (30, 220, 300, 390):
+            page.draw_line((x, 35), (x, 235), width=1.1)
+        for y in (35, 85, 135, 185, 235):
+            page.draw_line((30, y), (390, y), width=1.1)
+        entries = [
+            ("Description", "Unit", "Quantity"),
+            ("Drainage pipe", "LF", "480"),
+            ("Inspection", "EA", "12"),
+            ("Spare parts", "EA", ""),
+        ]
+        for row, values in enumerate(entries):
+            for x, value in zip((44, 234, 315), values, strict=True):
+                if value:
+                    page.insert_text((x, 66 + 50 * row), value, fontsize=17)
+
+        scan = document.new_page(width=420, height=280)
+        scan.insert_image(scan.rect, pixmap=page.get_pixmap(dpi=170))
+        content = document.tobytes(deflate=True)
+
+    response, _ = invoke(make_request("extract", content, "application/pdf"))
+    observed = Observations.model_validate_json(encode(response.payload))
+    (table,) = observed.tables
+    cells = {(cell.row, cell.col): cell for cell in table.cells}
+    assert table.page_index == 0
+    assert cells[1, 0].normalized_value == "Drainage pipe"
+    assert cells[1, 1].normalized_value == "LF"
+    assert cells[1, 2].normalized_value == "480"
+    assert cells[2, 2].normalized_value == "12"
+    assert (3, 2) not in cells
+    assert cells[1, 2].confidence < 0.8
+    assert 298 <= cells[1, 2].bbox[0] <= 302
+    assert 83 <= cells[1, 2].bbox[1] <= 87

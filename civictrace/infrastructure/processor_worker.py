@@ -120,10 +120,11 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
     spans = engine.native_text_spans(content, pages, synthetic_fallback=not strict)
     unavailable: list[str] = []
     ocr_engine = "heuristic-unavailable"
+    scan_tables: list[dict[str, Any]] = []
     if strict and (mime == "application/pdf" or pixmap is not None):
         from civictrace.infrastructure.scan_ocr import extract_scan_text
 
-        ocr, diags, ocr_engine = extract_scan_text(content, mime, pages, spans, pixmap)
+        ocr, diags, scan_tables, ocr_engine = extract_scan_text(content, mime, pages, spans, pixmap)
         spans.extend(ocr)
         diagnostics.extend(diags)
         if any(d["code"] in {"ocr_unavailable", "unreadable_page"} for d in diags):
@@ -137,6 +138,8 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             diagnostics.append({"code": "ocr_unavailable", "page_index": 0})
             unavailable.append("ocr")
     tables, diags = engine.extract_tables(content, pages)
+    native_table_pages = {table["page_index"] for table in tables}
+    tables.extend(table for table in scan_tables if table["page_index"] not in native_table_pages)
     diagnostics.extend(diags)
     images, _ = engine.extract_images(content, pages, mime)
     if image_dimensions and images:
