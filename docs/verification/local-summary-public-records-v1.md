@@ -82,3 +82,40 @@ tracked. Keep all pages of a project in one split. This is an exploratory
 development set. AI expansion stays on hold pending reliable abstention,
 faithful status caveats, and broader extraction coverage. Production
 release gates are outside this run.
+
+## Packaged processor comparison
+
+All eight one-page PDF derivatives ran through the review appliance
+`sha256:a25991b3a6df253ae6e641e4880c4cf6b043e52aabcbc37a090306b8661dac66` on
+rootless Podman. Each returned the correct derivative page binding. The
+report records each original page number and its derivative hash separately.
+One-page derivatives keep long agenda packets within the processor limits.
+
+| Page group | Packaged processor | Standalone OCR |
+| --- | ---: | ---: |
+| Indianola memo, two fields | 2/2 | 2/2 |
+| Indianola July and August payment scans, four fields | 0/4 | 4/4 |
+| Roanoke revised bid form, one field | 1/1 | 1/1 |
+| David City, Warren, and San Antonio scans, six fields | 0/6 | 0/6 |
+| CAG audit narrative, two fields | 2/2 | 2/2 |
+| **Total** | **5/15** | **9/15** |
+
+The Roanoke table output placed the fence description, `164` and `LF` in the
+same extracted row. The five scan pages returned a few text spans but no
+matched fields and no OCR-unavailable flag. The appliance reports heuristic
+OCR capability, so page text presence or successful processing is insufficient
+evidence that the scanned table was read. The Indianola payment miss is an
+extraction issue. The proposed-resolution wording failure was observed on
+readable native text and belongs to summarization.
+
+To reproduce, configure the named local processor image and strict runtime
+using the [processing isolation runbook](../runbooks/processing-isolation.md),
+then run:
+
+```bash
+CIVICTRACE_PROCESSING_ISOLATION=strict python -m evals.local_models.public_records \
+  --source-dir "$records" --packaged --report "$records/packaged-new.json"
+```
+
+This comparison uses the cached test appliance. Final-image qualification
+requires its own acceptance run.

@@ -97,19 +97,84 @@ def extracted_cases(directory: Path, binary: Path) -> list[dict[str, Any]]:
     return cases
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-dir", type=Path, required=True)
-    parser.add_argument("--tesseract", type=Path, required=True)
-    parser.add_argument("--report", type=Path, required=True)
-    args = parser.parse_args()
-    binary = args.tesseract.resolve(strict=True)
-    if args.report.exists():
-        parser.error("--report must be a new file")
-    verified = verify_sources(args.source_dir)
+def packaged_probe(directory: Path, spec: dict[str, Any], image: str) -> dict[str, Any]:
+    """Run an isolated one-page derivative through the actual processor appliance."""
+    from civictrace.infrastructure.processing_contract import BoundaryError, Observations, encode
+    from civictrace.infrastructure.processing_runner import invoke, make_request
+
+    with (
+        pymupdf.open(directory / spec["file"]) as original,  # type: ignore[no-untyped-call]
+        pymupdf.open() as page_pdf,  # type: ignore[no-untyped-call]
+    ):
+        index = spec["page"] - 1
+        page_pdf.insert_pdf(original, from_page=index, to_page=index)
+        content: bytes = page_pdf.write(no_new_id=True)
+    entry: dict[str, Any] = {
+        "file": spec["file"],
+        "source_page": spec["page"],
+        "derivative_sha256": hashlib.sha256(content).hexdigest(),
+    }
+    try:
+        response, facts = invoke(make_request("extract", content, "application/pdf"))
+    except BoundaryError as exc:
+        return {**entry, "failure": str(exc)}
+    if facts.backend != "strict" or facts.image != image:
+        raise ValueError("Unexpected processor profile or image")
+    output = Observations.model_validate_json(encode(response.payload))
+    spans = [span for span in output.spans if span.normalized.strip()]
+    page_text = " ".join(" ".join(span.normalized for span in spans).split())
+    matching_fence_rows = []
+    if spec["file"] == "roanoke-addendum.pdf" and spec["page"] == 4:
+        for table in output.tables:
+            rows: dict[int, list[str]] = {}
+            for cell in table.cells:
+                rows.setdefault(cell.row, []).append(cell.normalized_value)
+            for row, cells in rows.items():
+                if any("fence" in value.casefold() for value in cells) and {"LF", "164"} <= set(
+                    cells
+                ):
+                    matching_fence_rows.append({"page": table.page_index + 1, "row": row})
+    return {
+        **entry,
+        "page_binding_valid": len(output.pages) == 1
+        and all(span.page_index == 0 for span in spans)
+        and all(table.page_index == 0 for table in output.tables),
+        "regions_with_text": len(spans),
+        "tables": len(output.tables),
+        "roanoke_fence_rows": matching_fence_rows,
+        "unavailable": output.unavailable,
+        "diagnostics": [diag.code for diag in output.diagnostics],
+        "fields": [
+            {"id": name, "matched": bool(re.search(pattern, page_text, re.I))}
+            for name, pattern in spec["fields"]
+        ],
+        "processors": output.processors,
+        "wall_ms": facts.wall_ms,
+    }
+
+
+def packaged_report(directory: Path, verified: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    image = os.environ.get("CIVICTRACE_PROCESSING_IMAGE", "")
+    if os.environ.get("CIVICTRACE_PROCESSING_ISOLATION") != "strict" or not re.fullmatch(
+        r"sha256:[a-f0-9]{64}", image
+    ):
+        raise ValueError("Set strict isolation and an immutable local processor image ID")
+    return {
+        "sources": verified,
+        "processor_image": image,
+        "input_mode": "one_page_pdf_derivatives",
+        "probes": [
+            packaged_probe(directory, spec, image) for spec in json.loads(PROBES.read_bytes())
+        ],
+    }
+
+
+def standalone_report(
+    directory: Path, binary: Path, verified: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     probes = []
     for spec in json.loads(PROBES.read_bytes()):
-        with pymupdf.open(args.source_dir / spec["file"]) as pdf:  # type: ignore[no-untyped-call]
+        with pymupdf.open(directory / spec["file"]) as pdf:  # type: ignore[no-untyped-call]
             page = pdf[spec["page"] - 1]
             native = " ".join(page.get_text(sort=True).split())
             ocr = " ".join(ocr_page(page, binary, spec.get("rotation", 0)).split())
@@ -137,7 +202,7 @@ def main() -> None:
         check=True,
         timeout=5,
     ).stdout.splitlines()[0]
-    report = {
+    return {
         "sources": verified,
         "ocr": version,
         "pymupdf": pymupdf.VersionBind,
@@ -146,6 +211,23 @@ def main() -> None:
         "ocr_language": "eng",
         "probes": probes,
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-dir", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--tesseract", type=Path)
+    mode.add_argument("--packaged", action="store_true")
+    parser.add_argument("--report", type=Path, required=True)
+    args = parser.parse_args()
+    if args.report.exists():
+        parser.error("--report must be a new file")
+    verified = verify_sources(args.source_dir)
+    if args.packaged:
+        report = packaged_report(args.source_dir, verified)
+    else:
+        report = standalone_report(args.source_dir, args.tesseract.resolve(strict=True), verified)
     with args.report.open("x", encoding="utf-8") as file:
         json.dump(report, file, indent=2)
         file.write("\n")
