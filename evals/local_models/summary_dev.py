@@ -14,6 +14,7 @@ from pathlib import Path
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
 from civictrace.infrastructure import ai_local
+from evals.local_models.public_records import verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
 GATES = {
@@ -50,8 +51,16 @@ def gpu_samples(samples: list[int], done: threading.Event) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path)
-    parser.add_argument("--dataset", choices=("v1", "v2"), default="v1")
+    parser.add_argument("--dataset", choices=("v1", "v2", "public-v1"), default="v1")
+    parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
     options = parser.parse_args()
+    if options.report.exists():
+        parser.error("--report must be a new file")
+    verified = None
+    if options.dataset == "public-v1":
+        if options.source_dir is None:
+            parser.error("--source-dir is required for public-v1")
+        verified = verify_sources(options.source_dir)
     blob = DATASET.with_name(f"summary-dev-{options.dataset}.json").read_bytes()
     rows = []
     for case in json.loads(blob):
@@ -101,6 +110,7 @@ def main() -> None:
                 "fact_hits": fact_hits,
                 "forbidden": forbidden,
                 "latency_ms": latency,
+                **({"source_refs": case["source_refs"]} if verified is not None else {}),
                 "gpu_first_mib": samples[0] if samples else None,
                 "gpu_peak_mib": max(samples) if samples else None,
             }
@@ -135,6 +145,7 @@ def main() -> None:
         "metrics": metrics,
         "statement_support_review": "pending_manual_review",
         "rows": rows,
+        **({"verified_sources": verified} if verified is not None else {}),
     }
     with options.report.open("x") as file:
         json.dump(report, file, indent=2)

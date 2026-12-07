@@ -1,0 +1,46 @@
+{
+  "indianola-july.pdf": {
+    "url": "https://www.indianolaiowa.gov/AgendaCenter/ViewFile/Agenda/_07062021-1151",
+    "sha256": "f6fa7b3b28c2748e2f644924c9dc30dc7e042bb2cab3d9249046c100f943913c"
+  },
+  "indianola-aug.pdf": {
+    "url": "https://www.indianolaiowa.gov/AgendaCenter/ViewFile/Agenda/_08162021-1173",
+    "sha256": "17ffcf59da8e4038e36899ac63510e1a93d185bf1714af36ca7e89a6241ffedf"
+  },
+  "roanoke-addendum.pdf": {
+    "url": "https://www.roanokecountyva.gov/DocumentCenter/View/30557",
+    "sha256": "10c9efa5adb90530c515d0970afa4b6e6abf4b838b47ca83acdee119c4482888"
+  },
+  "roanoke-bid-tab.pdf": {
+    "url": "https://www.roanokecountyva.gov/DocumentCenter/View/30615",
+    "sha256": "ece95c737ba9d31bb5bbdda2e92c0476e0d891e22384603a8da2549e5700d35a"
+  },
+  "roanoke-award.pdf": {
+    "url": "https://www.roanokecountyva.gov/DocumentCenter/View/30673",
+    "sha256": "712a0e0aa47e72c81ca938aaca40c2718249180ad5cecefed0d69363d5533a33"
+  },
+  "david-city.pdf": {
+    "url": "https://www.davidcityne.com/vimages/shared/vnews/stories/63a0d813d82fb/11-08-23%20Min.pdf",
+    "sha256": "8dc93b89e6c5f14ebcb39d9f4f1df1a3d1e8b24b13433ffafe41e811218217cb"
+  },
+  "cedar-lake.html": {
+    "url": "https://cedarlakein.gov/Documents/Agenda_Minutes/Town_Council/2026/2026-08-26_Town_Council_Packet.html",
+    "sha256": "2345d77362afe8d7fc1766f27408d91b7d495198d5de689afaff7c9e735d93dd"
+  },
+  "fort-worth.html": {
+    "url": "https://publicdocuments.fortworthtexas.gov/CSODOCS/DocView.aspx?dbid=0&id=178557&repo=City-Secretary",
+    "status": "web_only_pending_local_copy"
+  },
+  "warren.pdf": {
+    "url": "https://www.cityofwarren.org/wp-content/uploads/2024/01/City-Council-Meeting-January-9-2024-Completed-Packet-compressed-1.pdf",
+    "sha256": "24d9545dbfccd0b20e72891122776c3da91f4da8dc8d4cad4d9f1c73f69a79a7"
+  },
+  "san-antonio.pdf": {
+    "url": "https://webapp1.sanantonio.gov/archivedagendas/docsguest/7y701%21.PDF",
+    "sha256": "c13bd8646e9eddfe584c448ede14c2447179a42d5de091f1adab143bdc0d94da"
+  },
+  "cag.pdf": {
+    "url": "https://cag.gov.in/uploads/download_audit_report/2023/7-Chapter-3-064ccf54aaea3b2.74931941.pdf",
+    "sha256": "885ba72b0eb938616bd5984cf964888b94e3af4d33e9d35d7af6f57d083e0145"
+  }
+}
