@@ -253,13 +253,50 @@ def test_unusable_selection_abstains_before_inference(
     assert result == {"abstain": True}
 
 
-@pytest.mark.parametrize("text", ["[line D-4 illegible]", "[no legible text]\nQuantity 67 kg"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[line D-4 illegible]",
+        "[no legible text]\nQuantity 67 kg",
+        "[Owner signature blank; engineer signed]",
+        "[blank page] [Engineer signed the attachment]",
+    ],
+)
 def test_scan_notes_do_not_discard_other_extracted_text(text: str) -> None:
     assert ai_local._usable_text(text)
 
 
-def test_proposed_action_cannot_be_returned_as_approved() -> None:
-    raw = b'{"sentences":[{"text":"The item was approved for payment.","citations":["ref:01"]}]}'
+def test_mixed_selection_retains_substantive_notes_and_original_handles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    notes = [
+        {"handle": "ev:left", "source_label": "blank.pdf", "text": "[blank page]"},
+        {
+            "handle": "ev:right",
+            "source_label": "signed.pdf",
+            "text": "[Owner signature blank; engineer signed]",
+        },
+    ]
+
+    class PromptCaptured(Exception):
+        pass
+
+    def capture(excerpts: list[dict[str, Any]]) -> bytes:
+        assert excerpts == [{**notes[1], "handle": "ref:02"}]
+        raise PromptCaptured
+
+    monkeypatch.setattr(ai_local, "_prompt", capture)
+    with pytest.raises(PromptCaptured):
+        ai_local.generate(notes, Event())
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["The item was approved for payment.", "On May 6, Application No. 1 was approved."],
+)
+def test_proposed_action_cannot_be_returned_as_approved(status: str) -> None:
+    raw = ('{"sentences":[{"text":"' + status + '","citations":["ref:01"]}]}').encode()
     with pytest.raises(ai_local.LocalSummaryError, match="status_overstated"):
         ai_local._parse(raw, {"ref:01": "ev:actual"}, tentative_sources=frozenset({"ref:01"}))
 

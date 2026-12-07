@@ -69,10 +69,14 @@ SYSTEM = (
 )
 PROMPT_HASH = hashlib.sha256(SYSTEM.encode()).hexdigest()
 
-_PLACEHOLDERS = re.compile(r"(?:\[[^\[\]\r\n]+\]\s*)+")
+_BRACKET_NOTE = re.compile(r"\[([^\[\]\r\n]+)\]")
 _NO_TEXT = re.compile(
-    r"\b(?:blank|unreadable|illegible|no legible text|obscured by scanning shadow)\b", re.I
+    r"(?:(?:blank|unreadable|illegible)(?: (?:page|cell|field|selection))?"
+    r"|no legible text|page obscured by scanning shadow"
+    r"|the selected (?:[a-z]+ ){0,5}(?:cell|field|entry|page) is blank)\.?",
+    re.I,
 )
+_SCAN_DAMAGE = re.compile(r"torn (?:lower|upper) half\.?", re.I)
 _TENTATIVE_SOURCE = re.compile(
     r"\b(?:(?:draft|proposed)[ _-]+(?:resolution|award|approval|decision)\b"
     r"|notice[ _-]+of[ _-]+intent[ _-]+to[ _-]+award\b"
@@ -88,7 +92,8 @@ _FINAL_STATUS = re.compile(
 )
 _QUALIFIED_STATUS = re.compile(
     r"\b(?:draft|propos\w*|recommend\w*|would|if|pending|subject to|"
-    r"not|no|unrecorded|unclear|whether|may)\b",
+    r"unrecorded|unclear|whether|no (?:approval|award|payment)|"
+    r"may (?:be|approve|award|authorize|pay))\b",
     re.I,
 )
 
@@ -248,10 +253,12 @@ def _unique_object(items: list[tuple[str, Any]]) -> dict[str, Any]:
 def _usable_text(text: str) -> bool:
     if not any(character.isalnum() for character in text):
         return False
+    if _BRACKET_NOTE.sub("", text).strip():
+        return True
+    notes = [note.strip() for note in _BRACKET_NOTE.findall(text)]
     return not (
-        _PLACEHOLDERS.fullmatch(text.strip())
-        and _NO_TEXT.search(text)
-        and not any(character.isnumeric() for character in text)
+        any(_NO_TEXT.fullmatch(note) for note in notes)
+        and all(_NO_TEXT.fullmatch(note) or _SCAN_DAMAGE.fullmatch(note) for note in notes)
     )
 
 
