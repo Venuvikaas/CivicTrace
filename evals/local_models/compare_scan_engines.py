@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
+from statistics import median
 from time import perf_counter
 from typing import Any
 
@@ -262,6 +263,62 @@ class Docling:
             if [prov.page_no for prov in table.prov] == [1]
         ]
         return PageOutput(bound, regions, tables), elapsed, state
+
+
+def compare_reports(baseline: dict[str, Any], candidate: dict[str, Any]) -> dict[str, Any]:
+    """Check the common inputs before computing paired accuracy and latency metrics."""
+    if baseline["engine"] != "tesseract" or candidate["engine"] != "docling":
+        raise ValueError("Expected the strict baseline and the offline candidate")
+    if baseline["manifest_sha256"] != candidate["manifest_sha256"]:
+        raise ValueError("Evaluation manifest differs between engines")
+    coordinates = ("file", "source_page", "input_sha256")
+    for first, second in zip(baseline["pages"], candidate["pages"], strict=True):
+        if any(first[key] != second[key] for key in coordinates):
+            raise ValueError("Page identity or raster bytes differ between engines")
+        if [field["id"] for field in first["fields"]] != [
+            field["id"] for field in second["fields"]
+        ]:
+            raise ValueError("Evaluation field order differs between engines")
+
+    totals = {}
+    metrics = (
+        "exact_at_location",
+        "correct_row",
+        "correct_column",
+        "row_and_column",
+        "credited",
+        "no_localized_alphanumeric",
+    )
+    for report in (baseline, candidate):
+        pages = report["pages"]
+        fields = [field for page in pages for field in page["fields"]]
+        timed = [page["wall_ms"] for page in pages if "failure" not in page]
+        totals[report["engine"]] = {
+            **{
+                metric: [
+                    sum(field.get(metric) is True for field in fields),
+                    sum(metric in field for field in fields),
+                ]
+                for metric in metrics
+            },
+            "payment_form_exact": [
+                sum(
+                    field.get("exact_at_location") is True and "row_and_column" not in field
+                    for field in fields
+                ),
+                sum(
+                    "exact_at_location" in field and "row_and_column" not in field
+                    for field in fields
+                ),
+            ],
+            "pages_bound": [sum(page["page_bound"] for page in pages), len(pages)],
+            "reported_tables": sum(page["tables"] for page in pages),
+            "failed_pages": sum("failure" in page for page in pages),
+            "partial_pages": sum(page["state"] == "partial_success" for page in pages),
+            "median_wall_ms": median(timed) if timed else None,
+            "slowest_wall_ms": max(timed, default=None),
+        }
+    return totals
 
 
 def main() -> None:
