@@ -102,7 +102,7 @@ def score(page: PageOutput, field: dict[str, Any]) -> dict[str, Any]:
     cells = [cell for table in page.tables for cell in table if _box_match(cell.box, area)]
     result: dict[str, Any] = {"id": field["id"]}
     if field.get("blank"):
-        result["blank_preserved"] = (
+        result["no_localized_alphanumeric"] = (
             page.page_bound
             and bool(page.regions or page.tables)
             and not any(c.isalnum() for item in (*regions, *cells) for c in item.text)
@@ -184,7 +184,7 @@ class Docling:
 
     def __init__(self, artifacts: Path, spec: dict[str, Any]) -> None:
         from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
-        from docling.datamodel.base_models import InputFormat
+        from docling.datamodel.base_models import DocumentStream, InputFormat
         from docling.datamodel.pipeline_options import (
             OcrMode,
             PdfPipelineOptions,
@@ -207,6 +207,7 @@ class Docling:
         options = PdfPipelineOptions(
             artifacts_path=artifacts.resolve(),
             enable_remote_services=False,
+            document_timeout=240,
             do_ocr=True,
             do_table_structure=True,
             ocr_options=RapidOcrOptions(mode=OcrMode.FULL_PAGE, lang=["en"], backend="onnxruntime"),
@@ -217,9 +218,6 @@ class Docling:
                 device=AcceleratorDevice.CPU, num_threads=spec["cpu_threads"]
             ),
         )
-        self.stream_type: Any = None
-        from docling.datamodel.base_models import DocumentStream
-
         self.stream_type = DocumentStream
         self.converter = DocumentConverter(
             format_options={InputFormat.PDF: PdfFormatOption(pipeline_options=options)}
@@ -233,13 +231,18 @@ class Docling:
         bbox = value.to_top_left_origin(page_height=height)
         return float(bbox.l), float(bbox.t), float(bbox.r), float(bbox.b)
 
-    def run(self, content: bytes, bounds: Box) -> tuple[PageOutput, int]:
+    def run(self, content: bytes, bounds: Box) -> tuple[PageOutput, int, str]:
         stream = self.stream_type(name="page.pdf", stream=io.BytesIO(content))
         started = perf_counter()
-        result = self.converter.convert(stream)
+        result = self.converter.convert(stream, raises_on_error=False)
         elapsed = round((perf_counter() - started) * 1000)
-        if len(result.pages) != 1 or result.pages[0].size is None:
-            return PageOutput(False, [], []), elapsed
+        state = result.status.value
+        if (
+            state not in {"success", "partial_success"}
+            or len(result.pages) != 1
+            or result.pages[0].size is None
+        ):
+            return PageOutput(False, [], []), elapsed, state
         page = result.pages[0]
         height = float(page.size.height)
         bound = page.page_no == 1 and _valid_page_size(bounds, float(page.size.width), height)
@@ -258,7 +261,7 @@ class Docling:
             for table in result.document.tables
             if [prov.page_no for prov in table.prov] == [1]
         ]
-        return PageOutput(bound, regions, tables), elapsed
+        return PageOutput(bound, regions, tables), elapsed, state
 
 
 def main() -> None:
@@ -294,13 +297,21 @@ def main() -> None:
             "source_page": spec["page"],
             "input_sha256": hashlib.sha256(content).hexdigest(),
         }
+        started = perf_counter()
         try:
-            page, elapsed = (
-                model.run(content, bounds) if model else tesseract(content, bounds, image)
-            )
-        except BoundaryError as exc:
-            page, elapsed = PageOutput(False, [], []), 0
-            row["failure"] = str(exc)
+            if model:
+                page, elapsed, state = model.run(content, bounds)
+            else:
+                page, elapsed = tesseract(content, bounds, image)
+                state = "success"
+            row["state"] = state
+            if state not in {"success", "partial_success"} or not page.page_bound:
+                row["failure"] = "page_not_bound" if state == "success" else state
+        except (BoundaryError, RuntimeError, ValueError, OSError) as exc:
+            page = PageOutput(False, [], [])
+            elapsed = round((perf_counter() - started) * 1000)
+            row["state"] = "failure"
+            row["failure"] = str(exc) if isinstance(exc, BoundaryError) else type(exc).__name__
         rows.append(
             {
                 **row,
@@ -326,6 +337,10 @@ def main() -> None:
             else {"image": image}
         ),
     }
+    if model:
+        import resource
+
+        report["process_peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     with args.report.open("x") as file:
         json.dump(report, file, indent=2)
         file.write("\n")
