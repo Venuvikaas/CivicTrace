@@ -22,6 +22,8 @@ summary model runs in the same isolated development profile.
 Press Ctrl+C to stop the session. Each launch uses a fresh directory under
 `var/local` and retains previous sessions. Ports 8000 and 3000 must be free.
 
+To inspect a new pair of documents, use [Compare two processed PDFs](quantity-comparisons.md).
+
 ## Enable local AI summaries
 
 The guided demo supports Qwen3-4B-Instruct-2507 in Q4_K_M format on Linux x86-64

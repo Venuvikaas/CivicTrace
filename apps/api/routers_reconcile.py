@@ -3,10 +3,11 @@ input verification (new run versions)."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
 from apps.api.deps import get_principal, get_session, set_rls_context
@@ -14,6 +15,12 @@ from apps.api.errors import problem
 from apps.api.routers_cases import APIResult, _cid, _domain_error
 from civictrace.application.authz import ActorContext
 from civictrace.application.cases import get_case_for_read
+from civictrace.application.discrepancies import (
+    comparison_sources,
+    correct_discrepancy_value,
+    find_discrepancies,
+    save_discrepancy,
+)
 from civictrace.application.integrity import computation_problems
 from civictrace.application.reconcile import (
     ComputationError,
@@ -271,3 +278,96 @@ def post_verify_input(
     except DomainError as e:
         return _domain_error(request, e)
     return _dto(computation, session, _ctx(principal, workspace_id, case_id))
+
+
+class QuantityComparison(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    permitted_version_id: str = Field(min_length=1, max_length=36)
+    invoiced_version_id: str = Field(min_length=1, max_length=36)
+
+
+class QuantityCandidateCommand(QuantityComparison):
+    candidate_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class QuantityCandidateCorrection(QuantityCandidateCommand):
+    role: Literal["permitted", "invoiced"]
+    value: str = Field(min_length=1, max_length=48)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+@router.get("/cases/{case_id}/quantity-comparisons/sources")
+def get_quantity_comparison_sources(
+    case_id: str,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+) -> dict[str, Any]:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    return comparison_sources(session, _ctx(principal, workspace_id, case_id))
+
+
+@router.post("/cases/{case_id}/quantity-comparisons/preview")
+def post_quantity_comparison(
+    case_id: str,
+    body: QuantityComparison,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+) -> dict[str, Any]:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    return find_discrepancies(
+        session,
+        _ctx(principal, workspace_id, case_id),
+        body.permitted_version_id,
+        body.invoiced_version_id,
+    )
+
+
+@router.post("/cases/{case_id}/quantity-comparisons/draft", response_model=None)
+def post_quantity_draft(
+    case_id: str,
+    body: QuantityCandidateCommand,
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+) -> APIResult:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    try:
+        claim = save_discrepancy(
+            session,
+            _ctx(principal, workspace_id, case_id),
+            body.permitted_version_id,
+            body.invoiced_version_id,
+            body.candidate_id,
+        )
+    except DomainError as exc:
+        return _domain_error(request, exc)
+    return {"claim_id": claim.id}
+
+
+@router.post("/cases/{case_id}/quantity-comparisons/correction", response_model=None)
+def post_quantity_correction(
+    case_id: str,
+    body: QuantityCandidateCorrection,
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+) -> APIResult:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    try:
+        correction_id = correct_discrepancy_value(
+            session,
+            _ctx(principal, workspace_id, case_id),
+            body.permitted_version_id,
+            body.invoiced_version_id,
+            body.candidate_id,
+            body.role,
+            body.value,
+            body.reason,
+        )
+    except DomainError as exc:
+        return _domain_error(request, exc)
+    return {"correction_id": correction_id}

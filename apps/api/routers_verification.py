@@ -10,7 +10,11 @@ from sqlalchemy.orm import Session
 
 from apps.api.deps import get_principal, get_session, set_rls_context
 from civictrace.application.authz import ActorContext
-from civictrace.application.evidence_verification import verification_dto, verify_value
+from civictrace.application.evidence_verification import (
+    current_correction,
+    verification_dto,
+    verify_value,
+)
 from civictrace.application.integrity import require_schema, require_scope, target
 from civictrace.domain.integrity import IntegrityError
 from civictrace.infrastructure.models_integrity import EvidenceValueVerification
@@ -84,13 +88,14 @@ def get_verifications(
             if exc.code not in ("invalid_target", "invalid_provenance"):
                 raise
         else:
-            extracted = resolved["original_value"]
-            if (
-                resolved["processable"]
-                and not resolved["identity"]["accepted_corrections"]
-                and 0 < len(extracted) <= 65536
-            ):
-                span_source = {"text": extracted, "target_digest": resolved["digest"]}
+            correction = current_correction(resolved)
+            extracted = correction["proposed_text"] if correction else resolved["original_value"]
+            if resolved["processable"] and 0 < len(extracted) <= 65536:
+                span_source = {
+                    "text": extracted,
+                    "target_digest": resolved["digest"],
+                    **({"correction_annotation_id": correction["id"]} if correction else {}),
+                }
     return {
         "span_source": span_source,
         "items": [

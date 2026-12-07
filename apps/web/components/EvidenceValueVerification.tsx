@@ -12,13 +12,15 @@ export type VerificationTarget = {
 };
 
 type Span = { start: number; end: number };
-type SpanSource = { text: string; target_digest: string };
+export type BoundQuantitySpan = Span & { expected_target_digest: string };
+type SpanSource = { text: string; target_digest: string; correction_annotation_id?: string };
 
 /** Read DTO from evidence_verification.verification_dto; identity/time are server-owned. */
 export type ValueVerification = VerificationTarget & {
   id: string;
   confirmed_value: string;
   original_value?: string;
+  span_source_text?: string;
   text_span?: Span & { page_index: number; page_id: string; bbox: number[] };
   visually_verified: boolean;
   reviewer_id: string;
@@ -34,6 +36,8 @@ type Props = {
   caseId: string;
   target: VerificationTarget;
   initialValue: string;
+  initialSpan?: BoundQuantitySpan;
+  initialCorrectionId?: string;
   label: string;
   lowConfidence?: boolean;
   disabled?: boolean;
@@ -47,14 +51,14 @@ export function EvidenceValueVerification(props: Props) {
   return <VerificationForm key={JSON.stringify([props.workspaceId, props.caseId, props.target.source_version_id, props.target.target_type, props.target.target_id])} {...props} />;
 }
 
-function VerificationForm({ workspaceId, caseId, target, initialValue, label, lowConfidence, disabled, selectedVerificationId, refreshToken, onSelect, onAvailability }: Props) {
+function VerificationForm({ workspaceId, caseId, target, initialValue, initialSpan, initialCorrectionId, label, lowConfidence, disabled, selectedVerificationId, refreshToken, onSelect, onAvailability }: Props) {
   const [items, setItems] = useState<ValueVerification[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [value, setValue] = useState(initialValue);
   const valueEdited = useRef(false);
   const sourceInput = useRef<HTMLTextAreaElement>(null);
   const [spanSource, setSpanSource] = useState<SpanSource | null>(null);
-  const [draftSpan, setDraftSpan] = useState<(Span & { expected_target_digest: string }) | null>(null);
+  const [draftSpan, setDraftSpan] = useState<BoundQuantitySpan | null>(initialSpan ?? null);
   const [openCitation, setOpenCitation] = useState("");
   const textSpan = draftSpan?.expected_target_digest === spanSource?.target_digest ? draftSpan : null;
   const staleDraft = draftSpan !== null && textSpan === null;
@@ -75,12 +79,12 @@ function VerificationForm({ workspaceId, caseId, target, initialValue, label, lo
       expected_target_digest: spanSource.target_digest,
     });
     valueEdited.current = true;
-    setCorrectionId("");
+    setCorrectionId(spanSource.correction_annotation_id ?? "");
     setVisual(false);
     setValue(quantity);
   }
   const [reason, setReason] = useState("");
-  const [correctionId, setCorrectionId] = useState("");
+  const [correctionId, setCorrectionId] = useState(initialCorrectionId ?? "");
   const [visual, setVisual] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -209,7 +213,7 @@ function VerificationForm({ workspaceId, caseId, target, initialValue, label, lo
         aria-label={`${label} visually inspected`} onChange={(event) => setVisual(event.target.checked)} />
         I visually inspected this exact value{lowConfidence ? " (required for low confidence)" : ""}
       </label>
-      {staleDraft ? <p role="status">The source changed. Highlight the quantity again or edit the confirmed value.</p> : null}
+      {staleDraft && !loading ? <p role="status">The source changed. Highlight the quantity again or edit the confirmed value.</p> : null}
       <Button variant="secondary" onClick={() => void create()} disabled={staleDraft || !value.trim() || !reason.trim() || (lowConfidence && !visual)}>
         Create value verification
       </Button>
@@ -221,8 +225,9 @@ function VerificationForm({ workspaceId, caseId, target, initialValue, label, lo
 
 export function VerifiedSpan({ record }: { record: ValueVerification }) {
   const span = record.text_span;
-  if (!span || record.original_value === undefined) return null;
-  const text = Array.from(record.original_value);
+  const source = record.correction_annotation_id ? record.span_source_text : record.original_value;
+  if (!span || source === undefined) return null;
+  const text = Array.from(source);
   return <div className="space-y-1">
     <p>Page {span.page_index + 1} · source bounds [{span.bbox.join(", ")}] pt</p>
     <p className="whitespace-pre-wrap">

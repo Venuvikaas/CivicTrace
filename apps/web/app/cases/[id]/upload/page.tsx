@@ -321,6 +321,13 @@ function UploadWorkspace({ ws, caseId }: { ws: string; caseId: string }) {
                     >
                       {run.state}
                     </Badge>
+                    {run.state === "succeeded" || run.state === "partial" ? (
+                      <div className="mt-3">
+                        <ButtonLink href={"/cases/" + caseId + "/compare"} variant="secondary">
+                          Compare processed PDFs
+                        </ButtonLink>
+                      </div>
+                    ) : null}
                     <dl className="mt-4 space-y-3 font-mono text-[0.62rem] uppercase tracking-[0.1em] text-ink-soft">
                       <div>
                         <dt>Run ID</dt>

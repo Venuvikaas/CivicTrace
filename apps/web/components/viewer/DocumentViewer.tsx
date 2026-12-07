@@ -23,6 +23,7 @@ interface DocumentViewerProps {
   versionId: string;
   workspaceId: string;
   initialPageIndex?: number;
+  highlightRegionId?: string;
   onRegionSelect?: (selection: SelectedRegion | null) => void;
 }
 
@@ -33,7 +34,7 @@ export function DocumentViewer(props: DocumentViewerProps): React.JSX.Element {
 }
 
 function DocumentReview({
-  versionId, workspaceId, initialPageIndex = 0, onRegionSelect,
+  versionId, workspaceId, initialPageIndex = 0, highlightRegionId, onRegionSelect,
 }: DocumentViewerProps): React.JSX.Element {
   const [pages, setPages] = useState<ViewerPage[]>([]);
   const [pagesLoading, setPagesLoading] = useState(true);
@@ -187,6 +188,7 @@ function DocumentReview({
             regions={regions}
             scale={layout.scale}
             selectedId={selected?.region.id ?? null}
+            highlightedId={pageIndex === initialPageIndex ? highlightRegionId : undefined}
             onSelect={handleSelect}
           />
         </div>

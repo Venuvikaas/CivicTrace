@@ -180,6 +180,7 @@ const CASE_SECTIONS = [
   "sources",
   "search",
   "upload",
+  "compare",
   "timeline",
   "reconcile",
   "challenge",
