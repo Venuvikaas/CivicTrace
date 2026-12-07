@@ -72,7 +72,7 @@ def assess(directory: Path, spec: dict[str, Any], source: dict[str, str]) -> dic
     with pymupdf.open(path) as original, pymupdf.open() as packet:  # type: ignore[no-untyped-call]
         index = spec["page"] - 1
         page = original[index]
-        if spec["mode"] == "raster":
+        if spec["mode"] in {"raster", "scan-raster"}:
             pixmap = page.get_pixmap(dpi=180, colorspace=pymupdf.csGRAY, alpha=False)
             new_page = packet.new_page(width=page.rect.width, height=page.rect.height)
             new_page.insert_image(new_page.rect, pixmap=pixmap)

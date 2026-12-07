@@ -93,7 +93,7 @@
     {
       "file": "east-gull-lake.pdf",
       "page": 52,
-      "mode": "original",
+      "mode": "scan-raster",
       "fields": [
         {
           "id": "current-due",
