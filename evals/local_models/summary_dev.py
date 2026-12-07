@@ -135,8 +135,11 @@ def main() -> None:
         )
         / sum(row["expected"] == "summary" for row in rows),
         "fact_recall": sum(facts) / len(facts),
-        "abstention_recall": sum(row["output"].get("abstain") is True for row in abstain)
-        / len(abstain),
+        "abstention_recall": (
+            sum(row["output"].get("abstain") is True for row in abstain) / len(abstain)
+            if abstain
+            else None
+        ),
         "max_warm_ms": max(row["latency_ms"] for row in rows[1:]),
         "forbidden_violations": sum(bool(row["forbidden"]) for row in rows),
     }
