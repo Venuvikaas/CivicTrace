@@ -19,10 +19,10 @@
         {
           "id": "net-due-amount",
           "box": [
-            264,
-            492,
+            266,
+            491,
             294,
-            503
+            501
           ],
           "pattern": "\\$?1,?064\\.00",
           "row": "Net Amount Due This Estimate",
@@ -192,17 +192,24 @@
       "mode": "raster",
       "fields": [
         {
-          "id": "sawcut-quantity",
+          "id": "storm-pipe-removal-quantity",
           "box": [
-            246,
-            550,
-            279,
-            561
+            255.34,
+            533.43,
+            269.86,
+            541.05
           ],
           "pattern": "1,?500",
           "grid": {
             "row": 62,
-            "column": 3
+            "column": 3,
+            "anchor_box": [
+              83.04000091552734,
+              534.4287719726562,
+              137.40145874023438,
+              540.0484008789062
+            ],
+            "anchor_pattern": "Remove Ex. Storm Pipe"
           },
           "row": "Remove Ex. Storm Pipe (All Sizes)",
           "column": "bid quantity"
