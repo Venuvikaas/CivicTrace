@@ -16,6 +16,7 @@ import pymupdf
 HERE = Path(__file__).parent
 SOURCES = HERE / "public-records-sources-v1.json"
 CASES = HERE / "summary-dev-public-v1.json"
+CLIPS = HERE / "public-records-clips-v1.json"
 PROBES = HERE / "public-records-extraction-v1.json"
 
 
@@ -50,12 +51,15 @@ def verify_sources(directory: Path) -> dict[str, dict[str, Any]]:
     return verified
 
 
-def ocr_page(page: pymupdf.Page, binary: Path, rotation: int) -> str:
+def ocr_page(
+    page: pymupdf.Page, binary: Path, rotation: int = 0, clip: pymupdf.Rect | None = None
+) -> str:
     zoom = 300 / 72
     png: bytes = page.get_pixmap(  # type: ignore[no-untyped-call]
         matrix=pymupdf.Matrix(zoom, zoom).prerotate(rotation),  # type: ignore[no-untyped-call]
         colorspace=pymupdf.csGRAY,
         alpha=False,
+        clip=clip,
     ).tobytes("png")
     return subprocess.run(  # noqa: S603 -- explicit local binary, no shell or remote service
         [str(binary), "stdin", "stdout", "--psm", "11", "-l", "eng"],
@@ -65,6 +69,32 @@ def ocr_page(page: pymupdf.Page, binary: Path, rotation: int) -> str:
         timeout=45,
         env={**os.environ, "OMP_THREAD_LIMIT": "1"},
     ).stdout.decode()
+
+
+def extracted_cases(directory: Path, binary: Path) -> list[dict[str, Any]]:
+    """Replace reference notes with text read from the same PDF regions."""
+    clips = json.loads(CLIPS.read_bytes())
+    cases = []
+    for case in json.loads(CASES.read_bytes()):
+        selection = clips.get(case["id"])
+        if selection is None:
+            continue
+        evidence = []
+        for source, clip_spec in zip(case["source_refs"], selection, strict=True):
+            with pymupdf.open(directory / source["file"]) as pdf:  # type: ignore[no-untyped-call]
+                page = pdf[source["locator"] - 1]
+                clip = pymupdf.Rect(*clip_spec["clip"])  # type: ignore[no-untyped-call]
+                if clip.is_empty or not page.rect.contains(clip):
+                    raise ValueError(f"{case['id']}: invalid PDF crop")
+                if clip_spec.get("ocr"):
+                    excerpt = ocr_page(page, binary, clip=clip)
+                else:
+                    excerpt = page.get_text(clip=clip, sort=True)
+            evidence.append([source["label"], " ".join(excerpt.split())])
+        cases.append({**case, "evidence": evidence})
+    if len(cases) != len(clips):
+        raise ValueError("PDF crop inventory contains an unknown case")
+    return cases
 
 
 def main() -> None:

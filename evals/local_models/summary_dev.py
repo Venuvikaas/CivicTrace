@@ -14,7 +14,7 @@ from pathlib import Path
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
 from civictrace.infrastructure import ai_local
-from evals.local_models.public_records import verify_sources
+from evals.local_models.public_records import CLIPS, extracted_cases, verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
 GATES = {
@@ -53,7 +53,10 @@ def main() -> None:
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument("--dataset", choices=("v1", "v2", "public-v1"), default="v1")
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
+    parser.add_argument("--tesseract", type=Path, help="Read selected original PDF regions")
     options = parser.parse_args()
+    if options.tesseract is not None and options.dataset != "public-v1":
+        parser.error("--tesseract is supported for public-v1 only")
     if options.report.exists():
         parser.error("--report must be a new file")
     verified = None
@@ -62,8 +65,12 @@ def main() -> None:
             parser.error("--source-dir is required for public-v1")
         verified = verify_sources(options.source_dir)
     blob = DATASET.with_name(f"summary-dev-{options.dataset}.json").read_bytes()
+    cases = json.loads(blob)
+    extraction = options.tesseract is not None
+    if extraction:
+        cases = extracted_cases(options.source_dir, options.tesseract.resolve(strict=True))
     rows = []
-    for case in json.loads(blob):
+    for case in cases:
         excerpts = [
             {
                 "handle": opaque_handle("fixture", case["id"], index),
@@ -135,6 +142,8 @@ def main() -> None:
     }
     report = {
         "dataset_sha256": hashlib.sha256(blob).hexdigest(),
+        "input_mode": "selected_pdf_regions" if extraction else "reference_text",
+        **({"clips_sha256": hashlib.sha256(CLIPS.read_bytes()).hexdigest()} if extraction else {}),
         "model": LOCAL_SUMMARY_MODEL,
         "revision": ai_local.MODEL_REVISION,
         "runtime": ai_local.RUNTIME,
