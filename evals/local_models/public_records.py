@@ -20,8 +20,10 @@ CLIPS = HERE / "public-records-clips-v1.json"
 PROBES = HERE / "public-records-extraction-v1.json"
 
 
-def verify_sources(directory: Path) -> dict[str, dict[str, Any]]:
-    manifest = json.loads(SOURCES.read_bytes())
+def verify_sources(
+    directory: Path, *, sources: Path = SOURCES, cases: Path = CASES
+) -> dict[str, dict[str, Any]]:
+    manifest = json.loads(sources.read_bytes())
     verified: dict[str, dict[str, Any]] = {}
     for name, source in manifest.items():
         wanted = source.get("sha256")
@@ -37,7 +39,7 @@ def verify_sources(directory: Path) -> dict[str, dict[str, Any]]:
                 verified[name] = {"sha256": actual, "pages": len(pdf)}
         else:
             verified[name] = {"sha256": actual}
-    for case in json.loads(CASES.read_bytes()):
+    for case in json.loads(cases.read_bytes()):
         if len(case["source_refs"]) != len(case["evidence"]):
             raise ValueError(f"{case['id']}: each excerpt must have a source locator")
         for reference in case["source_refs"]:

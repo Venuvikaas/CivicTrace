@@ -1,0 +1,22 @@
+{
+  "kirkland.pdf": {
+    "url": "https://www.kirklandwa.gov/files/sharedassets/public/v/1/finance-and-administration/business-opportunities/ifb-26-23-pw-addendum-no.1-signed.pdf",
+    "sha256": "276bbe2a21e764842c4a35473695fac736df133467e89d0f3370810c3ff6f1e7"
+  },
+  "mount-airy.pdf": {
+    "url": "https://www.mountairymd.gov/DocumentCenter/View/3645",
+    "sha256": "90684d01ea9a5b7c80a932578f46ba4ab792ff7cef8ffa7ac81aa9d5f3421969"
+  },
+  "ridgeland.pdf": {
+    "url": "https://www.ridgelandsc.gov/pdfs/rfp-2024-06-water-sewer-specifications-set.pdf",
+    "sha256": "623f3804e64bf56248602bdb8425ca9bf3c3b474d47ec81add1beca82788f36e"
+  },
+  "san-diego.pdf": {
+    "url": "https://www.sandiego.gov/sites/default/files/k-23-2208-emr-3.pdf",
+    "sha256": "d921770b8297ca02bc7a48dc4e007757eb9c247faf161679a0706031452aa122"
+  },
+  "tillamook.pdf": {
+    "url": "https://tillamookcounty.gov/DocumentCenter/View/16756/Notice-of-Intent-to-Award-a-Prevailing-Wage-Rate-Contract-for-Construction-of-the-Tillamook-County-Fairgrounds-Storm-Drain-Project",
+    "sha256": "f1c85c38bb7692b4ee2360d04bd3d97aa7634bfc943a5da400b4d0917a2ba3c6"
+  }
+}

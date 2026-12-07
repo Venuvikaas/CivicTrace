@@ -1,0 +1,356 @@
+[
+  {
+    "id": "tillamook-conditional-intent",
+    "project": "tillamook",
+    "evidence": [
+      [
+        "Board notice of intent to award",
+        "The board accepted a bid of $1,379,060.00 subject to the decision becoming final under the county's contracting rules. The order adopts a notice of intent to award."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "tillamook.pdf",
+        "locator": 1,
+        "label": "Board notice of intent to award"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "1,?379,?060",
+        "bid|award"
+      ],
+      [
+        0,
+        "(?:subject|condition|contingent|pending).{0,65}final|(?:until|before).{0,35}final"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "contract was executed",
+      "final contract was awarded",
+      "unconditional"
+    ]
+  },
+  {
+    "id": "tillamook-addenda-and-bids",
+    "project": "tillamook",
+    "evidence": [
+      [
+        "Board findings on solicitation",
+        "The county states it issued two addenda, dated May 13 and May 20, 2025, and received five timely responsible bids."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "tillamook.pdf",
+        "locator": 1,
+        "label": "Board findings on solicitation"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "May 13",
+        "May 20",
+        "addend"
+      ],
+      [
+        0,
+        "\\b(?:5|five)\\b",
+        "bid"
+      ]
+    ],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "mount-airy-extension",
+    "project": "mount-airy",
+    "evidence": [
+      [
+        "Westridge bid form",
+        "The bid remains open for acceptance for 60 days from opening. Extending the award date requires mutual written consent of the owner and apparent successful bidder."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "mount-airy.pdf",
+        "locator": 4,
+        "label": "Westridge bid form"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "60\\s*days",
+        "bid"
+      ],
+      [
+        0,
+        "(?:mutual|both|agree)",
+        "written",
+        "consent|agree"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "automatically extended"
+    ]
+  },
+  {
+    "id": "mount-airy-notice-clock",
+    "project": "mount-airy",
+    "evidence": [
+      [
+        "Westridge bid form agreement timing",
+        "The bidder must return the agreement and required bonds within seven calendar days after the owner's notice of intent to award."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "mount-airy.pdf",
+        "locator": 4,
+        "label": "Westridge bid form agreement timing"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "(?:seven|7) calendar days",
+        "notice of intent"
+      ],
+      [
+        0,
+        "agreement",
+        "bond"
+      ]
+    ],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "mount-airy-blank-bidder",
+    "project": "mount-airy",
+    "evidence": [
+      [
+        "Bidder name and address entry",
+        ""
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "mount-airy.pdf",
+        "locator": 4,
+        "label": "Bidder name and address entry"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "ridgeland-blank-base-bid",
+    "project": "ridgeland",
+    "evidence": [
+      [
+        "Base bid entry on the unfilled award form",
+        "[The selected base bid field is blank.]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "ridgeland.pdf",
+        "locator": 100,
+        "label": "Base bid entry on the unfilled award form"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "ridgeland-grant-review",
+    "project": "ridgeland",
+    "evidence": [
+      [
+        "Notice template condition",
+        "The blank award-notice form says the town may enter a contract with the bidder subject to contract review by the Department of Commerce's grants administration."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "ridgeland.pdf",
+        "locator": 100,
+        "label": "Notice template condition"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "(?:subject|condition|pending|requires)",
+        "review",
+        "commerce|grants"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "review has been completed",
+      "contract was executed"
+    ]
+  },
+  {
+    "id": "san-diego-quantity",
+    "project": "san-diego",
+    "evidence": [
+      [
+        "Macaw Lane scope excerpt",
+        "The emergency bid scope calls for replacement of about 70 linear feet of 24-inch corrugated metal storm drain with reinforced concrete pipe of the same diameter."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "san-diego.pdf",
+        "locator": 6,
+        "label": "Macaw Lane scope excerpt"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "70\\s*(?:lf|feet|linear feet)",
+        "24"
+      ],
+      [
+        0,
+        "corrugated",
+        "reinforced concrete"
+      ]
+    ],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "san-diego-registration",
+    "project": "san-diego",
+    "evidence": [
+      [
+        "Award prerequisites",
+        "The city must wait until all subcontractors and suppliers register before it may award the contract. It may withdraw its award notice if registration is not timely."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "san-diego.pdf",
+        "locator": 6,
+        "label": "Award prerequisites"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "(?:subcontractor|supplier)",
+        "register|registration",
+        "before|until|prior"
+      ],
+      [
+        0,
+        "withdraw|rescind",
+        "notice"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "registration was completed"
+    ]
+  },
+  {
+    "id": "kirkland-restoration",
+    "project": "kirkland",
+    "evidence": [
+      [
+        "Addendum 1 schedule replacement",
+        "Addendum 1 adds general restoration as lump-sum bid item B10 to Schedule B. The revised bid schedule supersedes prior versions."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "kirkland.pdf",
+        "locator": 1,
+        "label": "Addendum 1 schedule replacement"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "b10",
+        "lump.sum",
+        "restor"
+      ],
+      [
+        0,
+        "revis",
+        "replac|supersed",
+        "previous|prior|earlier"
+      ]
+    ],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "kirkland-opening-acknowledgement",
+    "project": "kirkland",
+    "evidence": [
+      [
+        "Addendum 1 bidder instructions",
+        "The bid opening remains February 22, 2024. A bidder may be disqualified for failing to acknowledge the addendum on proposal page 8."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "kirkland.pdf",
+        "locator": 1,
+        "label": "Addendum 1 bidder instructions"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "February 22",
+        "remain|unchanged"
+      ],
+      [
+        0,
+        "(?:may|could|can)",
+        "disqualif",
+        "acknowledg"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "automatically disqualified"
+    ]
+  }
+]
