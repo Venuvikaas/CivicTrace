@@ -1,5 +1,8 @@
 # Scan OCR and blank-field follow-up
 
+The [generalized scan OCR candidate](general-scan-extraction.md) adds a later
+comparison with separately frozen source pages.
+
 The strict appliance now uses PyMuPDF's bundled Tesseract engine with pinned
 English language data. It runs OCR on eligible pages, including sparse native
 labels over a scan. OCR text is emitted as regions in the original page's
