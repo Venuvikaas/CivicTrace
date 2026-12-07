@@ -98,9 +98,7 @@ def grid_cells(
     height_ratio = raster_height / ink.shape[0]
     grouped: dict[tuple[int, int], list[Word]] = defaultdict(list)
     for word in words:
-        x0, y0, x1, y1, text, *_ = word
-        if not any(c.isalnum() for c in text):
-            continue
+        x0, y0, x1, y1, *_ = word
         col = bisect_right(cols, (x0 + x1) / (2 * width_ratio)) - 1
         row = bisect_right(rows, (y0 + y1) / (2 * height_ratio)) - 1
         if not (0 <= row < len(rows) - 1 and 0 <= col < len(cols) - 1):
@@ -120,6 +118,8 @@ def grid_cells(
             continue
         entries.sort(key=lambda word: (word[5], word[6], word[7]))
         text = " ".join(word[4] for word in entries)
+        if not any(c.isalnum() for c in text):
+            continue
         cells.append(
             (
                 row,

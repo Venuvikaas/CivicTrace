@@ -16,10 +16,12 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from civictrace.infrastructure.processing_contract import (  # noqa:E402
+    MAX_CELLS,
     MAX_PAGES,
     MAX_PIXELS,
     MAX_REQUEST,
     MAX_RESULT,
+    MAX_TEXT,
     BoundaryError,
     Observations,
     Request,
@@ -138,8 +140,26 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             diagnostics.append({"code": "ocr_unavailable", "page_index": 0})
             unavailable.append("ocr")
     tables, diags = engine.extract_tables(content, pages)
-    native_table_pages = {table["page_index"] for table in tables}
-    tables.extend(table for table in scan_tables if table["page_index"] not in native_table_pages)
+    if scan_tables:
+        native_table_pages = {table["page_index"] for table in tables}
+        existing_cells = [cell for table in tables for cell in table["cells"]]
+        cells_left = MAX_CELLS - len(existing_cells)
+        text_left = (
+            MAX_TEXT
+            - sum(len(span["raw"]) + len(span["normalized"]) for span in spans)
+            - sum(len(cell["raw_value"]) + len(cell["normalized_value"]) for cell in existing_cells)
+        )
+        for table in scan_tables:
+            if table["page_index"] in native_table_pages:
+                continue
+            scan_cells = table["cells"]
+            characters = sum(len(c["raw_value"]) + len(c["normalized_value"]) for c in scan_cells)
+            if len(tables) >= MAX_PAGES or len(scan_cells) > cells_left or characters > text_left:
+                diagnostics.append({"code": "damaged_table", "page_index": table["page_index"]})
+                continue
+            tables.append(table)
+            cells_left -= len(scan_cells)
+            text_left -= characters
     diagnostics.extend(diags)
     images, _ = engine.extract_images(content, pages, mime)
     if image_dimensions and images:

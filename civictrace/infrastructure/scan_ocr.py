@@ -191,7 +191,7 @@ def _sparse_words(gray: Any, deadline: float) -> list[Word]:
         text = fields[11].strip()
         if (
             not text
-            or confidence < 30
+            or not 0 <= confidence <= 100
             or not (0 <= left < left + w <= width and 0 <= top < top + h <= height)
         ):
             continue
@@ -393,7 +393,7 @@ def extract_scan_text(
                 page.readability = "unreadable"
                 continue
             ocr = [span for span in ocr if not _has_native_match(span, native_on_page)]
-            if not ocr:
+            if not ocr and table is None:
                 diagnostics.append({"code": "unreadable_page", "page_index": page.index})
                 page.readability = "unreadable"
                 continue
