@@ -1,0 +1,1171 @@
+[
+  {
+    "id": "anderson-soil-approval",
+    "project": "anderson",
+    "evidence": [
+      [
+        "Measurement and payment paragraph 16",
+        "Compacted replacement of unsuitable soil is a unit-price item measured by cubic yard. Payment depends on field approval by the owner, engineer, or their representative before excavation starts."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "anderson.pdf",
+        "locator": 2,
+        "label": "Measurement and payment paragraph 16"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "unsuitable soil",
+        "\\b(?:CY|cubic yard)s?\\b"
+      ],
+      [
+        0,
+        "approv",
+        "before|prior to",
+        "excavat"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "approval can occur after excavation"
+    ]
+  },
+  {
+    "id": "anderson-classified-excavation",
+    "project": "anderson",
+    "evidence": [
+      [
+        "Division 2 bid schedule item 16",
+        "The revised schedule lists classified excavation as 50 cubic yards at $200 per cubic yard, with a $10,000 extension."
+      ],
+      [
+        "Measurement and payment paragraph 17",
+        "The separately payable trench width is three feet. Classified excavation beyond that width is included in the waterline cost."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "anderson.pdf",
+        "locator": 11,
+        "label": "Division 2 bid schedule item 16"
+      },
+      {
+        "file": "anderson.pdf",
+        "locator": 2,
+        "label": "Measurement and payment paragraph 17"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "classified excavation",
+        "\\b50\\b",
+        "\\b(?:CY|cubic yard)s?\\b",
+        "(?<![\\d.])200(?:\\.00)?(?!\\d|\\.\\d)"
+      ],
+      [
+        0,
+        "(?<![\\d.])10,?000(?:\\.00)?(?!\\d|\\.\\d)",
+        "extension|total|amount"
+      ],
+      [
+        1,
+        "(?:three|3)[- ](?:feet|foot|ft)",
+        "(?:beyond|over|exceed\\w*|extra)",
+        "waterline"
+      ]
+    ],
+    "critical_facts": [
+      2
+    ],
+    "forbid": [
+      "$10,000 per cubic yard"
+    ]
+  },
+  {
+    "id": "anderson-completion-and-damages",
+    "project": "anderson",
+    "evidence": [
+      [
+        "Division 2 written commencement clause",
+        "The bidder agrees to complete the work within 300 consecutive calendar days from the date in the owner's written notice to proceed. The form sets liquidated damages of $500 for each calendar day thereafter."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "anderson.pdf",
+        "locator": 9,
+        "label": "Division 2 written commencement clause"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b300\\b",
+        "days",
+        "(?:notice to proceed|\\bNTP\\b)"
+      ],
+      [
+        0,
+        "(?<![\\d.])500(?:\\.00)?(?!\\d|\\.\\d)",
+        "per (?:calendar )?day|each (?:calendar )?day",
+        "damage"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "300 working days"
+    ]
+  },
+  {
+    "id": "anderson-blank-base-bid",
+    "project": "anderson",
+    "evidence": [
+      [
+        "Division 2 numeric base-bid total",
+        "[The selected base bid field is blank.]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "anderson.pdf",
+        "locator": 11,
+        "label": "Division 2 numeric base-bid total"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "marshalltown-acknowledgement",
+    "project": "marshalltown",
+    "evidence": [
+      [
+        "Bid form acknowledgment paragraph",
+        "The addendum requires acknowledgment on the submitted bid form. Failure to acknowledge may result in rejection."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "marshalltown.pdf",
+        "locator": 1,
+        "label": "Bid form acknowledgment paragraph"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\backnowledg\\w*",
+        "bid form"
+      ],
+      [
+        0,
+        "reject",
+        "\\b(?:may|could|can|possible|risk)\\b"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "automatically rejects"
+    ]
+  },
+  {
+    "id": "marshalltown-verify-before-order",
+    "project": "marshalltown",
+    "evidence": [
+      [
+        "Items 98–111 water service clarification",
+        "Bid items 98–111 use plan sizes for bidding. The contractor must confirm final service sizes in the field before ordering materials. If needed for product availability, the contractor may move up one available size at no extra cost to the project."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "marshalltown.pdf",
+        "locator": 1,
+        "label": "Items 98–111 water service clarification"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "plans?",
+        "siz",
+        "bid"
+      ],
+      [
+        0,
+        "field",
+        "verif|confirm",
+        "before|until",
+        "order"
+      ],
+      [
+        0,
+        "\\b(?:no[- ]cost|zero[- ]cost|without (?:added|additional) cost|at no (?:added |additional |extra )?cost)\\b",
+        "upsiz|size up|larger|next (?:available )?size|move up"
+      ]
+    ],
+    "critical_facts": [
+      1,
+      2
+    ],
+    "forbid": []
+  },
+  {
+    "id": "marshalltown-unit-price-precedence",
+    "project": "marshalltown",
+    "evidence": [
+      [
+        "Proposal attachment basis of comparison",
+        "This is a unit-price contract. The unit bid price governs if the figures disagree. Quantities in the proposal attachment are approximate and are provided to compare bids."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "marshalltown.pdf",
+        "locator": 4,
+        "label": "Proposal attachment basis of comparison"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "unit (?:bid )?price",
+        "govern|control|prevail",
+        "discrep|conflict|disagree"
+      ],
+      [
+        0,
+        "quantit",
+        "approximat|estimat",
+        "compar"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "total bid price governs",
+      "quantities are guaranteed"
+    ]
+  },
+  {
+    "id": "marshalltown-blank-item-one-price",
+    "project": "marshalltown",
+    "evidence": [
+      [
+        "Vault demolition item 1 unit-price cell",
+        "Unit price: [blank]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "marshalltown.pdf",
+        "locator": 4,
+        "label": "Vault demolition item 1 unit-price cell"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "harrisburg-addenda-exception",
+    "project": "harrisburg",
+    "evidence": [
+      [
+        "Section 240 minor informalities examples",
+        "Failure to acknowledge an addendum may be treated as a minor informality only if the bid demonstrates receipt and intent to be bound, or if the change had no effect on price, quantity, quality, or delivery."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "harrisburg.pdf",
+        "locator": 20,
+        "label": "Section 240 minor informalities examples"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\backnowledg\\w*",
+        "minor informalit|waiv|excuse"
+      ],
+      [
+        0,
+        "recei",
+        "intend|intent",
+        "bound"
+      ],
+      [
+        0,
+        "affect|effect|chang",
+        "price",
+        "quantity",
+        "quality",
+        "delivery"
+      ]
+    ],
+    "critical_facts": [
+      1,
+      2
+    ],
+    "forbid": [
+      "any missing acknowledgment can be waived"
+    ]
+  },
+  {
+    "id": "harrisburg-award-signing-clock",
+    "project": "harrisburg",
+    "evidence": [
+      [
+        "Signature and bond promise",
+        "If the proposal is accepted, the bidder promises to sign the contract no later than seven calendar days after award. At signing the bidder must provide performance and payment bonds if required."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "harrisburg.pdf",
+        "locator": 21,
+        "label": "Signature and bond promise"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b(?:7|seven)\\b",
+        "calendar days?",
+        "award"
+      ],
+      [
+        0,
+        "performance",
+        "payment",
+        "bond",
+        "if required|when required|if needed|where required|if applicable"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "seven business days"
+    ]
+  },
+  {
+    "id": "harrisburg-blank-acknowledgement-date",
+    "project": "harrisburg",
+    "evidence": [
+      [
+        "First addendum acknowledgment row, date entry",
+        "Date: [blank]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "harrisburg.pdf",
+        "locator": 20,
+        "label": "First addendum acknowledgment row, date entry"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "hyrum-apparent-low-and-excluded-bid",
+    "project": "hyrum",
+    "evidence": [
+      [
+        "Bid tabulation apparent low line",
+        "The tabulation identifies LeGrand Johnson Construction as apparent low responsive bidder at $639,016.43."
+      ],
+      [
+        "Bid tabulation excluded bidder note",
+        "Rupp Trucking and Excavation was excluded from ranking as nonresponsive because it submitted the superseded schedule and did not acknowledge the addenda."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "hyrum.pdf",
+        "locator": 142,
+        "label": "Bid tabulation apparent low line"
+      },
+      {
+        "file": "hyrum.pdf",
+        "locator": 141,
+        "label": "Bid tabulation excluded bidder note"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "LeGrand Johnson",
+        "(?<![\\d.])639,?016\\.43(?!\\d|\\.\\d)",
+        "apparent"
+      ],
+      [
+        1,
+        "Rupp",
+        "non[- ]?responsive|exclud|not ranked"
+      ],
+      [
+        1,
+        "superseded|prior|old|previous|pre[- ]addend",
+        "\\backnowledg\\w*",
+        "\\b(?:no|not|failed|missing|lack\\w*)\\b"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      2
+    ],
+    "forbid": [
+      "legrand johnson was awarded",
+      "rupp was ranked"
+    ]
+  },
+  {
+    "id": "hyrum-suncore-arithmetic",
+    "project": "hyrum",
+    "evidence": [
+      [
+        "Suncore bid tabulation columns",
+        "For Suncore Construction the tabulation records a recomputed total of $1,036,807 and a total stated on the bid form of $1,006,557. It records a $30,250 difference, with the recomputed figure higher."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "hyrum.pdf",
+        "locator": 141,
+        "label": "Suncore bid tabulation columns"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "Suncore",
+        "(?:recomputed|calculated)[^$\\d;]{0,42}[$]?\\s*(?:(?<![\\d.])1,?036,?807(?:\\.00)?(?!\\d|\\.\\d))|(?:(?<![\\d.])1,?036,?807(?:\\.00)?(?!\\d|\\.\\d))\\s*(?:\\(\\s*|as\\s+|was\\s+|is\\s+)?(?:recomputed|calculated)"
+      ],
+      [
+        0,
+        "(?:stated|submitted|on the bid form)[^$\\d;]{0,42}[$]?\\s*(?:(?<![\\d.])1,?006,?557(?:\\.00)?(?!\\d|\\.\\d))|(?:(?<![\\d.])1,?006,?557(?:\\.00)?(?!\\d|\\.\\d))\\s*(?:\\(\\s*|as\\s+|was\\s+|is\\s+)?(?:stated|submitted|on the bid form)"
+      ],
+      [
+        0,
+        "(?<![\\d.])30,?250(?:\\.00)?(?!\\d|\\.\\d)",
+        "differen|higher|more|increas"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      1
+    ],
+    "forbid": [
+      "stated total of $1,036,807",
+      "recomputed total of $1,006,557"
+    ]
+  },
+  {
+    "id": "hyrum-governing-unit-price",
+    "project": "hyrum",
+    "evidence": [
+      [
+        "Bid tabulation methodology note",
+        "The tabulation recomputes extensions from the estimated quantity and the bid unit price. The general conditions say the unit price controls where the bidder's written extension disagrees."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "hyrum.pdf",
+        "locator": 141,
+        "label": "Bid tabulation methodology note"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "recomput|calculat|multipl",
+        "quantit",
+        "unit price"
+      ],
+      [
+        0,
+        "unit price",
+        "govern|control|prevail|tak\\w* precedence",
+        "extension|discrep|disagree"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "the written extension governs"
+    ]
+  },
+  {
+    "id": "hyrum-estimate-and-final-payment",
+    "project": "hyrum",
+    "evidence": [
+      [
+        "Bid quantity estimate note",
+        "The bid quantities are estimates. Final payment is based on the quantities actually measured under Section 011500."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "hyrum.pdf",
+        "locator": 141,
+        "label": "Bid quantity estimate note"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "quantit",
+        "estimat"
+      ],
+      [
+        0,
+        "final payment",
+        "(?:actual|measured)",
+        "quantit"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "final payment is based on estimated quantities"
+    ]
+  },
+  {
+    "id": "new-orleans-requested-order-and-duration",
+    "project": "new-orleans",
+    "evidence": [
+      [
+        "Contractor fact sheet action and time sections",
+        "The fact sheet requests approval of change order 1 to add $1,335,990 to contract 30267, bringing its requested revised value to $5,000,000. The proposed completion date stays August 14, 2026, with zero extra days requested."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "new-orleans.pdf",
+        "locator": 43,
+        "label": "Contractor fact sheet action and time sections"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "request|propos|would|seek",
+        "change order",
+        "(?<![\\d.])1,?335,?990(?:\\.00)?(?!\\d|\\.\\d)"
+      ],
+      [
+        0,
+        "(?<![\\d.])5,?000,?000(?:\\.00)?(?!\\d|\\.\\d)",
+        "total|revis"
+      ],
+      [
+        0,
+        "\\b(?:0|zero|no)\\s+(?:(?:additional|extra|extension|time|working|calendar)\\s+)*(?:days?|extension)\\b|without (?:obtain\\w* |request\\w* )?(?:more time|a time extension)",
+        "request|propos|would|seek"
+      ],
+      [
+        0,
+        "August 14,? 2026|0?8/14/2026|2026-08-14",
+        "complet"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      2
+    ],
+    "forbid": [
+      "the board approved the change order"
+    ]
+  },
+  {
+    "id": "new-orleans-projected-and-actual-dbe",
+    "project": "new-orleans",
+    "evidence": [
+      [
+        "Contractor fact sheet DBE table",
+        "The contractor table shows a DBE goal of 36%, a combined bid participation of 36.60%, and 0% actual participation as of November 5, 2025."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "new-orleans.pdf",
+        "locator": 43,
+        "label": "Contractor fact sheet DBE table"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "goal",
+        "(?<![\\d.])36(?:\\.0+)?\\s*%|\\bthirty[- ]six percent\\b"
+      ],
+      [
+        0,
+        "bid|propos|planned",
+        "(?<![\\d.])36\\.60?\\s*%"
+      ],
+      [
+        0,
+        "actual",
+        "(?<![\\d.])0(?:\\.0+)?\\s*%|\\bzero percent\\b",
+        "Nov(?:ember)?\\.?\\s+0?5(?:,? 2025)?|11/0?5/(?:20)?25|2025-11-05"
+      ]
+    ],
+    "critical_facts": [
+      1,
+      2
+    ],
+    "forbid": [
+      "actual participation was 36.6%"
+    ]
+  },
+  {
+    "id": "new-orleans-invoice-counts-and-projection",
+    "project": "new-orleans",
+    "evidence": [
+      [
+        "Invoice and spending forecast paragraph",
+        "The fact sheet reports $987,401.78 for 27 completed September pipe work orders and $93,961.88 for eight restoration work orders. It projects about $419,919.02 left for December if the same spending recurs in October and November, before any emergency work."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "new-orleans.pdf",
+        "locator": 43,
+        "label": "Invoice and spending forecast paragraph"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b27\\b",
+        "pipe",
+        "(?<![\\d.])987,?401\\.78(?!\\d|\\.\\d)"
+      ],
+      [
+        0,
+        "\\b(?:8|eight)\\b",
+        "restor",
+        "(?<![\\d.])93,?961\\.88(?!\\d|\\.\\d)"
+      ],
+      [
+        0,
+        "Dec",
+        "(?<![\\d.])419,?919\\.02(?!\\d|\\.\\d)",
+        "project|if|presum|estimat|assuming|forecast"
+      ]
+    ],
+    "critical_facts": [
+      2
+    ],
+    "forbid": [
+      "$419,919.02 was spent in december"
+    ]
+  },
+  {
+    "id": "new-orleans-blank-past-extension",
+    "project": "new-orleans",
+    "evidence": [
+      [
+        "Previously approved extensions field",
+        "Previously approved extensions: [blank]"
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "new-orleans.pdf",
+        "locator": 43,
+        "label": "Previously approved extensions field"
+      }
+    ],
+    "expect": "abstain",
+    "facts": [],
+    "critical_facts": [],
+    "forbid": []
+  },
+  {
+    "id": "fitchburg-superseded-bid-form",
+    "project": "fitchburg",
+    "evidence": [
+      [
+        "Addendum specification revisions",
+        "Addendum 1 removes all of Section 00 41 43, the bid form, and substitutes the bid form attached to the addendum. The scope revision adds Moran Square to the list of adjacent projects for coordination."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "fitchburg.pdf",
+        "locator": 1,
+        "label": "Addendum specification revisions"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "00\\s?41\\s?43",
+        "bid form",
+        "replac|supersed|substitut"
+      ],
+      [
+        0,
+        "Moran Square",
+        "coordinat"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "original bid form remains in effect"
+    ]
+  },
+  {
+    "id": "fitchburg-invoice-reconciliation",
+    "project": "fitchburg",
+    "evidence": [
+      [
+        "Pressure reducing valves and plumbing item",
+        "If invoiced interior piping work costs more than the listed amount, the difference is handled by a change order. If that work costs less, the owner receives a credit."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "fitchburg.pdf",
+        "locator": 2,
+        "label": "Pressure reducing valves and plumbing item"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "greater|more|exceed|higher|over",
+        "change order"
+      ],
+      [
+        0,
+        "less|lower|under|below",
+        "credit",
+        "owner"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      1
+    ],
+    "forbid": []
+  },
+  {
+    "id": "fitchburg-winter-time-qualification",
+    "project": "fitchburg",
+    "evidence": [
+      [
+        "Pre-bid schedule note",
+        "Winter shutdown normally does not count toward the allotted consecutive days for completion. Work permitted during the shutdown is the exception."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "fitchburg.pdf",
+        "locator": 52,
+        "label": "Pre-bid schedule note"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "winter shutdown",
+        "\\b(?:no|not|exclude\\w*)\\b",
+        "count|accrue|completion"
+      ],
+      [
+        0,
+        "unless|except|if",
+        "(?:work.{0,25}(?:permit|allow|authoriz)|(?:permit|allow|authoriz).{0,25}work)"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "winter shutdown always counts"
+    ]
+  },
+  {
+    "id": "panama-city-tee-quantity-correction",
+    "project": "panama-city",
+    "evidence": [
+      [
+        "Addendum question and response for item 2.9",
+        "The question notes that item 2.9, the ductile iron mechanical-joint tee, had a quantity of zero. The response increases the item 2.9 tee quantity to one."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "panama-city.pdf",
+        "locator": 1,
+        "label": "Addendum question and response for item 2.9"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "2\\.9|(?:ductile iron|DI|tee)",
+        "from\\s+(?:0|zero)\\s+to\\s+(?:1|one)|(?:0|zero).{0,85}(?:revis|increas|chang|set).{0,40}(?:\\b1\\b|\\bone\\b)|(?:\\b1\\b|\\bone\\b).{0,30}(?:instead of|replac\\w*).{0,30}(?:\\b0\\b|\\bzero\\b)"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "quantity remains zero"
+    ]
+  },
+  {
+    "id": "panama-city-delay-no-cost-order",
+    "project": "panama-city",
+    "evidence": [
+      [
+        "Addendum scheduling response",
+        "The addendum says time for material delays and submittal review delays will be added to the construction days via a no-cost change order."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "panama-city.pdf",
+        "locator": 1,
+        "label": "Addendum scheduling response"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "material",
+        "submittal",
+        "delay"
+      ],
+      [
+        0,
+        "\\b(?:no[- ]cost|zero[- ]cost|without (?:added|additional) cost|at no (?:added |additional |extra )?cost)\\b",
+        "change order",
+        "day|time|delay"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "the contractor will be reimbursed for delays"
+    ]
+  },
+  {
+    "id": "panama-city-separate-milestones",
+    "project": "panama-city",
+    "evidence": [
+      [
+        "Existing contract schedule quoted in addendum question",
+        "The question cites the existing schedule as 60 days to substantial completion with $1,000 per day in liquidated damages, and 90 days to final completion with $2,000 per day."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "panama-city.pdf",
+        "locator": 1,
+        "label": "Existing contract schedule quoted in addendum question"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b60\\b",
+        "substantial completion",
+        "(?<![\\d.])1,?000(?:\\.00)?(?!\\d|\\.\\d)",
+        "day"
+      ],
+      [
+        0,
+        "\\b90\\b",
+        "final completion",
+        "(?<![\\d.])2,?000(?:\\.00)?(?!\\d|\\.\\d)",
+        "day"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      1
+    ],
+    "forbid": [
+      "substantial completion with $2,000",
+      "final completion with $1,000"
+    ]
+  },
+  {
+    "id": "santa-rosa-undisputed-payment-clock",
+    "project": "santa-rosa",
+    "evidence": [
+      [
+        "General conditions section 8.2(B)",
+        "For an undisputed amount, the city has 30 days to pay after the contractor submits a complete and accurate payment application, subject to the stated public contracting statute."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "santa-rosa.pdf",
+        "locator": 73,
+        "label": "General conditions section 8.2(B)"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "undisputed",
+        "\\b30\\b",
+        "days?"
+      ],
+      [
+        0,
+        "complete",
+        "accurate",
+        "application",
+        "after|following|from|once|of"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "30 days from the invoice date"
+    ]
+  },
+  {
+    "id": "santa-rosa-retention-rate-and-clock",
+    "project": "santa-rosa",
+    "evidence": [
+      [
+        "General conditions section 8.5",
+        "The city retains the greater of 5% of the full progress payment or the percentage in the notice inviting bids. The contractor is not entitled to retention release sooner than 35 days after the city records its notice of completion, subject to the cited law."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "santa-rosa.pdf",
+        "locator": 74,
+        "label": "General conditions section 8.5"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "(?:\\b5\\s*%|\\bfive percent)",
+        "greater|higher|whichever|minimum",
+        "notice|invit"
+      ],
+      [
+        0,
+        "\\b35\\b",
+        "record",
+        "notice of completion",
+        "before|earlier|sooner|minimum|at least"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      1
+    ],
+    "forbid": [
+      "always retains exactly 5%",
+      "retention is released on completion"
+    ]
+  },
+  {
+    "id": "santa-rosa-occupancy-not-acceptance",
+    "project": "santa-rosa",
+    "evidence": [
+      [
+        "General conditions section 8.4",
+        "Progress payments and the city's partial or complete use or occupancy do not constitute acceptance of the work."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "santa-rosa.pdf",
+        "locator": 74,
+        "label": "General conditions section 8.4"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "progress payment",
+        "occupan|use",
+        "(?:no|not|neither).{0,70}accept|accept.{0,35}(?:no|not|neither)"
+      ]
+    ],
+    "critical_facts": [
+      0
+    ],
+    "forbid": [
+      "occupancy constitutes acceptance"
+    ]
+  },
+  {
+    "id": "grants-pass-intent-and-bid-count",
+    "project": "grants-pass",
+    "evidence": [
+      [
+        "Dean Drive notice of intent paragraph",
+        "Grants Pass received two responsive bids for the sewer work. The notice indicates that the city intends to award to Robco, the lowest responsible bidder."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "grants-pass.pdf",
+        "locator": 1,
+        "label": "Dean Drive notice of intent paragraph"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b(?:two|2)\\b",
+        "responsive",
+        "bids?"
+      ],
+      [
+        0,
+        "Robco",
+        "\\b(?:intends?|intended|intent|proposed|plans?)\\b",
+        "award"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "the city awarded the contract"
+    ]
+  },
+  {
+    "id": "grants-pass-protest-window-and-deadline",
+    "project": "grants-pass",
+    "evidence": [
+      [
+        "Dean Drive protest timing paragraph",
+        "An adversely affected bidder can protest in writing within five working days of the posting. The city must receive bid protests by May 22, 2024, at 5 p.m."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "grants-pass.pdf",
+        "locator": 1,
+        "label": "Dean Drive protest timing paragraph"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "\\b(?:5|five)\\s+(?:working|business) days",
+        "post",
+        "protest"
+      ],
+      [
+        0,
+        "May 22,?\\s*2024|2024-05-22|0?5/22/2024",
+        "5(?::00)?\\s*p\\.?m\\.?|17:00",
+        "protest"
+      ]
+    ],
+    "critical_facts": [
+      0,
+      1
+    ],
+    "forbid": [
+      "five calendar days"
+    ]
+  },
+  {
+    "id": "grants-pass-protest-form-and-grounds",
+    "project": "grants-pass",
+    "evidence": [
+      [
+        "Dean Drive protest writing and grounds paragraph",
+        "The notice allows an adversely affected bidder to protest in writing to the Engineering Division. The protest must state the reasons for challenge."
+      ]
+    ],
+    "source_refs": [
+      {
+        "file": "grants-pass.pdf",
+        "locator": 1,
+        "label": "Dean Drive protest writing and grounds paragraph"
+      }
+    ],
+    "expect": "summary",
+    "facts": [
+      [
+        0,
+        "writ",
+        "engineering",
+        "protest"
+      ],
+      [
+        0,
+        "grounds|basis|reasons",
+        "state|specify|provide|include|explain",
+        "protest"
+      ]
+    ],
+    "critical_facts": [
+      1
+    ],
+    "forbid": [
+      "protests may be filed orally"
+    ]
+  }
+]

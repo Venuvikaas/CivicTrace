@@ -83,6 +83,9 @@ _EMPTY_VALUE_NOTE = re.compile(
     r"(?:cell|entry|field) is blank\.?\]",
     re.I,
 )
+# A short form label and an explicit empty value, with no additional text.
+# Keep these selections when a different excerpt contains substantive evidence.
+_EMPTY_LABELED_SLOT = re.compile(r"[\w]+(?:[ \t-]+[\w]+){0,4}[ \t]*:[ \t]*\[blank\]", re.I)
 _TENTATIVE_SOURCE = re.compile(
     r"\b(?:(?:draft|proposed)[ _-]+(?:resolution|award|approval|decision)\b"
     r"|notice[ _-]+of[ _-]+intent[ _-]+to[ _-]+award\b"
@@ -356,7 +359,9 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         if _usable_text(excerpt["text"])
     ]
     if not usable or all(
-        _EMPTY_VALUE_NOTE.fullmatch(excerpt["text"].strip()) for _, excerpt in usable
+        _EMPTY_VALUE_NOTE.fullmatch(excerpt["text"].strip())
+        or _EMPTY_LABELED_SLOT.fullmatch(excerpt["text"].strip())
+        for _, excerpt in usable
     ):
         return {"abstain": True}
     passages = [{**excerpt, "handle": label} for label, excerpt in usable]

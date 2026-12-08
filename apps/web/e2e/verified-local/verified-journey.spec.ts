@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 
-test("upload, verify exact quantities, compute, and review a cited local summary", async ({ page }) => {
+test("upload, verify exact quantities, compute, and review a cited local summary", async ({ page }, testInfo) => {
   const statePath = process.env.CIVICTRACE_JOURNEY_STATE;
   if (!statePath) throw new Error("Set CIVICTRACE_JOURNEY_STATE to the strict guided-demo state file.");
   const state = JSON.parse(readFileSync(statePath, "utf8"));
@@ -36,7 +36,10 @@ test("upload, verify exact quantities, compute, and review a cited local summary
   expect(regions.ok()).toBe(true);
 
   const proofs: Record<string, string> = {};
-  const selectedTexts: string[] = [];
+  const selections: {
+    role: string; quantity: string; sourceId: string; versionId: string;
+    pageId: string; regionId: string; text: string;
+  }[] = [];
   await page.goto(`${base}/reconcile`);
   await page.getByLabel("claim id", { exact: true }).selectOption(claim);
   await page.getByLabel("claim version id", { exact: true }).selectOption(version);
@@ -69,16 +72,19 @@ test("upload, verify exact quantities, compute, and review a cited local summary
     const response = await recorded;
     expect(response.status(), await response.text()).toBe(201);
     const proof = await response.json();
-    expect(proof.text_span).toBeTruthy();
-    proofs[role] = proof.id;
-    const link = await page.request.post(`/api/v1/claim-versions/${version}/links?${scope}`, {
-      data: {
-        source_version_id: source.version_id, target_type: "region", target_id: region.id,
-        role: role === "permitted" ? "supports" : "contextualizes",
-      },
+    const text = region.normalized_text;
+    const pageId = region.page_id ?? firstPage.id;
+    const start = Array.from(text.slice(0, text.indexOf(quantity))).length;
+    expect(proof).toMatchObject({
+      source_version_id: source.version_id, target_type: "region", target_id: region.id,
+      confirmed_value: quantity, original_value: text,
+      text_span: { page_id: pageId, start, end: start + quantity.length },
     });
-    expect(link.ok(), await link.text()).toBe(true);
-    selectedTexts.push(region.normalized_text);
+    proofs[role] = proof.id;
+    selections.push({
+      role, quantity, sourceId: source.source_id, versionId: source.version_id,
+      pageId, regionId: region.id, text,
+    });
     await form.getByLabel(`${role} verification`, { exact: true }).selectOption(proof.id);
   }
   const computed = page.waitForResponse((response) => response.request().method() === "POST"
@@ -94,9 +100,47 @@ test("upload, verify exact quantities, compute, and review a cited local summary
   }
   await expect(page.getByTestId("reconcile-delta")).toHaveText("60 m");
 
+  const replay = await page.request.post(`/api/v1/computations/${computation.id}/replay?${scope}`);
+  expect(replay.ok(), await replay.text()).toBe(true);
+  expect(await replay.json()).toMatchObject({
+    match: true, code_drift: false,
+    stored_digest: computation.result_digest, recomputed_digest: computation.result_digest,
+  });
+  await page.reload();
+  await page.getByLabel("saved computation", { exact: true }).selectOption(computation.id);
+  const output = page.getByTestId("reconcile-output");
+  await expect(output.getByTestId("reconcile-delta")).toHaveText("60 m");
+  for (const { role, versionId, text, quantity } of selections) {
+    await output.getByRole("button", { name: `Inspect ${role} citation` }).click();
+    await expect(output.getByText(`Current verification · ${versionId}`, { exact: true })).toBeVisible();
+    const passage = output.getByText(text, { exact: true });
+    await expect(passage.locator("mark")).toHaveText(quantity);
+  }
+  await output.screenshot({ path: testInfo.outputPath("verified-computation.png") });
+
   await page.goto(`${base}/claims/${claim}`);
+  const linked = new Map<string, typeof selections[number]>();
+  for (const selection of selections) {
+    await page.getByTestId("link-source").selectOption(selection.sourceId);
+    await page.getByTestId("link-source-version").selectOption(selection.versionId);
+    await page.getByTestId(`region-box-${selection.regionId}`).click();
+    await expect(page.getByTestId("candidate-source-version")).toHaveText(selection.versionId);
+    await expect(page.getByTestId("candidate-page")).toHaveText(selection.pageId);
+    await expect(page.getByTestId("candidate-region")).toHaveText(selection.regionId);
+    await expect(page.getByTestId("link-candidate")).toContainText(selection.text);
+    const role = selection.role === "permitted" ? "supports" : "contextualizes";
+    await page.getByTestId("link-role").selectOption(role);
+    const proposed = page.waitForResponse((response) => response.request().method() === "POST"
+      && response.url().includes(`/claim-versions/${version}/links?`));
+    await page.getByTestId("link-propose").click();
+    const link = await proposed;
+    expect(link.ok(), await link.text()).toBe(true);
+    const { id } = await link.json();
+    await expect(page.getByTestId(`link-status-${id}`)).toHaveText("proposed");
+    linked.set(id, selection);
+  }
   const panel = page.getByRole("region", { name: "Local evidence summary" });
-  for (const text of selectedTexts) {
+  for (const { text } of selections) {
     await panel.getByRole("checkbox", { name: text, exact: true }).check();
   }
   const requested = page.waitForResponse((response) => response.request().method() === "POST"
@@ -109,12 +153,19 @@ test("upload, verify exact quantities, compute, and review a cited local summary
   const proposal = panel.locator('[aria-label="Summary proposal"]');
   await expect(proposal).toContainText("1200 m", { timeout: 100000 });
   await expect(proposal).toContainText("1260 m");
-  const citation = proposal.getByRole("link").first();
-  const target = await citation.getAttribute("href");
-  expect(target).toMatch(/^#evidence-link-/);
-  await citation.click();
-  await expect(page.locator(target!)).toBeVisible();
+  for (const [id, selection] of linked) {
+    expect(Object.values(summary.citations)).toContainEqual(expect.objectContaining({
+      link_id: id, source_version_id: selection.versionId,
+      page_id: selection.pageId, target_id: selection.regionId, target_type: "region",
+    }));
+    const target = `#evidence-link-${id}`;
+    await proposal.locator(`a[href="${target}"]`).first().click();
+    await expect(page).toHaveURL((url) => url.hash === target);
+    await expect(page.getByTestId(`link-confidence-${id}`)).toContainText(selection.text);
+    await expect(page.locator(target)).toBeInViewport();
+  }
   await panel.getByLabel("Summary review reason").fill("Compared both quantities with the cited evidence.");
   await panel.getByRole("button", { name: "Accept summary" }).click();
   await expect(proposal.getByText("accepted", { exact: true })).toBeVisible();
+  await panel.screenshot({ path: testInfo.outputPath("accepted-summary.png") });
 });

@@ -10,7 +10,24 @@ from the repository root.
 On Linux, use the installed project Python environment. The default strict
 profile requires rootless Podman and a local immutable processor image
 configured through `CIVICTRACE_PROCESSING_IMAGE`. See the
-[processing isolation runbook](processing-isolation.md).
+[processing isolation runbook](processing-isolation.md). On a Linux or WSL2
+host where rootless Podman is already working, build, check and launch from
+the repository root.
+
+```bash
+podman --remote=false build --file deploy/processing/Containerfile \
+  --tag localhost/civictrace-processor:local-demo .
+image_id=$(podman --remote=false image inspect --format '{{.Id}}' \
+  localhost/civictrace-processor:local-demo)
+export CIVICTRACE_PROCESSING_IMAGE="sha256:${image_id#sha256:}"
+.venv-local/bin/python scripts/guided_demo.py --check-processing
+.venv-local/bin/python scripts/guided_demo.py --processing strict
+```
+
+The preflight prints a failure code if the Linux runtime or image is
+unavailable. A passing preflight confirms runtime prerequisites and image
+configuration. The launch then exercises actual processing. Use your
+installed project environment if it has a different name.
 
 The launcher starts the API and web app on loopback, creates a separate
 SQLite database and filesystem store, and processes the five demo PDFs through

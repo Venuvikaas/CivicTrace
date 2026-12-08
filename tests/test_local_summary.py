@@ -280,11 +280,13 @@ def test_mixed_selection_retains_substantive_notes_and_original_handles(
         },
     ]
 
+    notes.append({"handle": "ev:form", "source_label": "form.pdf", "text": "Clerk date: [blank]"})
+
     class PromptCaptured(Exception):
         pass
 
     def capture(excerpts: list[dict[str, Any]]) -> bytes:
-        assert excerpts == [{**notes[1], "handle": "ref:02"}]
+        assert excerpts == [{**notes[1], "handle": "ref:02"}, {**notes[2], "handle": "ref:03"}]
         raise PromptCaptured
 
     monkeypatch.setattr(ai_local, "_prompt", capture)
@@ -317,6 +319,8 @@ def test_qualified_status_preserves_scoped_citation() -> None:
         "[The selected bid cell is blank.]",
         "[The selected base bid field is blank.]",
         "[The selected unit price entry is blank.]",
+        "Delivery acknowledgment date: [blank]",
+        "Approval signature: [blank]",
     ],
 )
 def test_blank_value_note_abstains_without_inference(

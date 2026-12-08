@@ -1,0 +1,521 @@
+{
+  "name": "public-scan-table-provenance-holdout-v2",
+  "raster_dpi": 200,
+  "baseline_image": "sha256:4a5a6319b1d14e773771eb29327ea35b459f3ef3dcdd7edf2b5a66f2fd679259",
+  "candidate": {
+    "runtime": "Docling + RapidOCR (ONNX) + TableFormer accurate",
+    "docling": "2.156.0",
+    "rapidocr": "3.10.0",
+    "onnxruntime": "1.32.0",
+    "cpu_threads": 1
+  },
+  "pages": [
+    {
+      "file": "anderson.pdf",
+      "page": 11,
+      "kind": "native_pdf_rendered_to_image_only_ruled_grid",
+      "url": "https://www.cityofandersonsc.com/wp-content/uploads/2025/05/E.-Market-Street-Wellington-Mill-Waterline-Improvements-Addendum-1.pdf",
+      "sha256": "c2ab738c2ddcb5507b9ee408846736e632978b5db500def64b2789a4def9db20",
+      "fields": [
+        {
+          "id": "asphalt-driveway-patch-quantity",
+          "expected": "200",
+          "box": [
+            271.13,
+            226.34,
+            322.49,
+            244.82
+          ],
+          "row": {
+            "expected": "Asphalt Driveway Patch (Trench)",
+            "box": [
+              85.58,
+              226.34,
+              271.13,
+              244.82
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              271.13,
+              54.81,
+              322.49,
+              78.36
+            ]
+          }
+        },
+        {
+          "id": "concrete-driveway-patch-quantity",
+          "expected": "200",
+          "box": [
+            271.13,
+            244.82,
+            322.49,
+            263.33
+          ],
+          "row": {
+            "expected": "Concrete Driveway Patch (Trench)",
+            "box": [
+              85.58,
+              244.82,
+              271.13,
+              263.33
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              271.13,
+              54.81,
+              322.49,
+              78.36
+            ]
+          }
+        },
+        {
+          "id": "road-permit-total",
+          "expected": "25000.00",
+          "box": [
+            445.63,
+            392.93,
+            563.51,
+            411.41
+          ],
+          "row": {
+            "expected": "Anderson County Roads Permitting Fee",
+            "box": [
+              85.58,
+              392.93,
+              271.13,
+              411.41
+            ]
+          },
+          "column": {
+            "expected": "Total",
+            "box": [
+              445.63,
+              54.81,
+              563.51,
+              78.36
+            ]
+          }
+        },
+        {
+          "id": "classified-excavation-unit-price",
+          "expected": "200.00",
+          "box": [
+            355.63,
+            429.91,
+            445.63,
+            448.39
+          ],
+          "row": {
+            "expected": "Classified Excavation",
+            "box": [
+              85.58,
+              429.91,
+              271.13,
+              448.39
+            ]
+          },
+          "column": {
+            "expected": "Unit Price",
+            "box": [
+              355.63,
+              54.81,
+              445.63,
+              78.36
+            ]
+          }
+        },
+        {
+          "id": "classified-excavation-total",
+          "expected": "10000.00",
+          "box": [
+            445.63,
+            429.91,
+            563.51,
+            448.39
+          ],
+          "row": {
+            "expected": "Classified Excavation",
+            "box": [
+              85.58,
+              429.91,
+              271.13,
+              448.39
+            ]
+          },
+          "column": {
+            "expected": "Total",
+            "box": [
+              445.63,
+              54.81,
+              563.51,
+              78.36
+            ]
+          }
+        },
+        {
+          "id": "unsuitable-soil-unit-price",
+          "box": [
+            355.63,
+            411.41,
+            445.63,
+            429.91
+          ],
+          "blank": true
+        },
+        {
+          "id": "base-bid-total",
+          "box": [
+            445.63,
+            448.39,
+            563.51,
+            475.95
+          ],
+          "blank": true
+        }
+      ]
+    },
+    {
+      "file": "marshalltown.pdf",
+      "page": 4,
+      "kind": "native_pdf_rendered_to_image_only_merged_grid_header",
+      "url": "https://www.marshalltown-ia.gov/DocumentCenter/View/10725/STR22002_E-Main-St-and-Center-St_Addendum-1_25-02-26",
+      "sha256": "f448ee00e1d1ce874ab89f31bc67c1c6233edbd2faf3c1c60b75bd67e4dcf4b0",
+      "fields": [
+        {
+          "id": "item-3-quantity",
+          "expected": "17",
+          "box": [
+            299.57,
+            306.17,
+            354.19,
+            337.13
+          ],
+          "row": {
+            "expected": "3",
+            "box": [
+              54.23,
+              306.17,
+              86.3,
+              337.13
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              299.57,
+              225.02,
+              354.19,
+              256.01
+            ]
+          }
+        },
+        {
+          "id": "item-4-quantity",
+          "expected": "20",
+          "box": [
+            299.57,
+            337.13,
+            354.19,
+            367.97
+          ],
+          "row": {
+            "expected": "4",
+            "box": [
+              54.23,
+              337.13,
+              86.3,
+              367.97
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              299.57,
+              225.02,
+              354.19,
+              256.01
+            ]
+          }
+        },
+        {
+          "id": "item-9-quantity",
+          "expected": "4.6",
+          "box": [
+            299.57,
+            480.07,
+            354.19,
+            510.91
+          ],
+          "row": {
+            "expected": "9",
+            "box": [
+              54.23,
+              480.07,
+              86.3,
+              510.91
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              299.57,
+              225.02,
+              354.19,
+              256.01
+            ]
+          }
+        },
+        {
+          "id": "item-10-quantity",
+          "expected": "7.4",
+          "box": [
+            299.57,
+            510.91,
+            354.19,
+            541.87
+          ],
+          "row": {
+            "expected": "10",
+            "box": [
+              54.23,
+              510.91,
+              86.3,
+              541.87
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              299.57,
+              225.02,
+              354.19,
+              256.01
+            ]
+          }
+        },
+        {
+          "id": "item-11-quantity",
+          "expected": "1255",
+          "box": [
+            299.57,
+            541.87,
+            354.19,
+            566.98
+          ],
+          "row": {
+            "expected": "11",
+            "box": [
+              54.23,
+              541.87,
+              86.3,
+              566.98
+            ]
+          },
+          "column": {
+            "expected": "Quantity",
+            "box": [
+              299.57,
+              225.02,
+              354.19,
+              256.01
+            ]
+          }
+        },
+        {
+          "id": "item-one-unit-price",
+          "box": [
+            354.19,
+            256.01,
+            427.63,
+            281.09
+          ],
+          "blank": true
+        },
+        {
+          "id": "item-ten-amount",
+          "box": [
+            427.63,
+            510.91,
+            585.3,
+            541.87
+          ],
+          "blank": true
+        }
+      ]
+    },
+    {
+      "file": "new-orleans.pdf",
+      "page": 43,
+      "kind": "native_pdf_rendered_to_image_only_shaded_sparse_ruling",
+      "url": "https://webwstprodstussc1.blob.core.windows.net/swbno-documents/SWBNO%20Finance%20Committee%20Meeting_Packet_20251112_0900.pdf",
+      "sha256": "e0a51cde6a963c53ecd5f565c35bdc57609347062bafb25f600b94a377761a32",
+      "fields": [
+        {
+          "id": "original-contract-totals",
+          "expected": "3664010.00",
+          "box": [
+            476.47,
+            429.5,
+            561.14,
+            442.1
+          ],
+          "row": {
+            "expected": "Original Contract Value",
+            "box": [
+              50.77,
+              429.5,
+              246.91,
+              442.1
+            ]
+          },
+          "column": {
+            "expected": "Totals",
+            "box": [
+              476.47,
+              416.8,
+              561.14,
+              429.4
+            ]
+          }
+        },
+        {
+          "id": "requested-change-change-orders",
+          "expected": "1335990.00",
+          "box": [
+            246.91,
+            465.4,
+            377.15,
+            476.9
+          ],
+          "row": {
+            "expected": "Value of Requested Change",
+            "box": [
+              50.77,
+              465.4,
+              246.91,
+              476.9
+            ]
+          },
+          "column": {
+            "expected": "Change Orders",
+            "box": [
+              246.91,
+              416.8,
+              377.15,
+              429.4
+            ]
+          }
+        },
+        {
+          "id": "requested-change-totals",
+          "expected": "1335990.00",
+          "box": [
+            476.47,
+            465.4,
+            561.14,
+            476.9
+          ],
+          "row": {
+            "expected": "Value of Requested Change",
+            "box": [
+              50.77,
+              465.4,
+              246.91,
+              476.9
+            ]
+          },
+          "column": {
+            "expected": "Totals",
+            "box": [
+              476.47,
+              416.8,
+              561.14,
+              429.4
+            ]
+          }
+        },
+        {
+          "id": "revised-contract-totals",
+          "expected": "5000000.00",
+          "box": [
+            476.47,
+            500.2,
+            561.14,
+            511.9
+          ],
+          "row": {
+            "expected": "Total Revised Contract Value",
+            "box": [
+              50.77,
+              500.2,
+              246.91,
+              511.9
+            ]
+          },
+          "column": {
+            "expected": "Totals",
+            "box": [
+              476.47,
+              416.8,
+              561.14,
+              429.4
+            ]
+          }
+        },
+        {
+          "id": "requested-extension-days-totals",
+          "expected": "0",
+          "box": [
+            476.47,
+            546.9,
+            561.14,
+            558.5
+          ],
+          "row": {
+            "expected": "Time Extension Requested (Days)",
+            "box": [
+              50.77,
+              546.9,
+              246.91,
+              558.5
+            ]
+          },
+          "column": {
+            "expected": "Totals",
+            "box": [
+              476.47,
+              416.8,
+              561.14,
+              429.4
+            ]
+          }
+        },
+        {
+          "id": "previously-approved-extension-days-totals",
+          "box": [
+            476.47,
+            535.3,
+            561.14,
+            546.9
+          ],
+          "blank": true
+        },
+        {
+          "id": "previous-change-orders-totals",
+          "box": [
+            476.47,
+            442.1,
+            561.14,
+            453.8
+          ],
+          "blank": true
+        }
+      ]
+    }
+  ]
+}

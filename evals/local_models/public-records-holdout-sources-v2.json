@@ -1,0 +1,38 @@
+{
+  "anderson.pdf": {
+    "url": "https://www.cityofandersonsc.com/wp-content/uploads/2025/05/E.-Market-Street-Wellington-Mill-Waterline-Improvements-Addendum-1.pdf",
+    "sha256": "c2ab738c2ddcb5507b9ee408846736e632978b5db500def64b2789a4def9db20"
+  },
+  "fitchburg.pdf": {
+    "url": "https://fitchburgma.gov/DocumentCenter/View/15471/25-008-C-Addendum-1-Main-Street-Water-Main",
+    "sha256": "bbf363490d342f39deff12a70fea6aaab9ddb235a61121b98bcd7f6750162118"
+  },
+  "grants-pass.pdf": {
+    "url": "https://www.grantspassoregon.gov/DocumentCenter/View/34253/NOTICE-OF-INTENT-TO-AWARD",
+    "sha256": "5a70f229dd565ba12de401f7aaaf53983b67074c6eb7de1f7d69c6c105eece8d"
+  },
+  "harrisburg.pdf": {
+    "url": "https://www.ci.harrisburg.or.us/sites/default/files/fileattachments/public_works/page/7270/20-009b_manual_-_diamond_hill_water_street.pdf",
+    "sha256": "895fb658549f6ab6555806be7e2b54b1a755950b983aeba69c7a03ae52be52bb"
+  },
+  "hyrum.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1488873.pdf",
+    "sha256": "e7b00721b998f8391318ef80c8635b9eaa81eb6da37830d8383b2f89eed60176"
+  },
+  "marshalltown.pdf": {
+    "url": "https://www.marshalltown-ia.gov/DocumentCenter/View/10725/STR22002_E-Main-St-and-Center-St_Addendum-1_25-02-26",
+    "sha256": "f448ee00e1d1ce874ab89f31bc67c1c6233edbd2faf3c1c60b75bd67e4dcf4b0"
+  },
+  "new-orleans.pdf": {
+    "url": "https://webwstprodstussc1.blob.core.windows.net/swbno-documents/SWBNO%20Finance%20Committee%20Meeting_Packet_20251112_0900.pdf",
+    "sha256": "e0a51cde6a963c53ecd5f565c35bdc57609347062bafb25f600b94a377761a32"
+  },
+  "panama-city.pdf": {
+    "url": "https://www.panamacity.gov/DocumentCenter/View/8534",
+    "sha256": "4244f305a568993e540b4f9543f05d186667b01c92fd447ef9ac994a2acff14c"
+  },
+  "santa-rosa.pdf": {
+    "url": "https://cippublic.srcity.org/ProjLinkedFiles/2496_2025-07-22C02496_FINAL.pdf",
+    "sha256": "c2af4254045f75e59281f1bc0f1ef52fb754dc4b7eb29c8215cf9da72b3cd056"
+  }
+}
