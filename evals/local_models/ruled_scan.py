@@ -135,7 +135,7 @@ class RuledOCR:
             }
         )
 
-    def run(self, raster_pdf: bytes, bounds: Box) -> PageOutput:
+    def run(self, raster_pdf: bytes, bounds: Box) -> tuple[PageOutput, str]:
         with pymupdf.open(stream=raster_pdf, filetype="pdf") as pdf:
             pixmap = pymupdf.Pixmap(pymupdf.csGRAY, _raster_page(pdf[0]))
             gray = _samples(pixmap)
@@ -145,7 +145,10 @@ class RuledOCR:
             coarse = gray[: h * step, : w * step].reshape(h, step, w, step).min(axis=(1, 3))
             crops = []
             owners = []
-            for slot in _closed_slots(coarse):
+            slots = _closed_slots(coarse)
+            if not slots:
+                return PageOutput(True, [], []), "no_closed_slots"
+            for slot in slots:
                 _, _, left, top, right, bottom = slot
                 crop = gray[
                     (top + 1) * step : (bottom - 1) * step, (left + 1) * step : (right - 1) * step
@@ -154,10 +157,10 @@ class RuledOCR:
                 crops.extend(lines)
                 owners.extend([slot] * len(lines))
                 if len(crops) > MAX_LINES:
-                    return PageOutput(True, [], [])
+                    return PageOutput(True, [], []), "line_budget_exceeded"
 
         if not crops:
-            return PageOutput(True, [], [])
+            return PageOutput(True, [], []), "no_eligible_crops"
         recognized: dict[Slot, list[str]] = defaultdict(list)
         rejected: set[Slot] = set()
         result = self.reader.recognize_txt(crops)
@@ -177,7 +180,10 @@ class RuledOCR:
             for (row, col, left, top, right, bottom), lines in recognized.items()
             if (row, col, left, top, right, bottom) not in rejected
         ]
-        return PageOutput(True, [], [cells] if cells else [])
+        return (
+            PageOutput(True, [], [cells] if cells else []),
+            "tables" if cells else "no_recognized_cells",
+        )
 
 
 def main() -> None:
@@ -208,15 +214,16 @@ def main() -> None:
         raster, bounds = page_bytes(args.source_dir, spec, manifest["raster_dpi"])
         if reader is None:
             page, wall_ms = tesseract(raster, bounds, image)
+            status = "tables" if page.tables else "no_tables"
         else:
             started = perf_counter()
-            page = reader.run(raster, bounds)
+            page, status = reader.run(raster, bounds)
             wall_ms = round((perf_counter() - started) * 1000)
         record = {
             "file": spec["file"],
             "source_page": spec["page"],
             "input_sha256": hashlib.sha256(raster).hexdigest(),
-            "status": "tables" if page.tables else "no_tables",
+            "status": status,
             "page_bound": page.page_bound,
             "wall_ms": wall_ms,
             "fields": [score(page, field) for field in spec["fields"]],
