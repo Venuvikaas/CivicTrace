@@ -9,11 +9,14 @@ filesystem storage. The local profile supports workspace and case workflows
 using development authentication. Document processing has separate Linux
 containment requirements.
 
-The localhost and hardening updates are merged into `main`. All seven hosted
-CI jobs passed on implementation commit `8102c5ed`, with **1,386 Python tests
-passed and 622 skipped**. The corrected nightly demo, load, chaos and restore
-drills passed on `9d63108`. Production remains **HOLD** pending final image,
-staging, identity and recovery acceptance.
+The local evidence workflow includes scan OCR in the strict Linux processor
+and optional on-device summaries. The public-scan benchmark measures text
+recognition and table provenance separately. Production remains **HOLD**
+pending final image, staging, identity and recovery acceptance.
+
+At the recorded hardening checkpoint, all seven hosted CI jobs passed on
+`8102c5ed`, with **1,386 Python tests passed and 622 skipped**. The corrected
+nightly demo, load, chaos and restore drills passed on `9d63108`.
 
 [Implementation CI](https://github.com/Venuvikaas/CivicTrace/actions/runs/46177136324)
 · [Nightly drills](https://github.com/Venuvikaas/CivicTrace/actions/runs/46180874165)
@@ -72,7 +75,7 @@ flowchart TB
     end
     subgraph INFRA["civictrace/infrastructure"]
         EXT[extract: PyMuPDF / heuristic fallback]
-        OCR[OCR: PaddleOCR, lazy import]
+        OCR[OCR: strict Tesseract scan processing]
         DB[(Postgres + pgvector\nSQLite for local development)]
         STORE[object store: fs / S3]
         OIDC[OIDC / fake issuer]
@@ -110,6 +113,24 @@ flowchart TB
 - **AI proposal workflow:** The development demo can run real, on-device Qwen3 inference for selected-evidence summaries. Each sentence carries citations to the selected evidence and requires human review. Other proposal operations use the simulated providers. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [32-case development evaluation](docs/verification/local-summary-dev-v2.md)
 - **Provenance & uncertainty:** proposals carry model/revision, uncertainty category, and abstention states; unsupported content is never presented as found.
 - **Unavailable-model behavior:** outage/degraded paths are first-class (chaos drill covers model outage; AI page degrades to manual review without blocking the reviewer).
+
+## Scanned-document benchmark
+
+The strict Linux processor uses Tesseract for scanned PDFs. Extracted text and
+table cells carry page coordinates for visual review. The comparison used the
+same frozen image-only pages from four public procurement records. Three were
+rasterized digital bid tables and one was an original scanned payment form.
+
+| Measure | Strict Tesseract | Offline Docling candidate |
+| --- | ---: | ---: |
+| Exact value at the labeled location | 8/19 | 16/19 |
+| Exact table value with correct row and column | 0/13 | 0/13 |
+| Blank probes without localized letters or digits | 3/4 | 4/4 |
+| Median page time in the measured configurations | 6.59 s | 67.13 s |
+
+Docling ran only in the offline evaluation. The higher recognition score
+still left every measured table value without verified row and column binding.
+The blank probes measure OCR output only. [Full benchmark, source manifest and reproduction steps](docs/verification/document-model-scan-benchmark.md)
 
 ## Security / Trust
 
