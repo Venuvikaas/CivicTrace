@@ -53,7 +53,14 @@ def main() -> None:
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument(
         "--dataset",
-        choices=("v1", "v2", "public-v1", "public-holdout-v1", "public-holdout-v2"),
+        choices=(
+            "v1",
+            "v2",
+            "public-v1",
+            "public-holdout-v1",
+            "public-holdout-v2",
+            "public-holdout-v3",
+        ),
         default="v1",
     )
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
@@ -105,7 +112,7 @@ def main() -> None:
             done.set()
             monitor.join()
         sentences = output.get("sentences", [])
-        fact_hits = [
+        raw_fact_hits = [
             any(
                 excerpts[index]["handle"] in sentence["citations"]
                 and all(re.search(pattern, sentence["text"], re.I) for pattern in patterns)
@@ -118,6 +125,7 @@ def main() -> None:
             for word in case["forbid"]
             if any(word in sentence["text"].lower() for sentence in sentences)
         ]
+        fact_hits = [not validation and not forbidden and hit for hit in raw_fact_hits]
         rows.append(
             {
                 "id": case["id"],
@@ -125,6 +133,7 @@ def main() -> None:
                 "input": excerpts,
                 "output": output,
                 "validation_failures": validation,
+                "raw_fact_hits": raw_fact_hits,
                 "fact_hits": fact_hits,
                 "critical_fact_hits": [fact_hits[i] for i in case.get("critical_facts", [])],
                 "forbidden": forbidden,
@@ -142,15 +151,22 @@ def main() -> None:
     metrics = {
         "runtime_success": valid / len(rows),
         "citation_integrity": sum(
-            not row["validation_failures"] and bool(row["output"].get("sentences"))
+            not row["validation_failures"]
+            and not row["forbidden"]
+            and bool(row["output"].get("sentences"))
             for row in rows
             if row["expected"] == "summary"
         )
         / sum(row["expected"] == "summary" for row in rows),
         "critical_fact_recall": sum(critical) / len(critical) if critical else None,
         "fact_recall": sum(facts) / len(facts),
+        "raw_fact_recall": sum(sum(row["raw_fact_hits"]) for row in rows) / len(facts),
         "abstention_recall": (
-            sum(row["output"].get("abstain") is True for row in abstain) / len(abstain)
+            sum(
+                not row["validation_failures"] and row["output"].get("abstain") is True
+                for row in abstain
+            )
+            / len(abstain)
             if abstain
             else None
         ),
