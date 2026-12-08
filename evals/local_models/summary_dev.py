@@ -52,7 +52,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path)
     parser.add_argument(
-        "--dataset", choices=("v1", "v2", "public-v1", "public-holdout-v1"), default="v1"
+        "--dataset",
+        choices=("v1", "v2", "public-v1", "public-holdout-v1", "public-holdout-v2"),
+        default="v1",
     )
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
     parser.add_argument("--tesseract", type=Path, help="Read selected original PDF regions")
@@ -63,12 +65,13 @@ def main() -> None:
         parser.error("--report must be a new file")
     verified = None
     dataset_path = DATASET.with_name(f"summary-dev-{options.dataset}.json")
-    holdout = options.dataset == "public-holdout-v1"
+    holdout = options.dataset.startswith("public-holdout-")
     if options.dataset.startswith("public-"):
         if options.source_dir is None:
             parser.error("--source-dir is required for public datasets")
         if holdout:
-            sources = DATASET.with_name("public-records-holdout-sources-v1.json")
+            version = options.dataset.removeprefix("public-holdout-")
+            sources = DATASET.with_name(f"public-records-holdout-sources-{version}.json")
             verified = verify_sources(options.source_dir, sources=sources, cases=dataset_path)
         else:
             verified = verify_sources(options.source_dir)
