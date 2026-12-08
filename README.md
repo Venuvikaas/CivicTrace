@@ -104,14 +104,14 @@ flowchart TB
 ## Retrieval / Evidence Integrity
 
 - **Provenance chain:** `OriginalArtifact` (sha256, immutable) → `Source` → `SourceVersion` → pages → `Region`/`TableCell`/`ImageRegion`. Nothing is ever overwritten; supersession creates new versions with explicit links.
-- **Deterministic handling:** extraction falls back deterministically when a parser finds nothing; retrieval fuses exact/lexical/table arms with reciprocal-rank fusion; equal-score candidates keep stable corpus order (never random-UUID order) so the same corpus and query always produce the same ranking on any Python version.
+- **Deterministic handling:** the synthetic fixture profile supports deterministic extraction fallback. The strict processor uses bounded OCR on eligible scanned pages. Retrieval fuses exact, lexical and table results with reciprocal-rank fusion. Equal scores keep stable corpus order.
 - **Evaluation honesty:** the canonical `canonical@v1` eval (gates in `evals/gates.yaml`) pins a deterministic extraction profile (`CIVICTRACE_OCR=heuristic`) so floors measure retrieval behavior, not the local OCR substrate; every report records its effective `extraction_profile`. Results measure deterministic corpus reproducibility — not production OCR quality. See `docs/evaluation.md`.
 
 ## AI Architecture
 
 - **Deterministic / no-AI workflow:** the default. Everything above works end-to-end with no model; the AI page states plainly when no operations exist and the manual path stays fully available.
-- **AI proposal workflow:** The development demo can run real, on-device Qwen3 inference for selected-evidence summaries. Each sentence carries citations to the selected evidence and requires human review. Other proposal operations use the simulated providers. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [32-case development evaluation](docs/verification/local-summary-dev-v2.md)
-- **Provenance & uncertainty:** proposals carry model/revision, uncertainty category, and abstention states; unsupported content is never presented as found.
+- **AI proposal workflow:** The development demo can run real, on-device Qwen3 inference for selected-evidence summaries. Each sentence carries citations to the selected evidence and requires human review. Other proposal operations use the simulated providers. The local adapter uses the v3 summary configuration. Model expansion remains on hold after the public holdout. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [Development evaluation](docs/verification/local-summary-dev-v2.md) · [Public holdout](docs/verification/local-summary-public-holdout-v1.md)
+- **Provenance & uncertainty:** proposals carry the model revision, uncertainty category and abstention state. Citation checks verify selected source handles. Reviewers check each statement and its qualifications against the original evidence.
 - **Unavailable-model behavior:** outage/degraded paths are first-class (chaos drill covers model outage; AI page degrades to manual review without blocking the reviewer).
 
 ## Scanned-document benchmark
