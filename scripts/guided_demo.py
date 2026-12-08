@@ -88,15 +88,36 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Start a separate synthetic CivicTrace demo.")
     parser.add_argument("--processing", choices=("strict", "synthetic"), default="strict")
     parser.add_argument(
+        "--check-processing", action="store_true", help="Check strict Linux setup without launching"
+    )
+    parser.add_argument(
         "--local-summary-dir", type=Path, help="Directory of verified Qwen artifacts"
     )
     args = parser.parse_args()
+    if args.check_processing and args.processing != "strict":
+        parser.error("--check-processing checks the strict profile")
     signal.signal(signal.SIGTERM, signal.default_int_handler)
     children: list[subprocess.Popen[bytes]] = []
     server = None
     api_thread = None
     listener = socket.socket()
     try:
+        from civictrace.infrastructure import processing_runner
+
+        image = ""
+        if args.processing == "strict":
+            try:
+                _, image = processing_runner._preflight()
+            except processing_runner.BoundaryError as exc:
+                raise local_dev.LocalDevError(
+                    f"Strict processing check failed ({exc}). "
+                    "See docs/runbooks/processing-isolation.md for rootless Podman and the "
+                    "immutable CIVICTRACE_PROCESSING_IMAGE setup. The bundled demo also "
+                    "supports --processing synthetic for its generated fixtures."
+                ) from exc
+        if args.check_processing:
+            print(f"Strict processing prerequisites passed for {image}.")
+            return 0
         node = local_dev.web_check()
         if os.name == "nt":
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -105,17 +126,6 @@ def main() -> int:
         listener.bind(("127.0.0.1", 8000))
         listener.listen()
         local_dev.require_free_port(3000)
-        from civictrace.infrastructure import processing_runner
-
-        image = os.environ.get("CIVICTRACE_PROCESSING_IMAGE", "")
-        if args.processing == "strict":
-            try:
-                processing_runner._preflight()
-            except processing_runner.BoundaryError as exc:
-                raise local_dev.LocalDevError(
-                    "Strict processing needs rootless Linux Podman and a pinned appliance. "
-                    "Use --processing synthetic for the bundled fixtures."
-                ) from exc
         local_dev.LOCAL.mkdir(parents=True, exist_ok=True)
         session = Path(tempfile.mkdtemp(prefix="guided-demo-", dir=local_dev.LOCAL))
         print(f"Demo files and logs: {session}", flush=True)
