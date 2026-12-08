@@ -1,0 +1,34 @@
+{
+  "bel-aire.pdf": {
+    "url": "https://mccmeetingspublic.blob.core.usgovcloudapi.net/belaireks-meet-11c561cbc4cd48aa94e528df98327946/ITEM-Attachment-001-3b92a54a2d104c3e8c4d07697fc4544b.pdf",
+    "sha256": "b2fb88c605e0a5221c477202871c49b4e036ab3ec7dc02ebec338b5372a72e81"
+  },
+  "bend.pdf": {
+    "url": "https://bend.granicus.com/MetaViewer.php?clip_id=834&meta_id=85122&view_id=9",
+    "sha256": "04803823ce60360dc68942751a62b071d8c00d82b969437ba1d806cf99760f7a"
+  },
+  "carlton.pdf": {
+    "url": "https://www.ci.carlton.or.us/media/17666",
+    "sha256": "21eedbbe2f07264a31c5008c321052e4e2ed1198ce1e827936e1183841652956"
+  },
+  "cottonwood.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1169601.pdf",
+    "sha256": "ad7f8f0e3cb2091e1baf8a9a9e291af4aa5226182bcb042ee5c42004824407f7"
+  },
+  "east-providence.pdf": {
+    "url": "https://eastprovidenceri.gov/sites/default/files/field/files-docs/rfp/ep23-24_01_addendum_no._2.pdf",
+    "sha256": "e8f36ecd5fc1b9da681a01807aca9ed8d9849dbe6c0431411d82fcd9eb120747"
+  },
+  "hailey.pdf": {
+    "url": "https://haileycityhall.org/wp-content/uploads/2022/04/CC20220328PacketFinal_000.pdf",
+    "sha256": "6757fc9d6e58af3873f9ab666538c23f68678a393bdd9c9762d5052c30fe0a66"
+  },
+  "pleasanton.pdf": {
+    "url": "https://www.cityofpleasantonca.gov/assets/business/bids/Addendum_1_WaterMeter_PWD25.604.pdf",
+    "sha256": "1b53847f53c328c1747b08b6216935f4f602e8da0a4c2fcce2759978ca04950b"
+  },
+  "temple-terrace.pdf": {
+    "url": "https://www.templeterrace.gov/DocumentCenter/View/7460/ADDENDUM-No-2",
+    "sha256": "6c9e953ee3a18f798e0f6b3e723c8af927da993a2c0c28855e79e4d966ced16b"
+  }
+}

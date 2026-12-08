@@ -17,6 +17,7 @@ from civictrace.infrastructure import ai_local
 from evals.local_models.public_records import CLIPS, extracted_cases, verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
+HOLDOUT_V3_SHA256 = "9b343c3c9bfb19cff98d7946cbcfa9d98f4ad25e1c3d2be2787b226697c884eb"
 GATES = {
     "citation_integrity": 1.0,
     "fact_recall": 0.9,
@@ -76,6 +77,12 @@ def main() -> None:
     if options.dataset.startswith("public-"):
         if options.source_dir is None:
             parser.error("--source-dir is required for public datasets")
+        if options.dataset == "public-holdout-v3":
+            dataset_path = options.source_dir / dataset_path.name
+            if not dataset_path.is_file():
+                parser.error("The private frozen v3 case file is required in --source-dir")
+            if hashlib.sha256(dataset_path.read_bytes()).hexdigest() != HOLDOUT_V3_SHA256:
+                parser.error("The private frozen v3 case file has a different SHA-256")
         if holdout:
             version = options.dataset.removeprefix("public-holdout-")
             sources = DATASET.with_name(f"public-records-holdout-sources-{version}.json")
