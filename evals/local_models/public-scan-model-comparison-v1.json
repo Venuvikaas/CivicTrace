@@ -1,0 +1,514 @@
+{
+  "name": "public-scan-model-comparison-v1",
+  "raster_dpi": 200,
+  "baseline_image": "sha256:4a5a6319b1d14e773771eb29327ea35b459f3ef3dcdd7edf2b5a66f2fd679259",
+  "candidate": {
+    "runtime": "Docling + RapidOCR (ONNX) + TableFormer accurate",
+    "docling": "2.156.0",
+    "rapidocr": "3.10.0",
+    "onnxruntime": "1.32.0",
+    "cpu_threads": 1
+  },
+  "pages": [
+    {
+      "file": "arlington.pdf",
+      "page": 1,
+      "kind": "rasterized_digital_bid_tab",
+      "url": "https://www.arlingtontx.gov/files/assets/city/v/2/finance/documents/purchasing/bidding-amp-procurement/procurement-related-documents/water-utilities/bid-tabulations-2023/2022-water-and-sanitary-sewer-improvements-bid-tabulation.pdf",
+      "sha256": "f73d3ad443d657f4744c3523c77658ec853808b0f22a5b0e211465b6e4e95579",
+      "fields": [
+        {
+          "id": "crushed-stone-quantity",
+          "expected": "500",
+          "box": [
+            545.71,
+            311.43,
+            575.71,
+            322.14
+          ],
+          "row": {
+            "expected": "202",
+            "box": [
+              51.43,
+              311.43,
+              81.43,
+              322.86
+            ]
+          },
+          "column": {
+            "expected": "QTY",
+            "box": [
+              546.43,
+              280.71,
+              575.0,
+              296.43
+            ]
+          }
+        },
+        {
+          "id": "crushed-stone-syb-total",
+          "expected": "12500.00",
+          "box": [
+            682.14,
+            311.43,
+            750.0,
+            322.14
+          ],
+          "row": {
+            "expected": "202",
+            "box": [
+              51.43,
+              311.43,
+              81.43,
+              322.86
+            ]
+          },
+          "column": {
+            "expected": "TOTAL COST",
+            "box": [
+              682.14,
+              280.0,
+              750.0,
+              295.71
+            ]
+          }
+        },
+        {
+          "id": "curb-quantity",
+          "expected": "10000",
+          "box": [
+            545.71,
+            462.86,
+            575.0,
+            472.86
+          ],
+          "row": {
+            "expected": "214",
+            "box": [
+              51.43,
+              462.14,
+              81.43,
+              473.57
+            ]
+          },
+          "column": {
+            "expected": "QTY",
+            "box": [
+              546.43,
+              280.71,
+              575.0,
+              296.43
+            ]
+          }
+        },
+        {
+          "id": "curb-unit",
+          "expected": "LF",
+          "box": [
+            576.43,
+            462.86,
+            619.29,
+            472.86
+          ],
+          "row": {
+            "expected": "214",
+            "box": [
+              51.43,
+              462.14,
+              81.43,
+              473.57
+            ]
+          },
+          "column": {
+            "expected": "UNITS",
+            "box": [
+              576.43,
+              280.71,
+              619.29,
+              295.71
+            ]
+          }
+        },
+        {
+          "id": "eight-inch-water-line-quantity",
+          "expected": "5800",
+          "box": [
+            546.43,
+            617.86,
+            575.0,
+            627.86
+          ],
+          "row": {
+            "expected": "303",
+            "box": [
+              50.71,
+              617.86,
+              81.43,
+              627.86
+            ]
+          },
+          "column": {
+            "expected": "QTY",
+            "box": [
+              546.43,
+              577.86,
+              575.0,
+              590.71
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "file": "canby.pdf",
+      "page": 18,
+      "kind": "rasterized_digital_bid_tab",
+      "url": "https://www.canbyoregon.gov/sites/default/files/fileattachments/city_council/meeting/packets/29167/2-19-2025_cc_packet.pdf",
+      "sha256": "f4cdb06ea809f396c67e3c948e3d9b54477e9c5a6f0b3aef27ab060b9b0800fb",
+      "fields": [
+        {
+          "id": "storm-pipe-quantity",
+          "expected": "2480",
+          "box": [
+            411.43,
+            165.71,
+            441.43,
+            175.71
+          ],
+          "row": {
+            "expected": "27",
+            "box": [
+              18.57,
+              165.71,
+              41.43,
+              186.43
+            ]
+          },
+          "column": {
+            "expected": "Units",
+            "box": [
+              411.43,
+              142.14,
+              464.29,
+              155.0
+            ]
+          }
+        },
+        {
+          "id": "storm-pipe-western-unit-price",
+          "expected": "60.00",
+          "box": [
+            541.43,
+            165.71,
+            615.71,
+            175.71
+          ],
+          "row": {
+            "expected": "27",
+            "box": [
+              18.57,
+              165.71,
+              41.43,
+              186.43
+            ]
+          },
+          "column": {
+            "expected": "Western United",
+            "box": [
+              541.43,
+              54.29,
+              615.0,
+              86.43
+            ]
+          }
+        },
+        {
+          "id": "curb-inlet-western-unit-price",
+          "expected": "2000.00",
+          "box": [
+            541.43,
+            251.43,
+            615.71,
+            262.14
+          ],
+          "row": {
+            "expected": "31",
+            "box": [
+              18.57,
+              251.43,
+              41.43,
+              272.14
+            ]
+          },
+          "column": {
+            "expected": "Western United",
+            "box": [
+              541.43,
+              54.29,
+              615.0,
+              86.43
+            ]
+          }
+        },
+        {
+          "id": "curb-inlet-quantity",
+          "expected": "19",
+          "box": [
+            411.43,
+            251.43,
+            441.43,
+            262.14
+          ],
+          "row": {
+            "expected": "31",
+            "box": [
+              18.57,
+              251.43,
+              41.43,
+              272.14
+            ]
+          },
+          "column": {
+            "expected": "Units",
+            "box": [
+              411.43,
+              142.14,
+              464.29,
+              155.0
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "file": "oxnard.pdf",
+      "page": 1,
+      "kind": "rasterized_digital_bid_tab",
+      "url": "https://www.oxnard.gov/wp-content/uploads/PW-24-14-Bid-Tabulation-Plan-Room.pdf",
+      "sha256": "eb03e31b8b7a00685499b81efdc6aac1ef9c7615e962ac0c3c947b4617d6643c",
+      "fields": [
+        {
+          "id": "concrete-removal-quantity",
+          "expected": "2510",
+          "box": [
+            117.0,
+            144.0,
+            139.0,
+            149.0
+          ],
+          "row": {
+            "expected": "6",
+            "box": [
+              23.0,
+              144.0,
+              37.0,
+              150.0
+            ]
+          },
+          "column": {
+            "expected": "ESTIMATED QUANTITY",
+            "box": [
+              115.0,
+              94.0,
+              139.0,
+              109.0
+            ]
+          }
+        },
+        {
+          "id": "water-line-quantity",
+          "expected": "75",
+          "box": [
+            117.0,
+            155.0,
+            139.0,
+            160.0
+          ],
+          "row": {
+            "expected": "8",
+            "box": [
+              23.0,
+              155.0,
+              37.0,
+              161.0
+            ]
+          },
+          "column": {
+            "expected": "ESTIMATED QUANTITY",
+            "box": [
+              115.0,
+              94.0,
+              139.0,
+              109.0
+            ]
+          }
+        },
+        {
+          "id": "sewer-line-quantity",
+          "expected": "150",
+          "box": [
+            117.0,
+            160.0,
+            139.0,
+            166.0
+          ],
+          "row": {
+            "expected": "9",
+            "box": [
+              23.0,
+              160.0,
+              37.0,
+              166.0
+            ]
+          },
+          "column": {
+            "expected": "ESTIMATED QUANTITY",
+            "box": [
+              115.0,
+              94.0,
+              139.0,
+              109.0
+            ]
+          }
+        },
+        {
+          "id": "sewer-line-unit",
+          "expected": "LF",
+          "box": [
+            97.0,
+            160.0,
+            115.0,
+            166.0
+          ],
+          "row": {
+            "expected": "9",
+            "box": [
+              23.0,
+              160.0,
+              37.0,
+              166.0
+            ]
+          },
+          "column": {
+            "expected": "UNIT OF MEASURE",
+            "box": [
+              97.0,
+              94.0,
+              115.0,
+              109.0
+            ]
+          }
+        },
+        {
+          "id": "mobilization-first-bidder-blank-unit-cost",
+          "blank": true,
+          "box": [
+            143.0,
+            110.0,
+            163.0,
+            116.0
+          ]
+        },
+        {
+          "id": "stormwater-first-bidder-blank-unit-cost",
+          "blank": true,
+          "box": [
+            143.0,
+            118.0,
+            163.0,
+            123.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "ledyard.pdf",
+      "page": 1,
+      "kind": "original_scanned_payment_form",
+      "url": "https://doc-storage.ledyardct.gov/rfp/highlands-wwtf-upgrade/invoice-6-rh-white-retainage/1/v1.pdf",
+      "sha256": "c05d62f7fcff1021e46997a2812939c6453601bdb44e023425aea312acec7f15",
+      "fields": [
+        {
+          "id": "original-contract-sum",
+          "expected": "569567.00",
+          "box": [
+            325.0,
+            230.62,
+            381.25,
+            241.88
+          ]
+        },
+        {
+          "id": "total-retainage",
+          "expected": "27295.10",
+          "box": [
+            331.25,
+            348.12,
+            382.5,
+            359.38
+          ]
+        },
+        {
+          "id": "total-earned-less-retainage",
+          "expected": "518606.84",
+          "box": [
+            327.5,
+            368.75,
+            381.25,
+            380.0
+          ]
+        },
+        {
+          "id": "previous-certificates",
+          "expected": "400795.04",
+          "box": [
+            327.5,
+            390.0,
+            381.25,
+            401.25
+          ]
+        },
+        {
+          "id": "current-payment-due",
+          "expected": "117811.80",
+          "box": [
+            328.75,
+            410.62,
+            381.88,
+            421.88
+          ]
+        },
+        {
+          "id": "amount-certified",
+          "expected": "117811.80",
+          "box": [
+            611.88,
+            426.25,
+            670.0,
+            438.75
+          ]
+        },
+        {
+          "id": "contractor-signature",
+          "blank": true,
+          "box": [
+            447.5,
+            296.88,
+            598.75,
+            308.12
+          ]
+        },
+        {
+          "id": "architect-signature",
+          "blank": true,
+          "box": [
+            451.25,
+            483.75,
+            601.25,
+            495.62
+          ]
+        }
+      ]
+    }
+  ]
+}

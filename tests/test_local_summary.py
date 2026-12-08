@@ -226,8 +226,9 @@ def test_fresh_summary_rejects_a_region_with_accepted_correction(
     assert result["output"] == {}
 
 
-def test_model_labels_resolve_to_scoped_handles() -> None:
-    raw = b'{"sentences":[{"text":"ref:01 lists 500 m.","citations":["ref:01"]}]}'
+@pytest.mark.parametrize("label", [b"ref:01", b"Ref:01"])
+def test_model_labels_resolve_to_scoped_handles(label: bytes) -> None:
+    raw = b'{"sentences":[{"text":"' + label + b' lists 500 m.","citations":["ref:01"]}]}'
     result = ai_local._parse(raw, {"ref:01": "ev:actual"})
     assert result["sentences"] == [{"text": "Source 01 lists 500 m.", "citations": ["ev:actual"]}]
     with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
@@ -239,3 +240,136 @@ def test_rejects_partial_or_unmapped_inline_references(inline: str) -> None:
     raw = ('{"sentences":[{"text":"' + inline + ' lists 500 m.","citations":["ref:01"]}]}').encode()
     with pytest.raises(ai_local.LocalSummaryError, match="citation_mismatch"):
         ai_local._parse(raw, {"ref:01": "ev:actual"})
+
+
+@pytest.mark.parametrize("text", ["", " — ", "[blank page]", "[no legible text] [torn lower half]"])
+def test_unusable_selection_abstains_before_inference(
+    text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    result = ai_local.generate(
+        [{"handle": "ev:actual", "source_label": "scan.pdf", "text": text}], Event()
+    )
+    assert result == {"abstain": True}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[line D-4 illegible]",
+        "[no legible text]\nQuantity 67 kg",
+        "[Owner signature blank; engineer signed]",
+        "[The selected owner signature field is blank.]",
+        "[blank page] [Engineer signed the attachment]",
+    ],
+)
+def test_scan_notes_do_not_discard_other_extracted_text(text: str) -> None:
+    assert ai_local._usable_text(text)
+
+
+def test_mixed_selection_retains_substantive_notes_and_original_handles(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    notes = [
+        {"handle": "ev:left", "source_label": "blank.pdf", "text": "[blank page]"},
+        {
+            "handle": "ev:right",
+            "source_label": "signed.pdf",
+            "text": "[Owner signature blank; engineer signed]",
+        },
+    ]
+
+    class PromptCaptured(Exception):
+        pass
+
+    def capture(excerpts: list[dict[str, Any]]) -> bytes:
+        assert excerpts == [{**notes[1], "handle": "ref:02"}]
+        raise PromptCaptured
+
+    monkeypatch.setattr(ai_local, "_prompt", capture)
+    with pytest.raises(PromptCaptured):
+        ai_local.generate(notes, Event())
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["The item was approved for payment.", "On May 6, Application No. 1 was approved."],
+)
+def test_proposed_action_cannot_be_returned_as_approved(status: str) -> None:
+    raw = ('{"sentences":[{"text":"' + status + '","citations":["ref:01"]}]}').encode()
+    with pytest.raises(ai_local.LocalSummaryError, match="status_overstated"):
+        ai_local._parse(raw, {"ref:01": "ev:actual"}, tentative_sources=frozenset({"ref:01"}))
+
+
+def test_qualified_status_preserves_scoped_citation() -> None:
+    raw = (
+        b'{"sentences":[{"text":"The proposal says the item would be paid if it is approved.",'
+        b'"citations":["ref:01"]}]}'
+    )
+    result = ai_local._parse(raw, {"ref:01": "ev:actual"}, tentative_sources=frozenset({"ref:01"}))
+    assert result["sentences"][0]["citations"] == ["ev:actual"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "[The selected bid cell is blank.]",
+        "[The selected base bid field is blank.]",
+        "[The selected unit price entry is blank.]",
+    ],
+)
+def test_blank_value_note_abstains_without_inference(
+    text: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    monkeypatch.setattr(
+        ai_local, "_prompt", lambda *_: pytest.fail("Blank value reached inference")
+    )
+    result = ai_local.generate(
+        [{"handle": "ev:cell", "source_label": "bid.pdf", "text": text}], Event()
+    )
+    assert result == {"abstain": True}
+
+
+def test_scoped_empty_table_cell_abstains_and_cannot_be_accepted(
+    client: TestClient, store_dir: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    workspace, case = _bootstrap(client, A)
+    upload = _upload(client, workspace, case, A, b"item,price\nbolt,\n", "text/csv", "bid.csv", "b")
+    claim_version = _claim(client, workspace, case, A)["versions"][0]["id"]
+    _, cells, _ = _ids(client, workspace, upload["version_id"], A)
+    blank = next(cell for cell in cells if cell["row"] == 1 and cell["col"] == 1)
+    link = client.post(
+        f"/api/v1/claim-versions/{claim_version}/links?workspace_id={workspace}&case_id={case}",
+        json={
+            "source_version_id": upload["version_id"],
+            "target_type": "table_cell",
+            "target_id": blank["id"],
+            "role": "supports",
+        },
+        headers=A,
+    )
+    assert link.status_code == 201, link.text
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    monkeypatch.setattr(ai_local, "_prompt", lambda *_: pytest.fail("Blank cell reached inference"))
+    proposal = _propose(
+        client,
+        workspace,
+        case,
+        A,
+        SUMMARY_OPERATION,
+        {"claim_version_id": claim_version, "link_ids": [link.json()["id"]]},
+        LOCAL_SUMMARY_MODEL,
+    )
+    assert proposal["status"] == "proposed", proposal
+    assert proposal["output"] == {"abstain": True}
+    assert next(iter(proposal["citations"].values()))["target_id"] == blank["id"]
+    accept = client.post(
+        f"/api/v1/ai/proposals/{proposal['id']}/accept?workspace_id={workspace}&case_id={case}",
+        json={"reason": "Checked selection", "extra": {"claim_version_id": claim_version}},
+        headers=A,
+    )
+    assert accept.status_code == 422, accept.text
+    with TestingSession() as session:
+        assert session.query(EvidenceSummary).filter_by(case_id=case).count() == 0

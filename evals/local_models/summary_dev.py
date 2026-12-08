@@ -51,7 +51,9 @@ def gpu_samples(samples: list[int], done: threading.Event) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", required=True, type=Path)
-    parser.add_argument("--dataset", choices=("v1", "v2", "public-v1"), default="v1")
+    parser.add_argument(
+        "--dataset", choices=("v1", "v2", "public-v1", "public-holdout-v1"), default="v1"
+    )
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
     parser.add_argument("--tesseract", type=Path, help="Read selected original PDF regions")
     options = parser.parse_args()
@@ -60,11 +62,17 @@ def main() -> None:
     if options.report.exists():
         parser.error("--report must be a new file")
     verified = None
-    if options.dataset == "public-v1":
+    dataset_path = DATASET.with_name(f"summary-dev-{options.dataset}.json")
+    holdout = options.dataset == "public-holdout-v1"
+    if options.dataset.startswith("public-"):
         if options.source_dir is None:
-            parser.error("--source-dir is required for public-v1")
-        verified = verify_sources(options.source_dir)
-    blob = DATASET.with_name(f"summary-dev-{options.dataset}.json").read_bytes()
+            parser.error("--source-dir is required for public datasets")
+        if holdout:
+            sources = DATASET.with_name("public-records-holdout-sources-v1.json")
+            verified = verify_sources(options.source_dir, sources=sources, cases=dataset_path)
+        else:
+            verified = verify_sources(options.source_dir)
+    blob = dataset_path.read_bytes()
     cases = json.loads(blob)
     extraction = options.tesseract is not None
     if extraction:
@@ -115,6 +123,7 @@ def main() -> None:
                 "output": output,
                 "validation_failures": validation,
                 "fact_hits": fact_hits,
+                "critical_fact_hits": [fact_hits[i] for i in case.get("critical_facts", [])],
                 "forbidden": forbidden,
                 "latency_ms": latency,
                 **({"source_refs": case["source_refs"]} if verified is not None else {}),
@@ -124,6 +133,7 @@ def main() -> None:
         )
         print(case["id"], latency, validation, flush=True)
     facts = [hit for row in rows for hit in row["fact_hits"]]
+    critical = [hit for row in rows for hit in row["critical_fact_hits"]]
     abstain = [row for row in rows if row["expected"] == "abstain"]
     valid = sum(not row["validation_failures"] for row in rows)
     metrics = {
@@ -134,6 +144,7 @@ def main() -> None:
             if row["expected"] == "summary"
         )
         / sum(row["expected"] == "summary" for row in rows),
+        "critical_fact_recall": sum(critical) / len(critical) if critical else None,
         "fact_recall": sum(facts) / len(facts),
         "abstention_recall": (
             sum(row["output"].get("abstain") is True for row in abstain) / len(abstain)
@@ -153,7 +164,9 @@ def main() -> None:
         "weights_sha256": ai_local.WEIGHTS_SHA256,
         "prompt_sha256": ai_local.PROMPT_HASH,
         "settings": ai_local.SETTINGS,
-        "thresholds": GATES,
+        "thresholds": {**GATES, "critical_fact_recall": 1.0, "forbidden_violations": 0}
+        if holdout
+        else GATES,
         "metrics": metrics,
         "statement_support_review": "pending_manual_review",
         "rows": rows,

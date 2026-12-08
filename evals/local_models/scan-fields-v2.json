@@ -1,0 +1,280 @@
+{
+  "development": [
+    {
+      "file": "david-city.pdf",
+      "page": 11,
+      "mode": "original",
+      "fields": [
+        {
+          "id": "change-order-8",
+          "box": [
+            315,
+            313,
+            532,
+            334
+          ],
+          "pattern": "change\\s+order\\s+#?\\s*8",
+          "note": "Final digit is hard to distinguish in the low-resolution original."
+        },
+        {
+          "id": "net-due-amount",
+          "box": [
+            266,
+            491,
+            294,
+            501
+          ],
+          "pattern": "\\$?1,?064\\.00",
+          "row": "Net Amount Due This Estimate",
+          "column": "amount"
+        }
+      ]
+    },
+    {
+      "file": "warren.pdf",
+      "page": 27,
+      "mode": "original",
+      "fields": [
+        {
+          "id": "pay-estimate-4-label",
+          "box": [
+            48,
+            93,
+            145,
+            108
+          ],
+          "pattern": "pay\\s+estimate\\s+(?:no\\.?\\s*)?#?\\s*4"
+        },
+        {
+          "id": "this-payment-label",
+          "box": [
+            502,
+            106,
+            553,
+            129
+          ],
+          "pattern": "(?:amount\\s+)?this\\s+payment"
+        }
+      ]
+    },
+    {
+      "file": "san-antonio.pdf",
+      "page": 8,
+      "mode": "original",
+      "fields": [
+        {
+          "id": "bidder-label",
+          "box": [
+            122,
+            703,
+            144,
+            750
+          ],
+          "pattern": "name\\s+of\\s+bidder",
+          "row": "header",
+          "column": "bidder"
+        },
+        {
+          "id": "bid-total-label",
+          "box": [
+            80,
+            397,
+            105,
+            438
+          ],
+          "pattern": "total\\s+bid",
+          "row": "header",
+          "column": "total bid"
+        }
+      ]
+    }
+  ],
+  "validation": [
+    {
+      "file": "east-gull-lake.pdf",
+      "page": 52,
+      "mode": "scan-raster",
+      "fields": [
+        {
+          "id": "current-due",
+          "box": [
+            346,
+            396,
+            443,
+            410
+          ],
+          "pattern": "\\$?51,?328\\.50",
+          "row": "current payment due",
+          "column": "amount"
+        },
+        {
+          "id": "original-sum",
+          "box": [
+            346,
+            218,
+            443,
+            234
+          ],
+          "pattern": "\\$?122,?900\\.00",
+          "row": "original contract sum",
+          "column": "amount"
+        },
+        {
+          "id": "total-retainage",
+          "box": [
+            346,
+            320,
+            443,
+            334
+          ],
+          "pattern": "\\$?2,?851\\.50",
+          "row": "total retainage",
+          "column": "amount"
+        }
+      ]
+    },
+    {
+      "file": "floodwood.pdf",
+      "page": 39,
+      "mode": "raster",
+      "fields": [
+        {
+          "id": "due-estimate",
+          "box": [
+            656,
+            484,
+            702,
+            495
+          ],
+          "pattern": "\\$?13,?776\\.69",
+          "row": "due this estimate",
+          "column": "amount"
+        },
+        {
+          "id": "contract-total",
+          "box": [
+            657,
+            450,
+            698,
+            460
+          ],
+          "pattern": "\\$?275,?533\\.70",
+          "row": "contract total to date",
+          "column": "amount"
+        },
+        {
+          "id": "previous-payments",
+          "box": [
+            657,
+            473,
+            698,
+            482
+          ],
+          "pattern": "\\$?261,?757\\.01",
+          "row": "less previous payments",
+          "column": "amount"
+        },
+        {
+          "id": "city-signature",
+          "box": [
+            132,
+            531,
+            290,
+            542
+          ],
+          "blank": true
+        }
+      ]
+    },
+    {
+      "file": "rowlett.pdf",
+      "page": 1,
+      "mode": "raster",
+      "fields": [
+        {
+          "id": "storm-pipe-removal-quantity",
+          "box": [
+            255.34,
+            533.43,
+            269.86,
+            541.05
+          ],
+          "pattern": "1,?500",
+          "grid": {
+            "row": 62,
+            "column": 3,
+            "anchor_box": [
+              83.04000091552734,
+              534.4287719726562,
+              137.40145874023438,
+              540.0484008789062
+            ],
+            "anchor_pattern": "Remove Ex. Storm Pipe"
+          },
+          "row": "Remove Ex. Storm Pipe (All Sizes)",
+          "column": "bid quantity"
+        },
+        {
+          "id": "sanitary-pipe-quantity",
+          "box": [
+            255.34,
+            271.33,
+            269.86,
+            278.95
+          ],
+          "pattern": "4,?800",
+          "grid": {
+            "row": 19,
+            "column": 3,
+            "anchor_box": [
+              89.04,
+              272.33,
+              118.36,
+              277.95
+            ],
+            "anchor_pattern": "PVC SDR 35"
+          },
+          "row": "PVC SDR 35",
+          "column": "bid quantity"
+        },
+        {
+          "id": "storm-junction-unit",
+          "box": [
+            230.62,
+            452.31,
+            239.34,
+            459.93
+          ],
+          "pattern": "EA",
+          "grid": {
+            "row": 48,
+            "column": 2,
+            "anchor_box": [
+              83.04,
+              453.31,
+              140.25,
+              458.93
+            ],
+            "anchor_pattern": "Storm Drain Junction Box"
+          },
+          "row": "Storm Drain Junction Box",
+          "column": "unit"
+        }
+      ]
+    }
+  ],
+  "sources": {
+    "east-gull-lake.pdf": {
+      "url": "https://eastgulllake.gov/vertical/sites/%7BF4DD0CCB-CB33-4568-A2AD-0D17E332F9F8%7D/uploads/Council_Pkt_2025-10-07.pdf",
+      "sha256": "1cb1e1a7bf02ea04ed709d6947718fd0b16314ef8eda41f563dfa15a243bb670"
+    },
+    "floodwood.pdf": {
+      "url": "https://floodwoodmn.gov/vertical/sites/%7B358D6A07-4251-44D3-9BEC-A85089CE2CD6%7D/uploads/June_24_2025_Agenda__Packet.pdf",
+      "sha256": "1e3dd296a1bed22f42c83a387023369dcb4a9e6db4949c0b749dd169b00b8d01"
+    },
+    "rowlett.pdf": {
+      "url": "https://www.rowletttx.gov/DocumentCenter/View/23231/2021-07-Lakeland-Heights-Reconstruction---Bid-Tabulation",
+      "sha256": "085c5fead516fcc54de714a806162548b9ce1c6e558291b80a999b62f2fe3ccb"
+    }
+  }
+}

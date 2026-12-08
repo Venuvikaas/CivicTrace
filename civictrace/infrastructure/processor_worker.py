@@ -16,10 +16,12 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from civictrace.infrastructure.processing_contract import (  # noqa:E402
+    MAX_CELLS,
     MAX_PAGES,
     MAX_PIXELS,
     MAX_REQUEST,
     MAX_RESULT,
+    MAX_TEXT,
     BoundaryError,
     Observations,
     Request,
@@ -89,9 +91,10 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
     detected = sniff(content)
     if detected.detected_mime != mime:
         raise BoundaryError("unsupported_type")
-    os.environ["CIVICTRACE_OCR"] = "heuristic"  # Offline only; absent OCR is explicit.
+    os.environ["CIVICTRACE_OCR"] = "heuristic"  # Preserve the synthetic extraction profile.
     diagnostics: list[dict[str, Any]] = []
     image_dimensions: tuple[int, int] | None = None
+    pixmap = None
     if mime.startswith("image/") and strict:
         pixmap = engine.fitz.Pixmap(content)
         if pixmap.width * pixmap.height > MAX_PIXELS or max(pixmap.width, pixmap.height) > 20_000:
@@ -116,10 +119,19 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
     if image_dimensions:
         pages[0].width_pt = image_dimensions[0] * 72.0 / 96.0
         pages[0].height_pt = image_dimensions[1] * 72.0 / 96.0
-    spans = engine.native_text_spans(content, pages)
-    classified = engine.classify_document(spans, mime)
+    spans = engine.native_text_spans(content, pages, synthetic_fallback=not strict)
     unavailable: list[str] = []
-    if classified["needs_ocr"] and mime != "text/csv":
+    ocr_engine = "heuristic-unavailable"
+    scan_tables: list[dict[str, Any]] = []
+    if strict and (mime == "application/pdf" or pixmap is not None):
+        from civictrace.infrastructure.scan_ocr import extract_scan_text
+
+        ocr, diags, scan_tables, ocr_engine = extract_scan_text(content, mime, pages, spans, pixmap)
+        spans.extend(ocr)
+        diagnostics.extend(diags)
+        if any(d["code"] in {"ocr_unavailable", "unreadable_page"} for d in diags):
+            unavailable.append("ocr")
+    elif mime != "text/csv" and engine.classify_document(spans, mime)["needs_ocr"]:
         diagnostics.append({"code": "ocr_required", "page_index": 0})
         ocr, diags = engine.ocr_spans(content, pages)
         spans.extend(ocr)
@@ -128,6 +140,26 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             diagnostics.append({"code": "ocr_unavailable", "page_index": 0})
             unavailable.append("ocr")
     tables, diags = engine.extract_tables(content, pages)
+    if scan_tables:
+        native_table_pages = {table["page_index"] for table in tables}
+        existing_cells = [cell for table in tables for cell in table["cells"]]
+        cells_left = MAX_CELLS - len(existing_cells)
+        text_left = (
+            MAX_TEXT
+            - sum(len(span["raw"]) + len(span["normalized"]) for span in spans)
+            - sum(len(cell["raw_value"]) + len(cell["normalized_value"]) for cell in existing_cells)
+        )
+        for table in scan_tables:
+            if table["page_index"] in native_table_pages:
+                continue
+            scan_cells = table["cells"]
+            characters = sum(len(c["raw_value"]) + len(c["normalized_value"]) for c in scan_cells)
+            if len(tables) >= MAX_PAGES or len(scan_cells) > cells_left or characters > text_left:
+                diagnostics.append({"code": "damaged_table", "page_index": table["page_index"]})
+                continue
+            tables.append(table)
+            cells_left -= len(scan_cells)
+            text_left -= characters
     diagnostics.extend(diags)
     images, _ = engine.extract_images(content, pages, mime)
     if image_dimensions and images:
@@ -183,7 +215,7 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
         "processors": {
             "pymupdf": importlib.metadata.version("pymupdf"),
             "pymupdf_layout": "disabled",
-            "ocr": "heuristic-unavailable",
+            "ocr": ocr_engine,
             "isolation": "rootless-podman" if strict else "UNCONFINED-SYNTHETIC-ONLY",
         },
     }
@@ -224,6 +256,7 @@ def main() -> None:
     try:
         if strict:
             _strict_startup()
+            os.environ["OMP_THREAD_LIMIT"] = "1"
         processor_sys: Any = sys
         processor_sys._civictrace_processor = True
         request = Request.model_validate(

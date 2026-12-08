@@ -620,7 +620,7 @@ def _bind_summary_excerpts(
     session: Session, ctx: ActorContext, excerpts: list[dict[str, Any]]
 ) -> None:
     for excerpt in excerpts:
-        if excerpt["target_type"] not in ("region", "table_cell") or not excerpt["text"].strip():
+        if excerpt["target_type"] not in ("region", "table_cell"):
             raise AIError("invalid_input", "Select extracted text regions or table cells")
         try:
             resolved = resolve_target(

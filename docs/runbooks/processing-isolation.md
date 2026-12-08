@@ -29,7 +29,7 @@ export CIVICTRACE_PROCESSING_ISOLATION=strict
 python -B scripts/verify_processing_isolation.py
 ```
 
-The Containerfile pins Python 3.12.10, PyMuPDF 2.1 and Pydantic 2.14.1. The repaired
+The Containerfile pins Python 3.12.16, PyMuPDF 2.1 and Pydantic 2.14.1. The repaired
 WSL2 build and actual strict gate were executed; optional ONNX layout inference is
 explicitly disabled and recorded in processor provenance. Code readability is
 independent of the checkout umask. Independent dependency/kernel security review
@@ -37,6 +37,16 @@ remains open; exact identities and observed controls are in the measured record.
 The base tag is not a production image attestation; review/pin the resulting image,
 SBOM, base digest, patches and native libraries before deployment. Jobs never build,
 pull images, install dependencies, download model weights or select executables.
+
+The scan OCR candidate packages checksum-verified English Tesseract language
+data for PyMuPDF's bundled engine. The strict worker uses page-level OCR for
+raster-only PDFs, raster images, and pages with sparse native text over a
+large image. It starts up to four OCR pages per request within a ten-second
+page-start window and caps working rasters at 10 million pixels. The existing
+hard container deadline and resource controls still apply. When OCR is
+unavailable, skipped, or yields no usable text, the result records a
+page-level diagnostic and the processing run becomes partial. OCR observations
+require visual verification. See the [candidate evidence](../verification/scan-ocr-and-blank-fields.md).
 
 The gate refuses missing/unsupported runtime/image configuration before pytest.
 Calling pytest directly without an explicitly selected actual runtime skips Linux

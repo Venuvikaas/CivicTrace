@@ -234,7 +234,9 @@ def render_pages(content: bytes, mime: str) -> list[ExtractedPage]:
     raise ValueError(f"unsupported_type: {mime}")
 
 
-def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[str, Any]]:
+def native_text_spans(
+    content: bytes, pages: list[ExtractedPage], *, synthetic_fallback: bool = True
+) -> list[dict[str, Any]]:
     _require_processor()
     spans: list[dict[str, Any]] = []
 
@@ -242,7 +244,9 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
         try:
             doc = fitz.open(stream=content, filetype="pdf")
             for page_num, page in enumerate(doc):
-                text_dict = page.get_text("dict")
+                text_dict = page.get_text(
+                    "dict", flags=fitz.TEXTFLAGS_DICT & ~fitz.TEXT_PRESERVE_IMAGES
+                )
                 rotation_matrix = _page_rotation_matrix(page)
                 order = 0
                 for block in text_dict.get("blocks", []):
@@ -268,14 +272,18 @@ def native_text_spans(content: bytes, pages: list[ExtractedPage]) -> list[dict[s
                             )
                             order += 1
             doc.close()
-            if spans:
+            if spans or not synthetic_fallback:
                 return spans
             # PyMuPDF opened the document but found no text spans
             # (degenerate/hand-built PDFs, text-less scans): fall through to
             # the deterministic heuristic fallback below so the same document
             # behaves identically with and without PyMuPDF installed.
         except Exception:
+            if not synthetic_fallback:
+                raise
             log.debug("pymupdf span extraction failed; using heuristic spans", exc_info=True)
+    if not synthetic_fallback:
+        return spans
 
     if content.startswith(b"%PDF-"):
         try:
