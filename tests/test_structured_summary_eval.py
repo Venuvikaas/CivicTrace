@@ -64,3 +64,85 @@ def test_isolated_blank_abstains() -> None:
         {"abstain": True},
         {"facts": []},
     )
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("Tender due: Rescheduled.", "September 12, 2027 at 10:30 a.m."),
+        ("Retention amount: No Change.", "$48,900.00"),
+        ("Bid closing: Extended.", "2027-09-15, 15:30"),
+    ],
+)
+def test_labeled_value_stays_in_one_source_unit(field: str, value: str) -> None:
+    selection = f"Read the addendum. {field} {value}"
+    spans = _spans([evidence(selection)])
+    assert len(spans) == 2
+    linked_field = spans["s02"]
+    assert linked_field.text == f"{field} {value}"
+    assert selection[linked_field.start : linked_field.end] == linked_field.text
+
+
+def test_unrelated_prose_and_separate_sources_do_not_bind() -> None:
+    spans = _spans(
+        [
+            evidence("Reference: No change. The amount may change."),
+            {"handle": "ev:two", "source_label": "other.pdf", "text": "$250.00"},
+        ]
+    )
+    assert [span.text for span in spans.values()] == [
+        "Reference: No change.",
+        "The amount may change.",
+        "$250.00",
+    ]
+
+
+def test_listed_milestones_keep_each_value_and_citation() -> None:
+    text = (
+        "The amended price is $642,800.00. "
+        "The revised substantial completion date after approved extensions is March 8, 2028. "
+        "Readiness for final payment is March 29, 2028."
+    )
+    output, audit = all_spans([evidence(text)])
+    price, finish, payment = output["sentences"]
+    assert "$642,800.00" in price["text"]
+    assert "after approved extensions" in finish["text"]
+    assert "for the work to be substantially completed: March 8, 2028" in finish["text"]
+    assert "Readiness for final payment is March 29, 2028" in payment["text"]
+    assert all(sentence["citations"] == ["ev:one"] for sentence in (price, finish, payment))
+    source_span = audit["facts"][1]
+    assert "substantial completion date" in text[source_span["start"] : source_span["end"]]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The actual substantial completion date was March 8, 2028.",
+        "The listed final completion date was March 8, 2028.",
+        "The listed final completion date after extensions was March 8, 2028.",
+        "The contractor completed the work on March 8.",
+        "Construction finished on March 8.",
+        "The work was substantially completed yesterday.",
+        "The substantial completion date was March 8, 2028.",
+        "The work was completed ahead of the scheduled date.",
+        "Schedule update: The work was finished early.",
+        "The listed substantial completion date was confirmed after the work was completed.",
+    ],
+)
+def test_ambiguous_or_actual_work_status_remains_blocked(text: str) -> None:
+    with pytest.raises(LocalSummaryError, match="unsafe_selected_span"):
+        all_spans([evidence(text)])
+
+
+def test_excludes_actual_work_distractor_without_losing_independent_price() -> None:
+    result, audit = all_spans(
+        [evidence("The project price is $42,580. The contractor completed the work on March 8.")]
+    )
+    assert len(result["sentences"]) == 1
+    assert "$42,580" in result["sentences"][0]["text"]
+    assert [fact["id"] for fact in audit["facts"]] == ["s01"]
+
+
+def test_reported_payment_basis_is_distinct_from_a_claim_the_project_finished() -> None:
+    result, _ = all_spans([evidence("Value of work completed to date: $5,600.")])
+    assert "$5,600" in result["sentences"][0]["text"]
