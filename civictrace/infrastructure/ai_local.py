@@ -242,11 +242,13 @@ def _prompt(excerpts: list[dict[str, Any]]) -> bytes:
     return _chat_prompt(SYSTEM, passages)
 
 
-def _chat_prompt(system: str, payload: list[dict[str, Any]]) -> bytes:
+def _chat_prompt(
+    system: str, payload: list[dict[str, Any]], *, byte_limit: int = MAX_EVIDENCE_BYTES
+) -> bytes:
     evidence = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Prevent source strings from introducing a Qwen control token.
     evidence = evidence.replace("<", r"\u003c")
-    if len(evidence.encode()) > MAX_EVIDENCE_BYTES:
+    if len(evidence.encode()) > byte_limit:
         raise LocalSummaryError("too_much_evidence")
     return (
         f"<|im_start|>system\n{system}<|im_end|>\n"
@@ -358,7 +360,9 @@ def _blank_selection(excerpts: list[dict[str, Any]]) -> bool:
     )
 
 
-def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]:
+def generate(
+    excerpts: list[dict[str, Any]], cancelled: Event, *, review_question: str = ""
+) -> dict[str, Any]:
     model = artifacts()
     if cancelled.is_set():
         raise LocalSummaryError("model_cancelled")
@@ -379,11 +383,24 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         if _TENTATIVE_SOURCE.search(excerpt["source_label"])
         or _TENTATIVE_SOURCE.search(excerpt["text"])
     )
-    raw = _complete(model, _prompt(passages), _output_schema(passages), cancelled)
+    prompt = _prompt(passages)
+    if review_question:
+        prompt = _chat_prompt(
+            SYSTEM + " Focus on the review question and keep source qualifications.",
+            [{"review_question": review_question}, *passages],
+        )
+    raw = _complete(model, prompt, _output_schema(passages), cancelled)
     return _parse(raw, references, tentative_sources=tentative_sources)
 
 
-def _complete(model: Artifacts, prompt: bytes, schema: str, cancelled: Event) -> bytes:
+def _complete(
+    model: Artifacts,
+    prompt: bytes,
+    schema: str,
+    cancelled: Event,
+    *,
+    gpu_layers: str | None = None,
+) -> bytes:
     import fcntl
 
     options = [
@@ -410,7 +427,7 @@ def _complete(model: Artifacts, prompt: bytes, schema: str, cancelled: Event) ->
         "--seed",
         str(SETTINGS["seed"]),
         "--gpu-layers",
-        str(SETTINGS["gpu_layers"]),
+        str(SETTINGS["gpu_layers"]) if gpu_layers is None else gpu_layers,
         "--threads",
         str(SETTINGS["threads"]),
         "--json-schema",

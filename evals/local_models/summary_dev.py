@@ -14,7 +14,7 @@ from pathlib import Path
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
 from civictrace.infrastructure import ai_local
-from evals.local_models import structured_summary
+from evals.local_models import grounded_summary, structured_summary
 from evals.local_models.public_records import CLIPS, extracted_cases, verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
@@ -93,12 +93,21 @@ def main() -> None:
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
     parser.add_argument(
         "--prompt",
-        choices=("application", "coverage-v4", structured_summary.VERSION, "all-source-spans"),
+        choices=(
+            "application",
+            "coverage-v4",
+            structured_summary.VERSION,
+            "all-source-spans",
+            grounded_summary.VERSION,
+        ),
         default="application",
         help="Use the configured application prompt or the offline coverage experiment",
     )
     parser.add_argument("--tesseract", type=Path, help="Read selected original PDF regions")
+    parser.add_argument("--qwen8b-weights", type=Path, help="Evaluate the pinned local 8B artifact")
     options = parser.parse_args()
+    if options.qwen8b_weights and options.prompt != grounded_summary.VERSION:
+        parser.error("--qwen8b-weights requires the grounded facts prototype")
     if options.tesseract is not None and options.dataset != "public-v1":
         parser.error("--tesseract is supported for public-v1 only")
     if options.report.exists():
@@ -134,6 +143,7 @@ def main() -> None:
         ai_local.PROMPT_VERSION = "local-summary-v4"
         ai_local.PROMPT_HASH = hashlib.sha256(COVERAGE_V4_SYSTEM.encode()).hexdigest()
     structured = options.prompt == structured_summary.VERSION
+    grounded = options.prompt == grounded_summary.VERSION
     all_spans = options.prompt == "all-source-spans"
     rows = []
     for case in cases:
@@ -152,12 +162,21 @@ def main() -> None:
         started = time.perf_counter()
         audit = None
         try:
-            if structured:
+            if grounded:
+                output, audit = grounded_summary.generate(
+                    excerpts,
+                    case.get("review_question", ""),
+                    done,
+                    alternate_weights=options.qwen8b_weights,
+                )
+            elif structured:
                 output, audit = structured_summary.generate(excerpts, done)
             elif all_spans:
                 output, audit = structured_summary.all_spans(excerpts)
             else:
-                output = ai_local.generate(excerpts, done)
+                output = ai_local.generate(
+                    excerpts, done, review_question=case.get("review_question", "")
+                )
             validation = validate_output(SUMMARY_OPERATION, output, excerpts)
         except ai_local.LocalSummaryError as exc:
             output, validation = {}, [str(exc)]
@@ -192,7 +211,19 @@ def main() -> None:
                 "critical_fact_hits": [fact_hits[i] for i in case.get("critical_facts", [])],
                 "forbidden": forbidden,
                 "latency_ms": latency,
-                **({"source_spans": audit["facts"]} if audit is not None else {}),
+                **(
+                    {
+                        "source_spans": audit["facts"],
+                        "rejected_proposals": audit.get("rejected", []),
+                    }
+                    if audit is not None
+                    else {}
+                ),
+                **(
+                    {"review_question": case["review_question"]}
+                    if "review_question" in case
+                    else {}
+                ),
                 **({"source_refs": case["source_refs"]} if verified is not None else {}),
                 "gpu_first_mib": samples[0] if samples else None,
                 "gpu_peak_mib": max(samples) if samples else None,
@@ -232,19 +263,43 @@ def main() -> None:
         "dataset_sha256": hashlib.sha256(blob).hexdigest(),
         "input_mode": "selected_pdf_regions" if extraction else "reference_text",
         **({"clips_sha256": hashlib.sha256(CLIPS.read_bytes()).hexdigest()} if extraction else {}),
-        "model": None if all_spans else LOCAL_SUMMARY_MODEL,
-        "revision": None if all_spans else ai_local.MODEL_REVISION,
+        "model": "qwen3-8b-q4-k-m"
+        if options.qwen8b_weights
+        else None
+        if all_spans
+        else LOCAL_SUMMARY_MODEL,
+        "revision": grounded_summary.QWEN8B_REVISION
+        if options.qwen8b_weights
+        else None
+        if all_spans
+        else ai_local.MODEL_REVISION,
         "runtime": "source-span-copy" if all_spans else ai_local.RUNTIME,
-        "weights_sha256": None if all_spans else ai_local.WEIGHTS_SHA256,
-        "prompt_version": options.prompt if structured or all_spans else ai_local.PROMPT_VERSION,
+        "weights_sha256": grounded_summary.QWEN8B_SHA256
+        if options.qwen8b_weights
+        else None
+        if all_spans
+        else ai_local.WEIGHTS_SHA256,
+        "prompt_version": options.prompt
+        if structured or all_spans or grounded
+        else ai_local.PROMPT_VERSION,
         "prompt_sha256": (
             None
             if all_spans
             else structured_summary.PROMPT_HASH
             if structured
+            else grounded_summary.PROMPT_HASH
+            if grounded
             else ai_local.PROMPT_HASH
         ),
-        "settings": {} if all_spans else ai_local.SETTINGS,
+        "settings": {
+            **ai_local.SETTINGS,
+            "gpu_layers": grounded_summary.QWEN8B_LAYERS,
+            "thinking": False,
+        }
+        if options.qwen8b_weights
+        else {}
+        if all_spans
+        else ai_local.SETTINGS,
         "thresholds": {**GATES, "critical_fact_recall": 1.0, "forbidden_violations": 0}
         if holdout
         else GATES,
