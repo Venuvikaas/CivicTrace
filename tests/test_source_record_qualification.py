@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import pymupdf
 import pytest
 from pydantic import ValidationError
 
-from evals.local_models.record_layout import aligned_records
+from evals.local_models.record_layout import aligned_records, native_records
 from evals.local_models.record_qualification import Input, render_records, validate_record_output
 from evals.local_models.record_raster import _connected_slots
 from evals.local_models.record_summary import BindingError, Box
@@ -157,3 +158,99 @@ def test_raster_keeps_disconnected_cells_in_separate_grids() -> None:
     first = [(0, 0, 0, 0, 20, 20), (0, 1, 20, 0, 40, 20)]
     second = [(2, 0, 0, 40, 20, 60), (2, 1, 20, 40, 40, 60)]
     assert _connected_slots([*first, *second]) == [first, second]
+
+
+def test_native_passage_keeps_condition_and_leaves_unrelated_sentence_selectable() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=400, height=200)
+        page.insert_text(
+            (20, 30),
+            "The owner may renew only if the fee is paid. The clerk publishes a notice.",
+        )
+        clip = Clip("a" * 64, 1, 0, (0, 0, 400, 200))
+        distinct = [item for item in native_records(page, clip) if item.kind == "passage"]
+        assert [item.text for item in distinct] == [
+            "The owner may renew only if the fee is paid.",
+            "The clerk publishes a notice.",
+        ]
+        assert distinct[0].citations[0].box[2] <= distinct[1].citations[0].box[0]
+
+
+def test_aligned_forms_retain_currency_and_treat_missing_entry_as_unreadable() -> None:
+    rows = [
+        ((5, 5, 65, 14), "Original amount:"),
+        ((90, 5, 97, 14), "$"),
+        ((100, 5, 130, 14), "100"),
+        ((5, 22, 65, 30), "Current change:"),
+        ((90, 22, 97, 30), "$"),
+        ((100, 22, 130, 30), "55"),
+        ((5, 39, 65, 47), "Revised amount:"),
+    ]
+    records = aligned_records(CLIP, rows)
+    assert [record.text for record in records] == [
+        "Original amount: · $ 100",
+        "Current change: · $ 55",
+        "Extraction abstained for field: Revised amount:",
+    ]
+    assert render_records((records[-1],)) == {"abstain": True}
+
+
+def test_filled_label_cannot_be_reused_for_next_tightly_spaced_value() -> None:
+    rows = [
+        ((5, 5, 65, 14), "Prior amount"),
+        ((90, 5, 128, 14), "$100"),
+        ((5, 18, 65, 27), "Current amount"),
+        ((90, 18, 128, 27), "$120"),
+    ]
+    assert [item.text for item in aligned_records(CLIP, rows)] == [
+        "Prior amount · $100",
+        "Current amount · $120",
+    ]
+
+
+def test_uncertain_ink_prevents_inferred_extraction_marker() -> None:
+    rows = [
+        ((5, 5, 65, 14), "Original amount:"),
+        ((90, 5, 128, 14), "$100"),
+        ((5, 22, 65, 30), "Current change:"),
+        ((90, 22, 128, 30), "$55"),
+        ((5, 39, 65, 47), "Revised amount:"),
+    ]
+    records = aligned_records(CLIP, rows, unreadable=[(91, 39, 99, 45)])
+    assert all(record.kind != "unread" for record in records)
+
+
+def test_table_section_and_latest_role_survive_an_empty_body_row() -> None:
+    category: Box = (0, 20, 140, 26)
+    empty_label: Box = (0, 26, 40, 33)
+    empty_amount: Box = (40, 26, 100, 33)
+    empty_total: Box = (100, 26, 140, 33)
+    road_label: Box = (0, 33, 40, 45)
+    cost: Box = (40, 33, 100, 45)
+    total: Box = (100, 33, 140, 45)
+    texts = {
+        LABEL_HEAD: "Description",
+        AMOUNT_HEAD: "Unit rate",
+        UNIT_HEAD: "Total",
+        category: "Alternate schedule",
+        empty_label: "Reserved item",
+        empty_amount: "$",
+        empty_total: "$",
+        road_label: "7B Roadwork",
+        cost: "$10.00",
+        total: "$100.00",
+    }
+    grid = Grid(
+        (0, 10, 140, 45),
+        (
+            (LABEL_HEAD, AMOUNT_HEAD, UNIT_HEAD),
+            (category,),
+            (empty_label, empty_amount, empty_total),
+            (road_label, cost, total),
+        ),
+        lambda box: texts.get(box, ""),
+    )
+    assert [record.text for record in table_records(CLIP, grid)] == [
+        "Alternate schedule · 7B Roadwork · Unit rate · $10.00",
+        "Alternate schedule · 7B Roadwork · Total · $100.00",
+    ]

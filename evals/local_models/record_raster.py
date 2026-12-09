@@ -139,7 +139,19 @@ class RasterRecords:
             rows = tuple(tuple(sorted(boxes)) for boxes in grid_rows.values())
             table = _span(box for row in rows for box in row)
             tables.append(table)
-            records.extend(table_records(clip, Grid(table, rows, read)))
+            bound = table_records(clip, Grid(table, rows, read))
+            if bound:
+                records.extend(bound)
+                continue
+            grid_lines = [
+                (box, text, score) for box, text, score in lines if _intersects(box, table)
+            ]
+            if all(
+                score >= _MIN_CONFIDENCE
+                and sum(_inside(box, cell) for row in rows for cell in row) == 1
+                for box, _, score in grid_lines
+            ):
+                records.extend(aligned_records(clip, [(box, text) for box, text, _ in grid_lines]))
         # If there is uncertain text in a prose crop, its missing words may
         # qualify a nearby assertion. Do not stitch around low-confidence lines.
         aligned = aligned_records(
@@ -149,6 +161,7 @@ class RasterRecords:
                 for box, text, score in lines
                 if score >= _MIN_CONFIDENCE and not any(_intersects(box, table) for table in tables)
             ],
+            unreadable=[box for box, _, score in lines if score < _MIN_CONFIDENCE],
         )
         records.extend(
             record

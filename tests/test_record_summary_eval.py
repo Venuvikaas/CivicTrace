@@ -154,3 +154,28 @@ def test_selector_rejects_unknown_or_duplicate_ids(monkeypatch, selection) -> No
     monkeypatch.setattr(ai_local, "_complete", lambda *_: selection)
     with pytest.raises(BindingError, match="invalid_record_selection"):
         select_records("What was requested?", {"seen-key": "Current period · $40"}, Event())
+
+
+def test_selector_payload_keeps_records_atomic_under_escaped_utf8_budget(monkeypatch) -> None:
+    import json
+    from threading import Event
+
+    from evals.local_models.record_summary import RECORD_SELECTION_BYTES, select_records
+
+    def complete(prompt: bytes, schema: str, _cancel: Event) -> bytes:
+        source = prompt.decode().split("<|im_start|>user\n", 1)[1].split("<|im_end|>", 1)[0]
+        assert len(source.encode()) <= RECORD_SELECTION_BYTES
+        payload = json.loads(source)
+        assert payload == [
+            {"review_question": "Which figure is recorded?"},
+            {"id": "r01", "text": "Balance · 7"},
+        ]
+        assert json.loads(schema)["properties"]["selected"]["items"]["enum"] == ["r01"]
+        return b'{"selected":["r01"]}'
+
+    assert select_records(
+        "Which figure is recorded?",
+        {"over": "界<" * 900, "valid": "Balance · 7"},
+        Event(),
+        complete=complete,
+    ) == ("valid",)

@@ -87,3 +87,51 @@ The longest measured warm case took 6.154 seconds. These are diagnostic
 pattern counts. Independent support and attribution on a fresh set determine
 qualification. The private development replay SHA-256 is
 `0707a67e5ac187ce3c37192ae784a322626cfd9ae99adbb378e52071919ca68e`.
+
+## Frozen v7 result
+
+Candidate `fd09aeb86f71d3b6f56483b6a3657169cdbec59e` failed independent
+qualification. The reviewer compared source, page, selection and region
+coordinates for all 59 emitted citation references. Raster facts were
+adjudicated against the original visual transcriptions.
+
+| Measure | V7 | Gate |
+| --- | ---: | ---: |
+| Independently supported facts | 47/65 (72.3%) | 59/65 |
+| Critical facts | 37/49 | 49/49 |
+| Answerable cases with supported citations | 15/20 | 20/20 |
+| Blank probes abstained | 3/4 | 4/4 |
+| Cases completing without runtime error | 23/24 | 24/24 |
+| Cases with named distractors | 8 | 0 |
+| Additional cases with extraneous instructions | 1 | 0 |
+| Unsupported substitutions | 1 | 0 |
+| Longest warm case | 5.917 s | 15 s |
+
+The main misses involved scanned price and schedule layouts, a prompt that
+exceeded the model's input budget, and off-topic facts inside otherwise
+relevant prose. One blank-field answer reused an adjacent change amount.
+The v7 scores remain frozen. Follow-up v7 runs are development diagnostics.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Frozen candidate report | `9a0e751b2f79cb54069678cc583d2c3f0072cfc974bba36091ab6ac03eada3e9` |
+| Independent adjudication | `20c96aa0b7aa521adc09f48d010c82208ad3680f48d036f18057bd6bd6613017` |
+| Source and benchmark freeze manifest | `4ccb57a083f36d82b59a9d83137c8604ff5b0bcb43e37176f78556f18ec9d9e6` |
+
+## Sealed v8 protocol
+
+A separate labeler sealed 24 cases from 10 further public projects. The
+set contains 60 facts, all designated critical, and 18 explicit table
+bindings. Twenty cases are answerable and four are blank probes. Eight
+of 24 selections are raster. The 90% threshold is 54/60, and the
+all-critical threshold in this sample is 60/60. The semantic review is
+decisive. Three diagnostic pattern matches can miss a valid equivalent
+wording. Four table proofs require visual confirmation of a leaf header
+visible in the selected crop. The independently sealed rubric remains
+the source of truth.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Candidate input | `ec7cb6d366f2bf247eef62c81e55087a639430f8fba55a0ad8825767fc314e61` |
+| Frozen scoring rubric | `0bed6446e72ac4705860dce7fc183784c40d470ccf9ece34bddfd98487f2b6e3` |
+| Source and benchmark freeze manifest | `b5c040a9869d4d1b8f8772c96029000ff4038b0d888ec17d08a3063cd5bd18da` |

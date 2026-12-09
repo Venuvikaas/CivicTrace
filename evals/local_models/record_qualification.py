@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import asdict
@@ -36,10 +37,11 @@ from evals.local_models.source_records import (
     rank_records,
 )
 
-VERSION = "source-records-v2-verbatim"
+VERSION = "source-records-v3-budgeted"
 HexDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 PageReader = Callable[[Any, Clip], list[SourceRecord]]
 Completion = Callable[[bytes, str, Event], bytes]
+_NARROWING = re.compile(r"\b(?:except|exclude\w*|other than|(?:do|does|did) not)\b", re.I)
 
 
 class Strict(BaseModel):
@@ -70,6 +72,7 @@ class Input(Strict):
 
 
 def render_records(selected: tuple[SourceRecord, ...]) -> dict[str, Any]:
+    selected = tuple(record for record in selected if record.kind != "unread")
     if not selected:
         return {"abstain": True}
     return {
@@ -108,7 +111,7 @@ def validate_record_output(output: dict[str, Any], records: list[SourceRecord]) 
             raise BindingError("invalid_source_record_citations")
         key = tuple(sentence["citations"])
         record = by_citations.get(key)
-        if record is None:
+        if record is None or record.kind == "unread":
             raise BindingError("unknown_source_record")
         check_record(record)
         validated.append(record)
@@ -166,6 +169,14 @@ def _review(
             Event(),
             complete=complete,
         )
+        if len(selected) >= 2 and _NARROWING.search(case.question):
+            selected = select_records(
+                case.question,
+                {key: records[key].text for key in selected},
+                Event(),
+                complete=complete,
+                review=True,
+            )
         output = render_records(tuple(records[key] for key in selected))
         validate_record_output(output, list(records.values()))
         references = {

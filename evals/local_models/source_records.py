@@ -88,12 +88,14 @@ class Clip:
 
 @dataclass(frozen=True)
 class SourceRecord:
-    kind: Literal["cell", "passage", "field"]
+    kind: Literal["cell", "passage", "field", "unread"]
     citations: tuple[Fragment, ...]
 
     @property
     def text(self) -> str:
         parts = tuple(normalize(item.text) for item in self.citations)
+        if self.kind == "unread":
+            return f"Extraction abstained for field: {' '.join(parts)}"
         if self.kind == "field" and len(parts) > 1:
             return f"{' '.join(parts[:-1])} · {parts[-1]}"
         separator = " " if self.kind == "passage" else " · "
@@ -156,7 +158,7 @@ def _leaf_row(rows: list[list[tuple[Box, str]]]) -> int | None:
     # numerical row. A different dense, textual header breaks the search.
     header = None
     for index, row in enumerate(rows):
-        cells = [text for _, text in row if text]
+        cells = [text for _, text in row if any(character.isalpha() for character in text)]
         if any(_value_like(text) for _, text in row[1:]):
             return header
         if len(cells) >= 2 and not any(_value_like(text) for text in cells):
@@ -226,10 +228,23 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
         ),
         default=grid.box[2],
     )
+    section: Fragment | None = None
     for body in bodies:
-        texts = [text for _, text in body if text]
-        if len(texts) >= 3 and not any(_value_like(text) for text in texts):
-            break
+        populated = [(box, text) for box, text in body if text]
+        if (
+            len(populated) == 1
+            and populated[0][0][0] == grid.box[0]
+            and populated[0][0][2] >= first_data_column
+            and not _value_like(populated[0][1])
+        ):
+            section = clip.fragment(*populated[0])
+            continue
+        repeated_labels = set(text.casefold() for _, text in headers) & {
+            text.casefold() for _, text in populated
+        }
+        if len(repeated_labels) >= 3:
+            section = None
+            continue
         value_columns = [
             (box, text)
             for box, text in headers[1:]
@@ -273,6 +288,12 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
             except BindingError:
                 continue
             if fact is not None:
+                if section is not None:
+                    fact = SourceRecord("cell", (section, *fact.citations))
+                    try:
+                        check_record(fact)
+                    except BindingError:
+                        continue
                 result.append(fact)
     return result
 
@@ -298,7 +319,11 @@ def _vertically_adjacent(first: Box, second: Box) -> bool:
 
 
 def prose_records(
-    clip: Clip, regions: list[tuple[Box, str]], table_bounds: list[Box]
+    clip: Clip,
+    regions: list[tuple[Box, str]],
+    table_bounds: list[Box],
+    *,
+    continuations: set[Box] | None = None,
 ) -> list[SourceRecord]:
     result = []
     groups: list[list[tuple[Box, str]]] = []
@@ -311,6 +336,10 @@ def prose_records(
             continue
         text = normalize(raw)
         if not text:
+            continue
+        if continuations and box in continuations:
+            if paragraph:
+                paragraph.append((box, text))
             continue
         if _CONTINUATION.match(text):
             if paragraph and _vertically_adjacent(paragraph[-1][0], box):
@@ -382,10 +411,12 @@ def rank_records(question: str, records: list[SourceRecord]) -> list[SourceRecor
     for record_terms in terms:
         for token in record_terms & query:
             frequency[token] += 1
+    codes = {word for word in query if len(word) > 1 and any(ch.isdigit() for ch in word)}
     order = sorted(
         range(len(records)),
         key=lambda index: (
-            -sum(math.log(1 + len(records) / frequency[token]) for token in terms[index] & query)
+            -len(terms[index] & codes),
+            -sum(math.log(1 + len(records) / frequency[token]) for token in terms[index] & query),
         ),
     )
     selected = []

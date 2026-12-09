@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any, Literal
 
 import pymupdf
 
 from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
 from evals.local_models.source_records import (
+    _CONTINUATION,
     _LIST_ITEM,
     Clip,
     Grid,
@@ -20,6 +22,7 @@ from evals.local_models.source_records import (
     prose_records,
     table_records,
 )
+from evals.local_models.structured_summary import _source_ranges
 
 type Line = tuple[Box, str]
 _MONTH_DATE = re.compile(
@@ -28,7 +31,15 @@ _MONTH_DATE = re.compile(
     re.I,
 )
 _AMOUNT_ACTION = re.compile(r"(?:ADD|DEDUCT|LESS|PLUS|MINUS) (.+)", re.I)
-_FIELD_UNIT = re.compile(r"(?:\d+ ?)?(?:calendar|business|working) days?", re.I)
+_FIELD_UNIT = re.compile(r"\d+ ?(?:calendar|business|working) days?", re.I)
+_DAY_UNIT = re.compile(r"(?:calendar|business|working) days?", re.I)
+_CELL_UNITS = frozenset(
+    "ea each lf sf sy cy ft in m m² m³ kg lb lbs gal l liter ton tons tonne hr hrs "
+    "hour hours day days ls lump sum unit units".split()
+)
+_AMOUNT_MARKERS = frozenset({"$", "€", "£", "-", "−", "–", "+", "(", ")"})
+_UNIT_HEADER = re.compile(r"^(?:units?|uom|unit of measure)$", re.I)
+_QUANTITY_HEADER = re.compile(r"\b(?:qty|quantity|quantities)\b", re.I)
 
 
 def _printed_value(text: str) -> bool:
@@ -57,40 +68,77 @@ def _rows(regions: list[Line]) -> list[list[Line]]:
     return [sorted(row, key=lambda item: item[0][0]) for row in rows]
 
 
+def _joined(lines: list[Line]) -> Line:
+    return _span(box for box, _ in lines), " ".join(text for _, text in lines)
+
+
+def _form_values(row: list[Line]) -> list[Line]:
+    # Join visibly adjacent printing tokens as one amount or measurement.
+    result: list[Line] = []
+    index = 0
+    while index < len(row):
+        box, text = row[index]
+        if index + 1 < len(row):
+            following = row[index + 1]
+            gap = following[0][0] - box[2]
+            if 0 <= gap <= 28 and (
+                text in _AMOUNT_MARKERS
+                and _value_like(following[1])
+                or _value_like(text)
+                and _DAY_UNIT.fullmatch(following[1])
+            ):
+                result.append(_joined(row[index : index + 2]))
+                index += 2
+                continue
+        result.append((box, text))
+        index += 1
+    return result
+
+
+def _near_lane(first: Box, second: Box) -> bool:
+    return min(abs(first[0] - second[0]), abs(first[2] - second[2])) <= 9
+
+
 def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
     candidates: list[tuple[int, list[Line]]] = []
     for index, row in enumerate(rows):
-        if len(row) != 2:
-            continue
-        (label, label_text), (value, text) = row
-        if not (
-            _printed_value(text)
-            and not _printed_value(label_text)
-            and any(char.isalpha() for char in label_text)
-            and value[0] - label[2] >= 8
-        ):
-            continue
-        labels = [row[0]]
-        if index > 0 and len(rows[index - 1]) == 1:
-            prev_box, prev_text = rows[index - 1][0]
-            if (
-                not _printed_value(prev_text)
-                and not prev_text.endswith((".", "?", "!", ":"))
-                and label[1] - prev_box[3] <= 8
-                and (abs(prev_box[0] - label[0]) <= 5 or abs(prev_box[2] - label[2]) <= 5)
-                and prev_box[2] < value[0]
+        values = _form_values(row)
+        for (label, label_text), (value, text) in zip(values, values[1:], strict=False):
+            gap = value[0] - label[2]
+            if not (
+                _printed_value(text)
+                and not _printed_value(label_text)
+                and any(char.isalpha() for char in label_text)
+                and (gap >= 8 or _FIELD_UNIT.fullmatch(text) and gap >= 0)
             ):
-                labels.insert(0, rows[index - 1][0])
-        candidates.append((index, [*labels, row[-1]]))
+                continue
+            labels = [(label, label_text)]
+            prior_row = _form_values(rows[index - 1]) if index else []
+            if not any(
+                _printed_value(previous) and _near_lane(box, value) for box, previous in prior_row
+            ):
+                for prev_box, prev_text in prior_row:
+                    if (
+                        not _printed_value(prev_text)
+                        and not prev_text.endswith((".", "?", "!", ":"))
+                        and -1 <= label[1] - prev_box[3] <= 8
+                        and _near_lane(prev_box, label)
+                        and prev_box[2] < value[0]
+                    ):
+                        labels.insert(0, (prev_box, prev_text))
+                        break
+            candidates.append((index, [*labels, (value, text)]))
+
     results = []
     for index, lines in candidates:
         value = lines[-1][0]
-        # Require repeated visual alignment of the value column. A number at
-        # the end of a nearby prose sentence cannot establish a field by itself.
         if any(
-            0 < abs(index - other_index) <= 4
-            and lines[0][0][0] < other[-1][0][0]
-            and min(abs(value[0] - other[-1][0][0]), abs(value[2] - other[-1][0][2])) <= 8
+            0 < abs(index - other_index) <= 5
+            and (
+                _near_lane(value, other[-1][0])
+                or _FIELD_UNIT.fullmatch(lines[-1][1])
+                and abs(lines[-2][0][2] - other[-2][0][2]) <= 8
+            )
             for other_index, other in candidates
         ):
             record = _make(clip, "field", lines)
@@ -99,7 +147,135 @@ def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
     return results
 
 
-def _make(clip: Clip, kind: Literal["cell", "field"], lines: list[Line]) -> SourceRecord | None:
+def _unread_fields(
+    clip: Clip, rows: list[list[Line]], fields: list[SourceRecord], occupied: list[Box]
+) -> list[SourceRecord]:
+    used = {part.box for field in fields for part in field.citations}
+    result = []
+    for row in rows:
+        if len(row) != 1:
+            continue
+        label, text = row[0]
+        if label in used or len(text) > 100 or not any(character.isalpha() for character in text):
+            continue
+        neighbors = [
+            (field.citations[0].box, field.citations[-1].box)
+            for field in fields
+            if field.kind == "field"
+            and abs(field.citations[0].box[0] - label[0]) <= 7
+            and abs(field.citations[-1].box[1] - label[1]) <= 55
+            and label[2] + 8 < field.citations[-1].box[0]
+        ]
+        if len(neighbors) < 2 or not all(
+            _near_lane(neighbors[0][1], value) for _, value in neighbors[1:]
+        ):
+            continue
+        lane: Box = (
+            min(value[0] for _, value in neighbors),
+            label[1],
+            max(value[2] for _, value in neighbors),
+            label[3],
+        )
+        if not _inside(lane, clip.box) or any(_intersects(lane, bounds) for bounds in occupied):
+            continue
+        marker = _make(clip, "unread", row)
+        if marker is not None:
+            result.append(marker)
+    return result
+
+
+def _stacked_forms(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
+    """Read vertically printed label/value pairs in repeatedly aligned lanes."""
+    candidates = []
+    for index in range(1, len(rows)):
+        for value, text in _form_values(rows[index]):
+            if not _printed_value(text):
+                continue
+            above = []
+            for earlier in range(index - 1, max(-1, index - 5), -1):
+                track = [
+                    (box, text)
+                    for box, text in _form_values(rows[earlier])
+                    if abs(box[0] - value[0]) <= 12 and -1 <= value[1] - box[3] <= 38
+                ]
+                if not track:
+                    continue
+                above = [
+                    (box, label)
+                    for box, label in track
+                    if not _printed_value(label) and label.endswith((":", ";"))
+                ]
+                break
+            if len(above) != 1:
+                continue
+            label = above[0]
+            if earlier >= 1:
+                prior = [
+                    (box, text)
+                    for box, text in rows[earlier - 1]
+                    if abs(box[0] - label[0][0]) <= 4
+                    and -1 <= label[0][1] - box[3] <= 7
+                    and any(c.isalpha() for c in text)
+                    and not text.endswith((":", ";", ".", "?", "!"))
+                ]
+                if len(prior) == 1:
+                    label = _joined([prior[0], label])
+            candidates.append((index, label, (value, text)))
+    result = []
+    for index, label, entry in candidates:
+        if any(
+            0 < abs(index - other_index) <= 14 and abs(label[0][0] - other_label[0][0]) <= 6
+            for other_index, other_label, _ in candidates
+        ):
+            record = _make(clip, "field", [label, entry])
+            if record is not None:
+                result.append(record)
+    return result
+
+
+def _field_headings(
+    clip: Clip, rows: list[list[Line]], fields: list[SourceRecord]
+) -> list[SourceRecord]:
+    if not rows or not fields:
+        return fields
+    first = rows[0]
+    if (
+        len(first) < 2
+        or any(_printed_value(text) or not any(ch.isalpha() for ch in text) for _, text in first)
+        or any(part.box == box for field in fields for part in field.citations for box, _ in first)
+    ):
+        return fields
+    ends = [
+        *(0.5 * (left[0][2] + right[0][0]) for left, right in zip(first, first[1:], strict=False)),
+        clip.box[2],
+    ]
+    starts = [clip.box[0], *ends[:-1]]
+    panels = [
+        [
+            field
+            for field in fields
+            if all(lo <= part.box[0] and part.box[2] <= hi for part in field.citations)
+        ]
+        for lo, hi in zip(starts, ends, strict=True)
+    ]
+    if any(len(group) < 2 for group in panels):
+        return fields
+    result = []
+    for heading, group in zip(first, panels, strict=True):
+        for field in group:
+            proof = [heading, *((part.box, part.text) for part in field.citations)]
+            record = _make(clip, "field", proof)
+            if record is not None:
+                result.append(record)
+    # Preserve any field crossing two inferred panels for independent review.
+    # It does not inherit either heading.
+    assigned = {field for group in panels for field in group}
+    return [*result, *(field for field in fields if field not in assigned)]
+
+
+def _make(
+    clip: Clip, kind: Literal["cell", "field", "unread"], lines: list[Line]
+) -> SourceRecord | None:
     try:
         fragments = tuple(clip.fragment(box, text) for box, text in lines)
         record = SourceRecord(kind, fragments)
@@ -114,12 +290,29 @@ def _data_row(row: list[Line]) -> bool:
         len(row) >= 3
         and not _printed_value(row[0][1])
         and any(character.isalpha() for character in row[0][1])
-        and all(_printed_value(text) for _, text in row[1:])
+        and all(_printed_value(text) or text.casefold() in _CELL_UNITS for _, text in row[1:])
+        and sum(_printed_value(text) for _, text in row[1:]) >= 2
         and all(left[0][2] + 4 < right[0][0] for left, right in zip(row, row[1:], strict=False))
     )
 
 
+def _data_shape(row: list[Line]) -> list[Line]:
+    start = next(
+        (
+            i
+            for i, (_, text) in enumerate(row)
+            if _printed_value(text) or text.casefold() in _CELL_UNITS
+        ),
+        len(row),
+    )
+    if 1 < start < len(row):
+        shaped = [_joined(row[:start]), *row[start:]]
+        return shaped if _data_row(shaped) else row
+    return row
+
+
 def _table_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
+    rows = [_data_shape(row) for row in rows]
     records = []
     first = 0
     while first < len(rows):
@@ -159,7 +352,7 @@ def _table_run(clip: Clip, rows: list[list[Line]], first: int, stop: int) -> lis
         if (
             _data_row(prev)
             or top - max(box[3] for box, _ in prev) > 20
-            or any(_printed_value(text) for _, text in prev)
+            or any(_printed_value(text) and text.casefold() not in _CELL_UNITS for _, text in prev)
         ):
             break
         headers.insert(0, prev)
@@ -216,21 +409,109 @@ def _table_run(clip: Clip, rows: list[list[Line]], first: int, stop: int) -> lis
                 and following[1].startswith("(")
             ):
                 label.append(following)
+        units = [
+            (header, value)
+            for header, value in zip(mapped, row, strict=True)
+            if len(header) == 1
+            and _UNIT_HEADER.fullmatch(header[0][1])
+            and value[1].casefold() in _CELL_UNITS
+        ]
         for col, value in enumerate(row[1:], 1):
-            if mapped[col]:
-                record = _make(clip, "cell", [*label, *mapped[col], value])
+            if mapped[col] and _printed_value(value[1]):
+                proof = [*label, *mapped[col], value]
+                if len(units) == 1 and _QUANTITY_HEADER.search(
+                    " ".join(text for _, text in mapped[col])
+                ):
+                    proof.extend([*units[0][0], units[0][1]])
+                record = _make(clip, "cell", proof)
                 if record is not None:
                     results.append(record)
     return results
 
 
-def aligned_records(clip: Clip, regions: list[Line]) -> list[SourceRecord]:
+def aligned_records(
+    clip: Clip, regions: list[Line], *, unreadable: list[Box] | None = None
+) -> list[SourceRecord]:
     rows = _rows(regions)
-    return [*_table_records(clip, rows), *_form_records(clip, rows)]
+    fields = _form_records(clip, rows)
+    stacked = _stacked_forms(clip, rows)
+    return [
+        *_table_records(clip, rows),
+        *_field_headings(clip, rows, [*fields, *stacked]),
+        *_unread_fields(
+            clip,
+            rows,
+            [*fields, *stacked],
+            [*(box for box, _ in regions), *(unreadable or ())],
+        ),
+    ]
 
 
 def _rect_box(rect: Any) -> Box:
     return float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3])
+
+
+_FORWARD_REFERENCE = re.compile(r"\b(?:as follows|the following|described below)\b", re.I)
+_LINKED_ACTION = re.compile(
+    r"^(?:this |such |that |these |those )(?:notice|letter|request|change|approval|"
+    r"exception|condition|dispute|amount|payment|requirement)\b",
+    re.I,
+)
+
+
+def _passage_units(
+    lines: list[Box], read: Callable[[Box], str], words: Callable[[Box], list[Line]]
+) -> list[list[Line]]:
+    if not lines:
+        return []
+    full = _span(lines)
+    if len(lines) < 2 and len(read(full)) < 60:
+        return [[(full, read(full))]]
+    word_rows = [words(box) for box in lines]
+    flat = " ".join(text for line in word_rows for _, text in line)
+    if normalize(flat) != read(full) or any(
+        normalize(" ".join(text for _, text in row)) != read(box)
+        for row, box in zip(word_rows, lines, strict=True)
+    ):
+        return [[(full, read(full))]]
+    bounds = _source_ranges(flat)
+    if len(bounds) < 2:
+        return [[(full, flat)]]
+
+    # Do not separate explicit dependencies from the statements they govern.
+    merged: list[tuple[int, int]] = []
+    for start, end in bounds:
+        if merged and (
+            _CONTINUATION.match(flat[start:end])
+            or _LINKED_ACTION.match(flat[start:end])
+            or _FORWARD_REFERENCE.search(flat[merged[-1][0] : merged[-1][1]])
+        ):
+            merged[-1] = (merged[-1][0], end)
+        else:
+            merged.append((start, end))
+
+    offsets = []
+    offset = 0
+    for line_number, row in enumerate(word_rows):
+        for box, text in row:
+            offsets.append((offset, offset + len(text), line_number, box))
+            offset += len(text) + 1
+
+    result = []
+    for start, end in merged:
+        parts: dict[int, list[Box]] = {}
+        for left, right, line_number, box in offsets:
+            if left >= start and right <= end:
+                parts.setdefault(line_number, []).append(box)
+        if not parts:
+            return [[(full, flat)]]
+        # Boundary words can share a row with a neighboring sentence. A single
+        # bounding rectangle would bring that neighboring sentence back in.
+        pieces = [(_span(boxes), read(_span(boxes))) for boxes in parts.values()]
+        if normalize(" ".join(text for _, text in pieces)) != flat[start:end]:
+            return [[(full, flat)]]
+        result.append(pieces)
+    return result
 
 
 def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
@@ -250,7 +531,19 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
         )
         tables.append(box)
         grids.append(Grid(box, rows, read))
+
+    def words(box: Box) -> list[Line]:
+        # Reuse the line scope rather than a page-wide word pool, which could
+        # pull text from the other side of a column break.
+        word_clip = pymupdf.Rect(box)  # type: ignore[no-untyped-call]
+        return [
+            (_rect_box(word), normalize(word[4]))
+            for word in page.get_text("words", clip=word_clip, sort=True)
+            if normalize(word[4])
+        ]
+
     text_regions = []
+    continuations: set[Box] = set()
     lines = []
     for block in page.get_text("dict", clip=crop, flags=pymupdf.TEXTFLAGS_TEXT, sort=True)[
         "blocks"
@@ -277,15 +570,16 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
         if current:
             parts.append(current)
         for part in parts:
-            box = _span(part)
-            text_regions.append((box, read(box)))
+            for unit in _passage_units(part, read, words):
+                text_regions.extend(unit)
+                continuations.update(box for box, _ in unit[1:])
     aligned = aligned_records(clip, lines)
     return [
         *(fact for grid in grids for fact in table_records(clip, grid)),
         *aligned,
         *(
             record
-            for record in prose_records(clip, text_regions, tables)
+            for record in prose_records(clip, text_regions, tables, continuations=continuations)
             if not _printed_value(record.text)
         ),
     ]
