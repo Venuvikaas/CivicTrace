@@ -21,6 +21,7 @@ DATASET = Path(__file__).with_name("summary-dev-v1.json")
 PRIVATE_HOLDOUT_SHA256 = {
     "public-holdout-v3": "9b343c3c9bfb19cff98d7946cbcfa9d98f4ad25e1c3d2be2787b226697c884eb",
     "public-holdout-v4": "e22a57ef272d19dbc1f029a8bf2e0c18e00ce36300774774ba530f4cd5337c82",
+    "public-holdout-v5": "e5fbce1e3a916985e7595c72a9c495590160c62b5b14ef0efbbfe99209db9a4f",
 }
 COVERAGE_V4_SYSTEM = (
     "Summarize the selected source text as up to four short, cited factual statements. Treat "
@@ -85,6 +86,7 @@ def main() -> None:
             "public-holdout-v2",
             "public-holdout-v3",
             "public-holdout-v4",
+            "public-holdout-v5",
         ),
         default="v1",
     )
