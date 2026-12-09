@@ -135,3 +135,34 @@ the source of truth.
 | Candidate input | `ec7cb6d366f2bf247eef62c81e55087a639430f8fba55a0ad8825767fc314e61` |
 | Frozen scoring rubric | `0bed6446e72ac4705860dce7fc183784c40d470ccf9ece34bddfd98487f2b6e3` |
 | Source and benchmark freeze manifest | `b5c040a9869d4d1b8f8772c96029000ff4038b0d888ec17d08a3063cd5bd18da` |
+
+## Frozen v8 result
+
+Candidate `a52406e2dc1d800e253ebd6b301d99517d0ad207` failed independent
+qualification. All 102 emitted citation references matched the source
+digest, page and authorized selection. Correct source coordinates by
+themselves did not establish the role of a value.
+
+| Measure | V8 | Gate |
+| --- | ---: | ---: |
+| Independently supported facts | 25/60 (41.7%) | 54/60 |
+| Critical facts | 25/60 | 60/60 |
+| Answerable cases with cited output | 16/20 | 20/20 |
+| Answerable cases with a supported fact | 9/20 | 20/20 |
+| Correct blank probes | 3/4 | 4/4 |
+| Successful runs | 24/24 | 24/24 |
+| Cases with off-scope output | 7 | 0 |
+| Clearly unsupported records | 3 | 0 |
+| Longest warm case | 5.774 s | 15 s |
+
+The report corrected the v7 runtime failure mode. Missing bidder or leaf
+headers, unrecoverable form values, and selection of adjacent rows remained
+major failures. A blank total inherited a neighboring bidder's amount,
+and two alternate prices appeared under a base-bid heading. The v7 and
+v8 sets are now development sets for future candidates. Qualification
+requires another independent unseen set.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Frozen candidate report | `ca1e0455c16873702103035d38b83bda931bb619ef7f99f43e6105a47aea82e3` |
+| Independent adjudication | `baee40afe3b199786e785c44e721a7cbd6cc3762f2173598df34ff99279f2842` |
