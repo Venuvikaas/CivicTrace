@@ -101,6 +101,7 @@ def main() -> None:
             structured_summary.VERSION,
             "all-source-spans",
             grounded_summary.VERSION,
+            grounded_summary.MASKED_VERSION,
         ),
         default="application",
         help="Use the configured application prompt or the offline coverage experiment",
@@ -108,7 +109,8 @@ def main() -> None:
     parser.add_argument("--tesseract", type=Path, help="Read selected original PDF regions")
     parser.add_argument("--qwen8b-weights", type=Path, help="Evaluate the pinned local 8B artifact")
     options = parser.parse_args()
-    if options.qwen8b_weights and options.prompt != grounded_summary.VERSION:
+    grounded_prompts = {grounded_summary.VERSION, grounded_summary.MASKED_VERSION}
+    if options.qwen8b_weights and options.prompt not in grounded_prompts:
         parser.error("--qwen8b-weights requires the grounded facts prototype")
     if options.tesseract is not None and options.dataset != "public-v1":
         parser.error("--tesseract is supported for public-v1 only")
@@ -145,7 +147,8 @@ def main() -> None:
         ai_local.PROMPT_VERSION = "local-summary-v4"
         ai_local.PROMPT_HASH = hashlib.sha256(COVERAGE_V4_SYSTEM.encode()).hexdigest()
     structured = options.prompt == structured_summary.VERSION
-    grounded = options.prompt == grounded_summary.VERSION
+    grounded = options.prompt in grounded_prompts
+    masked = options.prompt == grounded_summary.MASKED_VERSION
     all_spans = options.prompt == "all-source-spans"
     rows = []
     for case in cases:
@@ -170,6 +173,7 @@ def main() -> None:
                     case.get("review_question", ""),
                     done,
                     alternate_weights=options.qwen8b_weights,
+                    masked_check=masked,
                 )
             elif structured:
                 output, audit = structured_summary.generate(excerpts, done)
@@ -289,6 +293,8 @@ def main() -> None:
             if all_spans
             else structured_summary.PROMPT_HASH
             if structured
+            else grounded_summary.MASKED_PROMPT_HASH
+            if masked
             else grounded_summary.PROMPT_HASH
             if grounded
             else ai_local.PROMPT_HASH

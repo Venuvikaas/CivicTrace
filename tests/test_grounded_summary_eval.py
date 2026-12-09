@@ -71,3 +71,29 @@ def test_verifier_can_drop_but_cannot_rewrite_a_draft(monkeypatch: pytest.Monkey
     span = audit["facts"][0]
     assert evidence[span["start"] : span["end"]] == "The amount is $23."
     assert audit["rejected"] == [{"index": 2, "reason": "support_check"}]
+
+
+def test_masked_checker_can_reject_swapped_roles_within_one_citation() -> None:
+    cited = "Previous payments: $110. Current request: $42."
+    proposals = [
+        {"index": 1, "text": "The current request is $110.", "support": cited},
+        {"index": 2, "text": "Previous payments were $110.", "support": cited},
+        {"index": 3, "text": "The balance was approved.", "support": cited},
+    ]
+    checks = summary.MaskedChecks(
+        checks=[
+            summary.MaskedCheck(index=1, values=["$42"], quote="Current request: $42."),
+            summary.MaskedCheck(index=2, values=["$110"], quote="Previous payments: $110."),
+            summary.MaskedCheck(index=3, values=[], quote="Balance approval confirmed."),
+        ]
+    )
+    assert summary._mask(proposals[0]["text"])[0] == "The current request is [VALUE 1]."
+    assert summary._masked_keep(checks, proposals) == {2}
+
+
+def test_masked_checker_requires_every_value_and_cited_quote() -> None:
+    proposals = [{"index": 1, "text": "The rate is $8 per 2 hours.", "support": "$8 per 2 hours."}]
+    checks = summary.MaskedChecks(
+        checks=[summary.MaskedCheck(index=1, values=["$8"], quote="$8 per 2 hours.")]
+    )
+    assert not summary._masked_keep(checks, proposals)
