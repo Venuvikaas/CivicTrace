@@ -74,9 +74,39 @@ def gpu_samples(samples: list[int], done: threading.Event) -> None:
         done.wait(0.2)
 
 
+def check_labels(cases: list[dict]) -> list[str]:
+    """Check rubric shape before inference without repairing or changing a frozen set."""
+    errors = []
+    for case in cases:
+        guards = case["forbid"]
+        if (
+            not isinstance(guards, list)
+            or any(not isinstance(term, str) or not term.strip() for term in guards)
+            or (len(guards) > 1 and all(len(term) == 1 for term in guards))
+        ):
+            errors.append(f"{case['id']}: malformed forbidden phrase list")
+        evidence_size = len(case["evidence"])
+        for index, *patterns in case["facts"]:
+            if type(index) is not int or not 0 <= index < evidence_size or not patterns:
+                errors.append(f"{case['id']}: a fact has no valid designated citation or pattern")
+                continue
+            try:
+                for pattern in patterns:
+                    re.compile(pattern)
+            except (re.error, TypeError):
+                errors.append(f"{case['id']}: invalid fact pattern")
+        critical = case.get("critical_facts", [])
+        if any(type(index) is not int or not 0 <= index < len(case["facts"]) for index in critical):
+            errors.append(f"{case['id']}: invalid critical fact index")
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--report", required=True, type=Path)
+    parser.add_argument("--report", type=Path)
+    parser.add_argument(
+        "--check-labels", action="store_true", help="Validate frozen labels without inference"
+    )
     parser.add_argument(
         "--dataset",
         choices=(
@@ -114,7 +144,7 @@ def main() -> None:
         parser.error("--qwen8b-weights requires the grounded facts prototype")
     if options.tesseract is not None and options.dataset != "public-v1":
         parser.error("--tesseract is supported for public-v1 only")
-    if options.report.exists():
+    if not options.check_labels and (options.report is None or options.report.exists()):
         parser.error("--report must be a new file")
     verified = None
     dataset_path = DATASET.with_name(f"summary-dev-{options.dataset}.json")
@@ -139,6 +169,12 @@ def main() -> None:
             verified = verify_sources(options.source_dir)
     blob = dataset_path.read_bytes()
     cases = json.loads(blob)
+    if options.check_labels:
+        errors = check_labels(cases)
+        if errors:
+            parser.error("\n".join(errors))
+        print(f"Validated {len(cases)} case labels. SHA-256 {hashlib.sha256(blob).hexdigest()}")
+        return
     extraction = options.tesseract is not None
     if extraction:
         cases = extracted_cases(options.source_dir, options.tesseract.resolve(strict=True))

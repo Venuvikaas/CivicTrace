@@ -97,3 +97,18 @@ def test_masked_checker_requires_every_value_and_cited_quote() -> None:
         checks=[summary.MaskedCheck(index=1, values=["$8"], quote="$8 per 2 hours.")]
     )
     assert not summary._masked_keep(checks, proposals)
+
+
+def test_holdout_preflight_flags_split_forbidden_phrase_without_repair() -> None:
+    from evals.local_models.summary_dev import check_labels
+
+    data = {
+        "id": "synthetic",
+        "evidence": [["example", "A signature is required."]],
+        "facts": [[0, "signature"]],
+        "forbid": list("signature was supplied"),
+    }
+    assert check_labels([data]) == ["synthetic: malformed forbidden phrase list"]
+    assert data["forbid"] == list("signature was supplied")
+    data["forbid"] = ["signature was supplied"]
+    assert not check_labels([data])
