@@ -111,3 +111,92 @@ matching dataset hashes before comparing the metrics.
 | Application | `fd4e15be23767d7943c5f349288ad6e1e4bcf5bc1eb5facd1abe2c5b2fbcd9d6` |
 | Structured | `9134c25f203a299d047f5190fe65b726c11b746e33aace6e4ef5fae4537fecb0` |
 | Copy-all | `750fffa772179f0f3010a7016b37d3a5ddb090ff407a944129efe713db7b71fa` |
+
+## Milestone and field-binding follow-up
+
+Structured spans v3 keeps a short field label and its qualifier with the
+following date, time, or amount when the source contains an adjacent
+standalone value. The grouping stays within the same selected evidence
+entry and uses its original character bounds. A listed contract milestone
+with an explicit schedule marker or an approved change qualifier can
+render as the source's date for the work to be finished. The cited original
+retains the named contract term. Ambiguous field shapes fail the existing
+wording check. Recognized actual-work assertions are excluded ahead of
+selection and explicit attempts to render them still fail validation.
+
+The numbers from the original blind v4 run above stay frozen. Comparing a
+new candidate against those now-seen cases is a regression check. Treat
+only the new project-disjoint v5 run as blind acceptance. The candidate
+and no-model control use the same eligible evidence, rendering and
+limits. The application control uses its unchanged prompt and current
+validation rules.
+
+### Seen regression results
+
+| Seen set | Structured v2 automatic facts | Repaired structured v3 automatic facts | Repaired critical facts |
+| --- | ---: | ---: | ---: |
+| v2 | 54/61 | 54/61 | 31/37 |
+| v3 | 41/51 | 40/51 | 27/35 |
+| v4 | 53/57 | 57/57 | 46/46 |
+
+The v4 replay recovered the unchanged bid opening and its exact date and
+time, and all three previously rejected Magna facts. No previously credited
+v4 fact was lost. The v3 replay lost one noncritical fact that described actual
+work having finished. The guard continued to allow the separately supported
+delay and change-order scope from that case.
+
+### New project-disjoint blind v5 result
+
+Independent labeling froze 24 cases across seven new project families,
+with 58 facts, 54 critical facts, 21 answerable cases, and three visually
+verified blanks. The [public source manifest](../../evals/local_models/public-records-holdout-sources-v5.json)
+pins eight original PDFs. The independently frozen scoring protocol SHA-256
+is `4067cfa2fe689d39a5ae53652e1ab7e46b86b952e29d23be4d5810dc045bbc90`.
+The candidate and both controls ran on identical inputs at `4c15f67`.
+The candidate and application control used the same pinned local Qwen weights.
+
+| Measure | Application | Structured v3 | Copy-all | Required |
+| --- | ---: | ---: | ---: | ---: |
+| Exact-pattern validated facts | 22/58 | 26/58 | 26/58 | Diagnostic |
+| Exact-pattern critical facts | 20/54 | 24/54 | 24/54 | Diagnostic |
+| Independently adjudicated facts | — | 30/58 | — | 53/58 |
+| Independently adjudicated critical facts | — | 27/54 | — | 54/54 |
+| Answerable cases with valid citations and wording | 11/21 | 12/21 | 12/21 | 21/21 |
+| Blank selections abstained | 3/3 | 3/3 | 3/3 | 3/3 |
+| Independently identified unsupported assertions in valid answers | — | 1 | — | 0 |
+| Longest warm case | 4.236 s | 2.084 s | 1 ms | 15 s |
+
+The candidate **failed full acceptance**. Seven answers failed application
+validation during source-span rendering and two further answers included
+preregistered distractors. Independent review recovered four facts from
+equivalent wording and adjacent same-source references. It also found one
+unsupported end condition. The Southwest Ranches terms end daily damages
+when the work reaches final completion, but a broad substitution said damages
+continued until a deadline was obtained. The independently awarded fact for
+the daily trigger is distinct from the incorrectly rendered stopping point.
+
+None of the four distractor probes received a valid, focused answer. The
+candidate selected 3,784 of 3,875 eligible source characters on its valid
+answerable cases, or 97.7%. It tied the copy-all control on automatic fact
+and critical recall. Offset verification reproduced all 35 emitted
+statements with their exact source handle and character bounds. Independent
+support was checked separately because correct offsets alone cannot
+establish a correct paraphrase.
+
+Keep the candidate evaluation-only. The new failure modes call for
+source units that preserve labeled table and schedule rows and the separation
+between a deadline, a milestone event and a payment condition. A future
+renderer must limit transformations to typed fields with their original
+qualifiers and citations. Unfamiliar clause wording should remain subject
+to the existing checks. Evaluate relevance against a deterministic
+selection control on inputs with distractors before considering promotion.
+
+Reproduce with `--dataset public-holdout-v5` and
+`--prompt structured-spans-v3`, `application`, or `all-source-spans` using
+separate new report paths. The original case file and reports remain private.
+
+| Frozen blind v5 report | SHA-256 |
+| --- | --- |
+| Application | `a57defef6fab939732a738db13cb969e05c8a11052396038583ecc5e781e078f` |
+| Structured | `832a8b6f4bfec0021606c496f49df71d962863136be4d6c95e6137ccd86aa73c` |
+| Copy-all | `f27c1f6669d014b25e099de48dfb1d1bdb84ac8ffbfd01a4df7f93bb57bd188d` |
