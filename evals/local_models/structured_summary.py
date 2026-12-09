@@ -70,11 +70,18 @@ _LISTED_MILESTONE = re.compile(
     rf"(?P<date>{_DATE})(?P<ending>\.?)",
     re.I,
 )
+_MILESTONE_FIELD_START = re.compile(
+    r"(?:the )?(?:(?:listed|scheduled|contractual|planned|target|actual|original|revised|"
+    r"anticipated|estimated|proposed) ){0,2}"
+    r"(?:(?:substantial|final|project|contract) )?completion (?:date|day|deadline)\b",
+    re.I,
+)
+_UNCHANGED_MILESTONE = re.compile(r"\b(?:will remain|remains) unchanged\.?$", re.I)
 _WORK_OBJECT = r"(?:work|construction|project|installation)"
 _ACTUAL_WORK_FINISH = re.compile(
     rf"\b(?:{_WORK_OBJECT} (?:is|was|were|has been|had been) "
     r"(?:(?:fully|substantially) )?(?:finished|completed|done)|"
-    rf"{_WORK_OBJECT} (?:finished|ended) (?:on|by|in|yesterday|early|ahead)\b|"
+    rf"{_WORK_OBJECT} (?:finished|ended)(?=[.!?]?$| (?:on|by|in|yesterday|early|ahead)\b)|"
     rf"(?:finished|completed) (?:the |all ){_WORK_OBJECT}|"
     rf"(?:contractor|builder|crew) (?:finished|completed) {_WORK_OBJECT}|"
     r"(?:attained|achieved|reached) (?:final|substantial) completion)\b",
@@ -233,7 +240,9 @@ def _render_text(text: str) -> str:
             and " approved " in field["change"].casefold()
             and field["connector"].casefold() != "was"
         )
-        if listing in {"", "listed"} and not approved_schedule:
+        if (listing in {"", "listed"} and not approved_schedule) or (
+            field["connector"].casefold() == "was" and listing in {"original", "revised"}
+        ):
             return result
         role = field["phase"].casefold()
         prefix = listing.capitalize() if listing else "Contract"
@@ -245,6 +254,8 @@ def _render_text(text: str) -> str:
         }[role]
         qualification = field["change"] or ""
         return f"{prefix} date{qualification} {planned_action}: {field['date']}{field['ending']}"
+    if _MILESTONE_FIELD_START.match(result) and not _UNCHANGED_MILESTONE.search(result):
+        return result
     if _WORK_MILESTONE.search(result) and (
         _COMPLETION_ASSERTION.search(result) or not _SCHEDULE_CONTEXT.search(result)
     ):
