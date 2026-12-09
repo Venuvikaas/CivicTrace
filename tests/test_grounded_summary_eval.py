@@ -112,3 +112,20 @@ def test_holdout_preflight_flags_split_forbidden_phrase_without_repair() -> None
     assert data["forbid"] == list("signature was supplied")
     data["forbid"] = ["signature was supplied"]
     assert not check_labels([data])
+
+
+def test_proposed_source_cannot_support_unqualified_award() -> None:
+    item = _evidence("The city hereby awards the contract.")
+    item["source_label"] = "proposed resolution"
+    units = summary._units([item])
+    draft = summary.DraftFacts(
+        facts=[
+            summary.DraftFact(first="u01", last="u01", text="The city awarded the contract."),
+            summary.DraftFact(
+                first="u01", last="u01", text="The proposed resolution would award the contract."
+            ),
+        ]
+    )
+    proposals, dropped = summary._materialize(draft, units, bind_status=True)
+    assert [item["index"] for item in proposals] == [2]
+    assert dropped == [{"index": 1, "reason": "status_overstated"}]
