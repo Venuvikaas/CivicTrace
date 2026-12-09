@@ -21,3 +21,93 @@ regions, visual transcriptions and isolated blank probes.
 - Compare both the application baseline and a no-model control that selects all
   available spans under the same renderer, capacity limit and wording guard.
   Report selection size and whether the model adds value beyond copying.
+
+## Candidate and controls
+
+The candidate uses one call to the same pinned local Qwen weights as the
+application baseline. The model proposes a source span ID and a status for
+each selection. It supplies no prose or source offsets. The renderer gets the
+text and offsets from the selected evidence, inserts the original citation,
+and labels deterministic terminology adaptations as paraphrases. Proposed
+statuses stay in the evaluation record for separate review. The renderer
+rejects invalid or duplicate span IDs, over-budget selections, unsafe wording,
+and direct final actions from tentative sources.
+The application prompt and output validation remain in use on the normal
+application path.
+
+The prototype can emit up to eight spans subject to its text budget. The
+application prompt targets up to four statements. The no-model control uses
+the same span list, capacity and wording guard as the prototype. Source
+selection and compaction are assessed separately from fact recall.
+
+## Previously seen replays
+
+| Dataset | Application, patterns / review | Structured, patterns / review | Copy-all, patterns |
+| --- | ---: | ---: | ---: |
+| Public holdout v2 | 40/61 / 40/61 | 54/61 / 61/61 | 54/61 |
+| Public holdout v3 | 33/51 / 34/51 | 41/51 / 45/51 | 41/51 |
+
+The reviewer restored seven and four facts, respectively, after verifying
+equivalent wording against the designated source. Structured critical coverage
+under this review was 37/37 and 31/35. These are development comparisons. In v2 the structured path selected every available span.
+In v3 it retained 98.1% of source characters on valid answerable cases. The
+reviewer found zero unsupported assertions in 49 and 48 emitted spans,
+respectively. The reviewer also found audit-only status classification errors
+on both sets. Technical terms still require context. A schedule-milestone
+paraphrase can retain the tested fact while losing precision as a contract term.
+
+## Frozen blind result
+
+| Measure | Existing application | Structured candidate | Copy-all control | Gate |
+| --- | ---: | ---: | ---: | ---: |
+| Facts under the frozen patterns | 47/57 | 53/57 | 53/57 | 52/57 |
+| Critical facts under the frozen patterns | 38/46 | 42/46 | 42/46 | 46/46 |
+| Answerable cases with valid citations | 20/21 | 20/21 | 20/21 | 21/21 |
+| Structured blank abstention | 3/3 | 3/3 | 3/3 | 3/3 |
+| Longest warm case | 2.81 s | 2.48 s | 1 ms | 15 s |
+| Available source characters selected on valid answerable cases | — | 98.6% | 100% | Diagnostic |
+
+The independent semantic review confirmed **53/57 facts and 42/46 critical
+facts** for the prototype and found zero unsupported statements in its
+44 emitted excerpts. Four selected fragments or introductory lines were
+extraneous. The reviewer flagged 16/44 proposed status labels as incorrect.
+These labels are audit metadata. They carry no authority and remain outside
+the rendered summary. Offset verification reproduced all 44 cited excerpts from the
+exact input spans. The prototype failed the full acceptance gate.
+
+One case was rejected when the wording guard could not safely render a
+listed contract milestone. This also blocked the two other scored facts
+in that answer. On a separate case the selected date and time lacked
+the accompanying statement that the bid opening was unchanged. The
+copy-all control retained that statement separately. The frozen pattern
+score required it together with the date and time.
+
+The prototype's score matched the no-model control and it kept 98.6% of
+available source characters. These cases provide evidence that preserving
+source text can recover factual coverage. They provide little evidence
+that the model improves selection. Keep the prototype evaluation-only.
+Test any future selection improvements on longer authorized selections
+with distractors, separately attributed conflicting excerpts, and span
+pairs where a label or condition determines the meaning of a date or value.
+
+## Reproduce
+
+Use the [pinned local runtime](../runbooks/local-dev.md#enable-local-ai-summaries)
+and keep the verified originals, private case file and reports together
+outside the repository.
+
+```bash
+python -m evals.local_models.summary_dev --dataset public-holdout-v4 \
+  --source-dir "$sources" --prompt structured-spans-v2 \
+  --report "$sources/structured-new.json"
+```
+
+The paired controls use `--prompt application` and
+`--prompt all-source-spans` with separate new report paths. Check the
+matching dataset hashes before comparing the metrics.
+
+| Frozen blind report | SHA-256 |
+| --- | --- |
+| Application | `fd4e15be23767d7943c5f349288ad6e1e4bcf5bc1eb5facd1abe2c5b2fbcd9d6` |
+| Structured | `9134c25f203a299d047f5190fe65b726c11b746e33aace6e4ef5fae4537fecb0` |
+| Copy-all | `750fffa772179f0f3010a7016b37d3a5ddb090ff407a944129efe713db7b71fa` |
