@@ -1,0 +1,89 @@
+# Source-record qualification protocol
+
+This candidate answers an evidence review question by selecting records from
+reviewer-supplied PDF regions. The input contains a question, a source file
+digest, a physical page number and the selected rectangle. Expected facts,
+table roles, approved wording and distractor labels are stored separately.
+The runner rejects extra fields. It uses the same PDF bytes for hashing and
+extraction and does not widen the selected rectangles.
+
+The candidate uses native PDF text and vector table geometry where available.
+An isolated cell, its row label, leaf column and governing group header
+travel together. A split accounting cell supplies one numerical value and
+its sign or currency affixes inside the same header band. For a layout
+without closed rules, the candidate looks for repeated visual alignment.
+Ambiguous bands or missing header scope can prevent a binding. The raster
+route uses pinned local RapidOCR weights. OCR readings require independent
+visual review before earning credit.
+
+Prose records preserve source wording and associated provisions wherever the
+layout supports that association. The selection model sees records with
+short-lived IDs and returns only those IDs. The record renderer derives
+display text, order and citations from the admitted records. Its output is
+validated against those records and the existing summary envelope. The
+verbatim path makes a narrowly scoped allowance for nominal source terms
+such as “substantial completion,” while rejecting attained-work assertions
+and forbidden wording outside those usages. It is evaluation-only. The
+current generated-summary operation keeps its existing wording checks.
+
+## Acceptance
+
+The [prior blind protocol](grounded-fact-qualification.md#sealed-v6-protocol)
+supplies the thresholds. Freeze the candidate revision, actual model weights
+and new input digest before inference. Independent review evaluates the
+rendered output against the sealed fact labels and the cited PDF regions.
+Count only a designated fact that retains its value, source identity, row
+and column or clause, and any material status and qualification.
+
+- At least 90% of all designated facts.
+- Every independently designated critical fact.
+- Valid citations on every answerable case.
+- Abstention on every verified blank selection.
+- Zero unsupported statements and zero explicit distractor leakage.
+- Maximum warm case time of 15 seconds. End-to-end case time includes PDF
+  extraction or OCR, selection and validation. The first case is recorded
+  separately as cold.
+
+Report fact recall, critical recall, answerable and blank coverage, support,
+distractors, runtime and artifact digests separately. Score semantic unit
+coverage and exact attribution in addition to pattern matches. The protocol
+does not give a page-wide text dump credit for an ambiguous table value.
+
+## Runner
+
+Use the existing [pinned model setup](../runbooks/local-dev.md#enable-local-ai-summaries)
+and the pinned [document benchmark environment](document-model-scan-benchmark.md)
+with CivicTrace's core dependencies installed. Use the same local
+Qwen3-8B artifact as the prior qualification for the 8B selector variant.
+The runner checks local model and raster artifact integrity, and its
+output belongs in a private directory.
+
+```bash
+umask 077
+HF_HUB_OFFLINE=1 python -m evals.local_models.record_qualification \
+  --input "$holdout/candidate-input.json" --input-sha256 "$input_sha256" \
+  --source-dir "$pdfs" --ocr-model-dir "$ocr_artifacts" \
+  --qwen8b-weights "$weights" --report "$output"
+```
+
+The isolated input package for the first run has 24 cases from nine
+previously unseen public projects. It contains 65 facts, 49 critical facts,
+20 answerable cases, four blank probes, 19 explicit table bindings and 10
+genuine raster selections. Achieving 90% requires at least 59 supported
+facts. The candidate input SHA-256 is
+`7d37cf590a88ce87cdc781e73f4d4d864537cceee8326a76b253f6ef36d4586d`.
+The independently sealed label SHA-256 is
+`c4d56af34b201064f1d348472c6300bb4df48e2848323023d7528f87d64f6ee9`.
+
+
+## Development comparison
+
+On the already viewed v6 questions, the initial automatic extraction and
+4B selector found 26/61 facts by pattern match, including 22/52 critical
+facts. The strongest development replay used the broader layout recovery
+and pinned 8B selector. It found 54/61 patterns and 46/52 critical patterns,
+answered all 20 answerable cases and abstained on four blank selections.
+The longest measured warm case took 6.154 seconds. These are diagnostic
+pattern counts. Independent support and attribution on a fresh set determine
+qualification. The private development replay SHA-256 is
+`0707a67e5ac187ce3c37192ae784a322626cfd9ae99adbb378e52071919ca68e`.

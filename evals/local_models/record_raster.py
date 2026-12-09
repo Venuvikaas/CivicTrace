@@ -1,0 +1,173 @@
+"""Pinned offline OCR for reviewer-selected raster regions in public benchmarks."""
+
+from __future__ import annotations
+
+import importlib.metadata
+import os
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pymupdf
+
+from evals.local_models.compare_scan_engines import file_hash
+from evals.local_models.record_layout import _printed_value, _rect_box, aligned_records
+from evals.local_models.record_summary import Box, _inside, valid_box
+from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
+from evals.local_models.source_records import (
+    Clip,
+    Grid,
+    SourceRecord,
+    _intersects,
+    _span,
+    prose_records,
+    table_records,
+)
+
+ARTIFACTS = WEIGHTS | {
+    "PP-OCRv6_det_small.onnx": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"
+}
+PACKAGES = {"rapidocr": "3.10.0", "onnxruntime": "1.32.0"}
+DPI = 220
+_MIN_CONFIDENCE = 0.81
+_MAX_PIXELS = 8_000_000
+
+
+def _connected_slots(slots: list[Slot]) -> list[list[Slot]]:
+    remaining = {(slot[0], slot[1]): slot for slot in slots}
+    grids = []
+    while remaining:
+        first = next(iter(remaining))
+        group = []
+        todo = [first]
+        while todo:
+            index = todo.pop()
+            slot = remaining.pop(index, None)
+            if slot is None:
+                continue
+            group.append(slot)
+            row, col = index
+            todo.extend(((row - 1, col), (row + 1, col), (row, col - 1), (row, col + 1)))
+        grids.append(sorted(group))
+    return grids
+
+
+class RasterRecords:
+    def __init__(self, model_dir: Path) -> None:
+        if os.environ.get("HF_HUB_OFFLINE") != "1":
+            raise ValueError("Set HF_HUB_OFFLINE=1 for the raster evaluation")
+        for package, version in PACKAGES.items():
+            if importlib.metadata.version(package) != version:
+                raise ValueError(f"Expected {package} {version}")
+        for filename, digest in ARTIFACTS.items():
+            if file_hash(model_dir / filename) != digest:
+                raise ValueError(f"Unexpected OCR artifact {filename}")
+        from rapidocr import OCRVersion, RapidOCR  # type: ignore[import-not-found]
+
+        self.reader = RapidOCR(
+            params={
+                "Det.model_path": str(model_dir / "PP-OCRv6_det_small.onnx"),
+                "Det.ocr_version": OCRVersion.PPOCRV6,
+                "Rec.model_path": str(model_dir / "PP-OCRv6_rec_small.onnx"),
+                "Rec.rec_keys_path": str(model_dir / "ppocrv6_dict.txt"),
+                "Rec.ocr_version": OCRVersion.PPOCRV6,
+                "EngineConfig.onnxruntime.intra_op_num_threads": 2,
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                "Global.use_cls": False,
+                "Global.log_level": "warning",
+            }
+        )
+
+    def __call__(self, page: Any, clip: Clip) -> list[SourceRecord]:
+        screen = pymupdf.Rect(clip.box) * page.rotation_matrix  # type: ignore[no-untyped-call]
+        zoom = DPI / 72
+        if (screen.width * zoom + 2) * (screen.height * zoom + 2) > _MAX_PIXELS:
+            raise ValueError("Raster selection exceeds the pixel budget")
+        pix = page.get_pixmap(dpi=DPI, clip=screen, colorspace=pymupdf.csRGB, alpha=False)
+        raster = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3)
+
+        def to_source(x0: float, y0: float, x1: float, y1: float) -> Box:
+            bounds = (
+                pymupdf.Rect(  # type: ignore[no-untyped-call]
+                    (pix.x + x0) / zoom,
+                    (pix.y + y0) / zoom,
+                    (pix.x + x1) / zoom,
+                    (pix.y + y1) / zoom,
+                )
+                * page.derotation_matrix
+            )
+            return _rect_box(bounds & pymupdf.Rect(clip.box))  # type: ignore[no-untyped-call]
+
+        recognition = self.reader(raster, use_cls=False, text_score=0.0)
+        if recognition.boxes is None:
+            return []
+        lines = []
+        for points, text, score in zip(
+            recognition.boxes, recognition.txts, recognition.scores, strict=True
+        ):
+            x0, y0 = points.min(axis=0)
+            x1, y1 = points.max(axis=0)
+            box = to_source(x0, y0, x1, y1)
+            if valid_box(box):
+                lines.append((box, text, score))
+        lines.sort(key=lambda item: (item[0][1], item[0][0]))
+        gray = raster.min(axis=2)
+        step = max(1, (max(gray.shape) + 1699) // 1700)
+        h, w = gray.shape[0] // step, gray.shape[1] // step
+        coarse = gray[: h * step, : w * step].reshape(h, step, w, step).min(axis=(1, 3))
+        slots = _closed_slots(coarse) if page.rotation == 0 else []
+        tables = []
+        records = []
+
+        def read(box: Box) -> str:
+            words = []
+            for bounds, value, score in lines:
+                if _intersects(bounds, box):
+                    if not _inside(bounds, box) or score < _MIN_CONFIDENCE:
+                        return ""
+                    words.append(value)
+            return " ".join(words)
+
+        for group in _connected_slots(slots):
+            grid_rows: dict[int, list[Box]] = {}
+            for row, _, x0, y0, x1, y1 in group:
+                box = to_source(x0 * step, y0 * step, x1 * step, y1 * step)
+                if valid_box(box):
+                    grid_rows.setdefault(row, []).append(box)
+            if len(grid_rows) < 2:
+                continue
+            rows = tuple(tuple(sorted(boxes)) for boxes in grid_rows.values())
+            table = _span(box for row in rows for box in row)
+            tables.append(table)
+            records.extend(table_records(clip, Grid(table, rows, read)))
+        # If there is uncertain text in a prose crop, its missing words may
+        # qualify a nearby assertion. Do not stitch around low-confidence lines.
+        aligned = aligned_records(
+            clip,
+            [
+                (box, text)
+                for box, text, score in lines
+                if score >= _MIN_CONFIDENCE and not any(_intersects(box, table) for table in tables)
+            ],
+        )
+        records.extend(
+            record
+            for record in aligned
+            if not any(
+                score < _MIN_CONFIDENCE
+                and _intersects(bounds, _span(item.box for item in record.citations))
+                for bounds, _, score in lines
+            )
+        )
+        prose = [(box, text) for box, text, _ in lines]
+        if all(
+            score >= _MIN_CONFIDENCE
+            for box, _, score in lines
+            if not any(_inside(box, table) for table in tables)
+        ):
+            records.extend(
+                record
+                for record in prose_records(clip, prose, tables)
+                if not _printed_value(record.text)
+            )
+        return records
