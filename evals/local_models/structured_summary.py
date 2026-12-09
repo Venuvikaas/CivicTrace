@@ -71,8 +71,8 @@ _LISTED_MILESTONE = re.compile(
     re.I,
 )
 _MILESTONE_FIELD_START = re.compile(
-    r"(?:the )?(?:(?:listed|scheduled|contractual|planned|target|actual|original|revised|"
-    r"anticipated|estimated|proposed) ){0,2}"
+    r"(?:the )?(?P<labels>(?:(?:listed|scheduled|contractual|planned|target|actual|original|"
+    r"revised|anticipated|estimated|proposed) ){0,2})"
     r"(?:(?:substantial|final|project|contract) )?completion (?:date|day|deadline)\b",
     re.I,
 )
@@ -254,8 +254,16 @@ def _render_text(text: str) -> str:
         }[role]
         qualification = field["change"] or ""
         return f"{prefix} date{qualification} {planned_action}: {field['date']}{field['ending']}"
-    if _MILESTONE_FIELD_START.match(result) and not _UNCHANGED_MILESTONE.search(result):
-        return result
+    field_start = _MILESTONE_FIELD_START.match(result)
+    if field_start:
+        explicit = set(field_start["labels"].casefold().split()) & {
+            "scheduled",
+            "planned",
+            "target",
+            "proposed",
+        }
+        if not explicit and not _UNCHANGED_MILESTONE.search(result):
+            return result
     if _WORK_MILESTONE.search(result) and (
         _COMPLETION_ASSERTION.search(result) or not _SCHEDULE_CONTEXT.search(result)
     ):

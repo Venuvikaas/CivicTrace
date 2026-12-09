@@ -149,3 +149,11 @@ def test_excludes_actual_work_distractor_without_losing_independent_price() -> N
 def test_reported_payment_basis_is_distinct_from_a_claim_the_project_finished() -> None:
     result, _ = all_spans([evidence("Value of work completed to date: $5,600.")])
     assert "$5,600" in result["sentences"][0]["text"]
+
+
+def test_preserves_explicitly_proposed_date_and_its_time_qualifier() -> None:
+    text = "The proposed completion date is June 16, 2028, with no additional days requested."
+    result, _ = all_spans([evidence(text)])
+    statement = result["sentences"][0]["text"]
+    assert "proposed deadline to finish the work" in statement
+    assert "June 16, 2028, with no additional days requested" in statement
