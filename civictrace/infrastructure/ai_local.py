@@ -239,13 +239,17 @@ def _prompt(excerpts: list[dict[str, Any]]) -> bytes:
         {"handle": excerpt["handle"], "source": excerpt["source_label"], "text": excerpt["text"]}
         for excerpt in excerpts
     ]
-    evidence = json.dumps(passages, ensure_ascii=False, separators=(",", ":"))
+    return _chat_prompt(SYSTEM, passages)
+
+
+def _chat_prompt(system: str, payload: list[dict[str, Any]]) -> bytes:
+    evidence = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     # Prevent source strings from introducing a Qwen control token.
     evidence = evidence.replace("<", r"\u003c")
     if len(evidence.encode()) > MAX_EVIDENCE_BYTES:
         raise LocalSummaryError("too_much_evidence")
     return (
-        f"<|im_start|>system\n{SYSTEM}<|im_end|>\n"
+        f"<|im_start|>system\n{system}<|im_end|>\n"
         f"<|im_start|>user\n{evidence}<|im_end|>\n<|im_start|>assistant\n"
     ).encode()
 
@@ -345,12 +349,19 @@ def _output_schema(excerpts: list[dict[str, Any]]) -> str:
     )
 
 
+def _blank_selection(excerpts: list[dict[str, Any]]) -> bool:
+    return all(
+        not _usable_text(excerpt["text"])
+        or _EMPTY_VALUE_NOTE.fullmatch(excerpt["text"].strip())
+        or _EMPTY_LABELED_SLOT.fullmatch(excerpt["text"].strip())
+        for excerpt in excerpts
+    )
+
+
 def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]:
     model = artifacts()
     if cancelled.is_set():
         raise LocalSummaryError("model_cancelled")
-    import fcntl
-
     # Model-facing labels are stable across cases. The proposal uses the
     # original scoped evidence handles after validation.
     usable = [
@@ -358,11 +369,7 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         for index, excerpt in enumerate(excerpts, start=1)
         if _usable_text(excerpt["text"])
     ]
-    if not usable or all(
-        _EMPTY_VALUE_NOTE.fullmatch(excerpt["text"].strip())
-        or _EMPTY_LABELED_SLOT.fullmatch(excerpt["text"].strip())
-        for _, excerpt in usable
-    ):
+    if _blank_selection([excerpt for _, excerpt in usable]):
         return {"abstain": True}
     passages = [{**excerpt, "handle": label} for label, excerpt in usable]
     references = {label: excerpt["handle"] for label, excerpt in usable}
@@ -372,7 +379,13 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         if _TENTATIVE_SOURCE.search(excerpt["source_label"])
         or _TENTATIVE_SOURCE.search(excerpt["text"])
     )
-    prompt = _prompt(passages)
+    raw = _complete(model, _prompt(passages), _output_schema(passages), cancelled)
+    return _parse(raw, references, tentative_sources=tentative_sources)
+
+
+def _complete(model: Artifacts, prompt: bytes, schema: str, cancelled: Event) -> bytes:
+    import fcntl
+
     options = [
         str(model.binary),
         "--offline",
@@ -401,7 +414,7 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
         "--threads",
         str(SETTINGS["threads"]),
         "--json-schema",
-        _output_schema(passages),
+        schema,
     ]
     try:
         fd = os.open(model.root / "inference.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -435,8 +448,4 @@ def generate(excerpts: list[dict[str, Any]], cancelled: Event) -> dict[str, Any]
                     raise LocalSummaryError("model_runtime_failed")
     except OSError:
         raise LocalSummaryError("model_runtime_failed") from None
-    return _parse(
-        raw.rstrip().removesuffix(b" [end of text]").rstrip(),
-        references,
-        tentative_sources=tentative_sources,
-    )
+    return raw.rstrip().removesuffix(b" [end of text]").rstrip()

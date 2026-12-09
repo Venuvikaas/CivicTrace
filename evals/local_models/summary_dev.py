@@ -14,6 +14,7 @@ from pathlib import Path
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
 from civictrace.infrastructure import ai_local
+from evals.local_models import structured_summary
 from evals.local_models.public_records import CLIPS, extracted_cases, verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")
@@ -86,7 +87,7 @@ def main() -> None:
     parser.add_argument("--source-dir", type=Path, help="Directory of frozen public originals")
     parser.add_argument(
         "--prompt",
-        choices=("application", "coverage-v4"),
+        choices=("application", "coverage-v4", structured_summary.VERSION, "all-source-spans"),
         default="application",
         help="Use the configured application prompt or the offline coverage experiment",
     )
@@ -123,6 +124,8 @@ def main() -> None:
         ai_local.SYSTEM = COVERAGE_V4_SYSTEM
         ai_local.PROMPT_VERSION = "local-summary-v4"
         ai_local.PROMPT_HASH = hashlib.sha256(COVERAGE_V4_SYSTEM.encode()).hexdigest()
+    structured = options.prompt == structured_summary.VERSION
+    all_spans = options.prompt == "all-source-spans"
     rows = []
     for case in cases:
         excerpts = [
@@ -138,8 +141,14 @@ def main() -> None:
         monitor = threading.Thread(target=gpu_samples, args=(samples, done))
         monitor.start()
         started = time.perf_counter()
+        audit = None
         try:
-            output = ai_local.generate(excerpts, done)
+            if structured:
+                output, audit = structured_summary.generate(excerpts, done)
+            elif all_spans:
+                output, audit = structured_summary.all_spans(excerpts)
+            else:
+                output = ai_local.generate(excerpts, done)
             validation = validate_output(SUMMARY_OPERATION, output, excerpts)
         except ai_local.LocalSummaryError as exc:
             output, validation = {}, [str(exc)]
@@ -174,6 +183,7 @@ def main() -> None:
                 "critical_fact_hits": [fact_hits[i] for i in case.get("critical_facts", [])],
                 "forbidden": forbidden,
                 "latency_ms": latency,
+                **({"source_spans": audit["facts"]} if audit is not None else {}),
                 **({"source_refs": case["source_refs"]} if verified is not None else {}),
                 "gpu_first_mib": samples[0] if samples else None,
                 "gpu_peak_mib": max(samples) if samples else None,
@@ -213,13 +223,19 @@ def main() -> None:
         "dataset_sha256": hashlib.sha256(blob).hexdigest(),
         "input_mode": "selected_pdf_regions" if extraction else "reference_text",
         **({"clips_sha256": hashlib.sha256(CLIPS.read_bytes()).hexdigest()} if extraction else {}),
-        "model": LOCAL_SUMMARY_MODEL,
-        "revision": ai_local.MODEL_REVISION,
-        "runtime": ai_local.RUNTIME,
-        "weights_sha256": ai_local.WEIGHTS_SHA256,
-        "prompt_version": ai_local.PROMPT_VERSION,
-        "prompt_sha256": ai_local.PROMPT_HASH,
-        "settings": ai_local.SETTINGS,
+        "model": None if all_spans else LOCAL_SUMMARY_MODEL,
+        "revision": None if all_spans else ai_local.MODEL_REVISION,
+        "runtime": "source-span-copy" if all_spans else ai_local.RUNTIME,
+        "weights_sha256": None if all_spans else ai_local.WEIGHTS_SHA256,
+        "prompt_version": options.prompt if structured or all_spans else ai_local.PROMPT_VERSION,
+        "prompt_sha256": (
+            None
+            if all_spans
+            else structured_summary.PROMPT_HASH
+            if structured
+            else ai_local.PROMPT_HASH
+        ),
+        "settings": {} if all_spans else ai_local.SETTINGS,
         "thresholds": {**GATES, "critical_fact_recall": 1.0, "forbidden_violations": 0}
         if holdout
         else GATES,
