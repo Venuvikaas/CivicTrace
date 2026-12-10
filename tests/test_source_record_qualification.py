@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 
+import numpy as np
 import pymupdf
 import pytest
 from pydantic import ValidationError
@@ -12,8 +13,10 @@ from evals.local_models.record_layout import aligned_records, native_records
 from evals.local_models.record_qualification import Input, render_records, validate_record_output
 from evals.local_models.record_raster import (
     RasterObservation,
+    _confirmed_reread,
     _connected_slots,
     _projected_grid_records,
+    _trim_white_padding,
 )
 from evals.local_models.record_summary import BindingError, Box
 from evals.local_models.record_vision import Proposal, Proposals, bind_visual_proposals
@@ -392,3 +395,96 @@ def test_raster_projection_preserves_upper_tier_and_blocks_uncertain_row_labels(
         "1 · Drainage · Revised · Amount · $200",
     ]
     assert not _projected_grid_records(CLIP, bands, [*lines, ((52, 47, 63, 56), "(exc.)", 0.55)])
+
+
+def test_overlapping_form_labels_do_not_steal_preceding_row_amount() -> None:
+    rows = [
+        ((5, 8, 62, 23), "Previous payment"),
+        ((90, 15, 130, 21), "$100.00"),
+        ((5, 19, 62, 34), "Amount now due"),
+        ((90, 25, 130, 32), "$20.00"),
+    ]
+    results = aligned_records(CLIP, rows)
+    assert [record.text for record in results] == [
+        "Previous payment · $100.00",
+        "Amount now due · $20.00",
+    ]
+
+
+def test_numeric_reread_preserves_identifier_and_requires_two_agreeing_reads() -> None:
+    original = "Job AB7O uses 2,3OO kg with the existing fixtures."
+    exact = "Job AB7O uses 2,300 kg with the existing fixtures."
+    assert _confirmed_reread(original, [(exact, 0.98), (exact, 0.96)]) == exact
+    assert _confirmed_reread(original, [(exact, 0.98), (exact, 0.80)]) == original
+    alternate = "Job AB70 uses 2,300 kg with the existing fixtures."
+    assert _confirmed_reread(original, [(alternate, 0.98), (exact, 0.96)]) == original
+
+
+def test_numbered_form_value_uses_the_closest_unambiguous_baseline() -> None:
+    rows = [
+        ((5, 5, 65, 18), "5. Gross amount"),
+        ((90, 13, 130, 17), "$300.00"),
+        ((5, 15, 65, 28), "6. Prior payment"),
+        ((90, 23, 130, 27), "$200.00"),
+        ((5, 25, 65, 38), "7. Current due"),
+        ((90, 33, 130, 37), "$100.00"),
+        ((5, 35, 65, 48), "8. Balance"),
+    ]
+    records = aligned_records(CLIP, rows)
+    assert [record.text for record in records if record.kind == "field"] == [
+        "5. Gross amount · $300.00",
+        "6. Prior payment · $200.00",
+        "7. Current due · $100.00",
+    ]
+
+
+def test_ink_box_trims_white_padding_but_keeps_an_isolated_sign() -> None:
+    pixels = np.full((20, 30, 3), 255, dtype=np.uint8)
+    pixels[7, 3:6] = 245
+    pixels[4:13, 10:18] = 30
+    corners = np.array([[0, 0], [29, 0], [29, 19], [0, 19]])
+    assert _trim_white_padding(pixels, corners) == (3, 4, 18, 13)
+
+
+def test_repeated_value_headers_need_explicit_group_ownership() -> None:
+    left: Box = (40, 30, 100, 40)
+    text = {
+        LABEL_HEAD: "Line item",
+        AMOUNT_HEAD: "Amount",
+        UNIT_HEAD: "Amount",
+        LABEL: "Mobilization",
+        left: "$200",
+        UNIT: "$300",
+    }
+    rows = ((LABEL_HEAD, AMOUNT_HEAD, UNIT_HEAD), (LABEL, left, UNIT))
+    assert table_records(CLIP, Grid((0, 10, 140, 40), rows, lambda box: text.get(box, ""))) == []
+
+
+def test_numbered_form_does_not_steal_value_across_an_intervening_label() -> None:
+    rows = [
+        ((5, top, 65, top + 9), f"{number}. Gross amount")
+        for number, top in enumerate((5, 25, 45), 1)
+    ]
+    for top in (5, 25, 45):
+        rows.extend(
+            [
+                ((70, top, 85, top + 9), "Tax"),
+                ((99, top, 130, top + 9), "$12.00"),
+            ]
+        )
+    assert [record.text for record in aligned_records(CLIP, rows)] == ["Tax · $12.00"] * 3
+
+
+def test_shared_group_cannot_disambiguate_two_identical_leaves() -> None:
+    left: Box = (40, 30, 100, 40)
+    text = {
+        TITLE: "Bid totals",
+        LABEL_HEAD: "Line item",
+        AMOUNT_HEAD: "Amount",
+        UNIT_HEAD: "Amount",
+        LABEL: "Mobilization",
+        left: "$200",
+        UNIT: "$300",
+    }
+    rows = ((TITLE,), (LABEL_HEAD, AMOUNT_HEAD, UNIT_HEAD), (LABEL, left, UNIT))
+    assert table_records(CLIP, Grid((0, 0, 140, 40), rows, lambda box: text.get(box, ""))) == []

@@ -237,3 +237,35 @@ agreement identifies extraction as the bottleneck in these runs.
 | Independent adjudication | `c3dec042c765d19624d2bbf3bb8ddac6f74fb86bc641ba80d776b56efec4210f` |
 | V9 post-run extraction-stage diagnostic | `e846926c422d53000fb3cf2844c7c9d8cffebffe2a6aefa00587dbd5dc248e7b` |
 | V8 seen-set extraction-stage diagnostic | `d0b09d758fab64df0354cd8d7a8a346bf4af8fccd9d176ee7cc581912f1dcc03` |
+
+## Post-v9 development checkpoint
+
+The raster development pass now separates horizontally overlapping form
+labels and assigns numbered form values only when the nearest label is
+unambiguous and nearby fields confirm the numeric lane. It preserves text
+continuations across an unrelated value in a neighboring column. It also
+tests a reread for ambiguous numeric glyphs using two pixel views of the
+same OCR fragment, with exact agreement required for the changed digit and
+all surrounding text. Two previously misbound payment figures were no longer
+rendered under those roles in the seen v9 replay. It associated the
+current-due figure with its printed label and kept the gutter quantity
+with its object. The two ambiguous zero/O readings remained unresolved.
+
+The replay found 38/60 text-pattern matches with a designated source,
+compared with 36/60 on the original output. This replay predates the
+additional checks for intervening form labels, ambiguous full header paths
+and faint border ink. The final guarded extractor offered 38/60 matching
+records in a separate extraction-stage diagnostic. The blind v9 review
+remains the qualification result.
+
+| Private development artifact | SHA-256 |
+| --- | --- |
+| Seen v9 row-ownership replay | `d16a614a91060056ef8dfd403258930b418ffc39d8706bf8b5d05ffd569222cc` |
+| Final guarded extraction and prompt diagnostic | `840b2f24b45ee0443c668adf93cdd4b970175f76f230758ea602a9165c375e90` |
+
+The v10 reserve discovery verified three official PDFs against previous
+originals. The source pool still needs page and attachment deduplication,
+scope verification and independent case labeling before a new blind run.
+The remaining development issue is recovering complete row and column
+ownership from image-only bid tables, especially when bidder headings are
+printed above the ruled cells or currency marks occupy separate OCR boxes.

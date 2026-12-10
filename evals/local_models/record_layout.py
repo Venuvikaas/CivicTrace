@@ -39,6 +39,7 @@ _CELL_UNITS = frozenset(
 )
 _AMOUNT_MARKERS = frozenset({"$", "€", "£", "-", "−", "–", "+", "(", ")"})
 _ACCOUNTING_VALUE = re.compile(r"\(?[+−–-]?\d[\d,]*\.\d{2}\)?")
+_NUMBERED_FIELD = re.compile(r"^(?P<index>[0-9]{1,3})[.)]\s+\D")
 _CURRENCY = frozenset({"$", "€", "£"})
 _UNIT_HEADER = re.compile(r"^(?:units?|uom|unit of measure)$", re.I)
 _QUANTITY_HEADER = re.compile(r"\b(?:qty|quantity|quantities)\b", re.I)
@@ -63,7 +64,12 @@ def _rows(regions: list[Line]) -> list[list[Line]]:
             top = max(item[0][1] for item in rows[-1])
             bottom = min(item[0][3] for item in rows[-1])
             overlap = min(bottom, box[3]) - max(top, box[1])
-            if overlap >= min(bottom - top, box[3] - box[1]) * 0.45 and overlap > 0:
+            clear_lane = all(
+                min(box[2], other[2]) - max(box[0], other[0])
+                <= min(box[2] - box[0], other[2] - other[0]) * 0.1
+                for other, _ in rows[-1]
+            )
+            if clear_lane and overlap >= min(bottom - top, box[3] - box[1]) * 0.45 and overlap > 0:
                 rows[-1].append(region)
                 continue
         rows.append([region])
@@ -125,6 +131,20 @@ def _accounting_lane(rows: list[list[Line]], index: int) -> bool:
     )
 
 
+def _row_owns_value(label: Box, value: Box, rows: list[list[Line]]) -> bool:
+    center = (value[1] + value[3]) / 2
+    distance = abs((label[1] + label[3]) / 2 - center)
+    return not any(
+        other != label
+        and abs(other[0] - label[0]) <= 5
+        and other[2] <= value[0]
+        and sum(ch.isalpha() for ch in text) >= 2
+        and abs((other[1] + other[3]) / 2 - center) <= distance + 1
+        for row in rows
+        for other, text in row
+    )
+
+
 def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
     candidates: list[tuple[int, list[Line]]] = []
     for index, row in enumerate(rows):
@@ -134,7 +154,8 @@ def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
             if not (
                 _printed_value(text)
                 and not _printed_value(label_text)
-                and any(char.isalpha() for char in label_text)
+                and sum(char.isalpha() for char in label_text) >= 2
+                and _row_owns_value(label, value, rows)
                 and (
                     gap >= 8
                     or _FIELD_UNIT.fullmatch(text)
@@ -183,6 +204,59 @@ def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
             if record is not None:
                 results.append(record)
     return results
+
+
+def _baseline_form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
+    """Use all nearby numbered labels to disambiguate a tight numeric value lane."""
+    entries = [line for row in rows for line in row]
+    labels = []
+    for box, text in entries:
+        number = _NUMBERED_FIELD.match(text)
+        if number and any(ch.isalpha() for ch in text):
+            labels.append((box, text, int(number["index"])))
+    if len(labels) < 3:
+        return []
+    values = [(box, text) for box, text in entries if _printed_value(text)]
+    nominated: dict[Line, list[Line]] = {}
+    for value, text in values:
+        center = (value[1] + value[3]) / 2
+        ranked = sorted(
+            (abs((box[1] + box[3]) / 2 - center), box, label, index)
+            for box, label, index in labels
+            if box[2] + 8 <= value[0]
+        )
+        if not ranked:
+            continue
+        distance, box, label, index = ranked[0]
+        if distance > (box[3] - box[1]) * 0.65 or (
+            len(ranked) > 1 and ranked[1][0] - distance <= 1.0
+        ):
+            continue
+        if any(
+            box[2] <= other[0]
+            and other[2] <= value[0]
+            and sum(ch.isalpha() for ch in other_text) >= 2
+            and min(other[3], value[3]) - max(other[1], value[1])
+            >= min(other[3] - other[1], value[3] - value[1]) * 0.5
+            for other, other_text in entries
+        ):
+            continue
+        peers = {
+            other_index
+            for other, _, other_index in labels
+            if abs(other[0] - box[0]) <= 5 and index - 4 <= other_index <= index + 4
+        }
+        if len(peers) >= 3:
+            nominated.setdefault((box, label), []).append((value, text))
+    unique = [(label, values[0]) for label, values in nominated.items() if len(values) == 1]
+    records = []
+    for field_label, field_value in unique:
+        if sum(_near_lane(field_value[0], peer[0]) for _, peer in unique) < 3:
+            continue
+        record = _make(clip, "field", [field_label, field_value])
+        if record is not None:
+            records.append(record)
+    return records
 
 
 def _unread_fields(
@@ -516,7 +590,16 @@ def aligned_records(
     clip: Clip, regions: list[Line], *, unreadable: list[Box] | None = None
 ) -> list[SourceRecord]:
     rows = _rows(regions)
-    fields = _form_records(clip, rows)
+    baseline = _baseline_form_records(clip, rows)
+    baseline_values = {record.citations[-1].box for record in baseline}
+    fields = [
+        *baseline,
+        *(
+            record
+            for record in _form_records(clip, rows)
+            if record.citations[-1].box not in baseline_values
+        ),
+    ]
     stacked = _stacked_forms(clip, rows)
     return [
         *_table_records(clip, rows),

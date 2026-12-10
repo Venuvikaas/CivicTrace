@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal
@@ -269,6 +269,35 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
         ),
         default=grid.box[2],
     )
+    chains: dict[tuple[Box, str], list[tuple[Box, str]]] = {}
+    for leaf in headers[1:]:
+        hbox, _ = leaf
+        ancestors: list[tuple[Box, str]] = []
+        child = hbox
+        ambiguous = False
+        for earlier in reversed(rows[:leaf_index]):
+            covering = [
+                (box, text)
+                for box, text in earlier
+                if text and box[3] <= child[1] and box[0] < child[2] and box[2] > child[0]
+            ]
+            if not covering:
+                continue
+            if len(covering) != 1 or not _band(child, covering[0][0]):
+                ambiguous = True
+                break
+            parent = covering[0]
+            if parent[0][0] >= first_data_column and parent[1].casefold() != leaf[1].casefold():
+                ancestors.insert(0, parent)
+            child = parent[0]
+        if not ambiguous:
+            chains[leaf] = ancestors
+    paths = {
+        leaf: tuple(text.casefold() for _, text in (*ancestors, leaf))
+        for leaf, ancestors in chains.items()
+    }
+    count = Counter(paths.values())
+    unique_headers = [leaf for leaf, path in paths.items() if count[path] == 1]
     section: Fragment | None = None
     for body in bodies:
         populated = [(box, text) for box, text in body if text]
@@ -287,7 +316,7 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
             section = None
             continue
         value_columns = [
-            (box, text) for box, text in headers[1:] if any(_band(slot, box) for slot, _ in body)
+            (box, text) for box, text in unique_headers if any(_band(slot, box) for slot, _ in body)
         ]
         lead = [
             box
@@ -302,27 +331,7 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
             # A bare row code can only identify the row when its label is real text.
             continue
         for leaf in value_columns:
-            hbox, _ = leaf
-            ancestors: list[tuple[Box, str]] = []
-            child = hbox
-            ambiguous = False
-            for earlier in reversed(rows[:leaf_index]):
-                covering = [
-                    (box, text)
-                    for box, text in earlier
-                    if text and box[3] <= child[1] and box[0] < child[2] and box[2] > child[0]
-                ]
-                if not covering:
-                    continue
-                if len(covering) != 1 or not _band(child, covering[0][0]):
-                    ambiguous = True
-                    break
-                parent = covering[0]
-                if parent[0][0] >= first_data_column and parent[1].casefold() != leaf[1].casefold():
-                    ancestors.insert(0, parent)
-                child = parent[0]
-            if ambiguous:
-                continue
+            ancestors = chains[leaf]
             try:
                 fact = _table_record(clip, grid, leaf, ancestors, body, row)
             except BindingError:
@@ -348,7 +357,7 @@ def _related(first: Box, second: Box) -> bool:
     # Keep layout paragraphs independent in multi-column pages.
     height = min(first[3] - first[1], second[3] - second[1])
     return (
-        -1 <= second[1] - first[3] <= min(24, max(height, 8))
+        -min(3, height / 5) <= second[1] - first[3] <= min(24, max(height, 8))
         and abs(first[0] - second[0]) < min(18, max(height, 8))
         and min(first[2], second[2]) > max(first[0], second[0])
     )

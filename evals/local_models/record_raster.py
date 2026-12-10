@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -13,7 +14,7 @@ import pymupdf
 
 from evals.local_models.compare_scan_engines import file_hash
 from evals.local_models.record_layout import _printed_value, _rect_box, _rows, aligned_records
-from evals.local_models.record_summary import BindingError, Box, _inside, valid_box
+from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
 from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
 from evals.local_models.source_records import (
     Clip,
@@ -33,6 +34,56 @@ PACKAGES = {"rapidocr": "3.10.0", "onnxruntime": "1.32.0"}
 DPI = 220
 _MIN_CONFIDENCE = 0.81
 _MAX_PIXELS = 8_000_000
+_MAX_NUMERIC_REREADS = 6
+_MIN_REREAD_CONFIDENCE = 0.93
+_AMBIGUOUS_DIGITS = re.compile(r"(?<!\w)[0-9][0-9.,Oo]*[Oo][0-9.,Oo]*(?!\w)")
+
+
+def _numeric_reread_target(text: str) -> str:
+    return _AMBIGUOUS_DIGITS.sub(
+        lambda match: match[0].replace("O", "0").replace("o", "0"), normalize(text)
+    )
+
+
+def _confirmed_reread(text: str, attempts: list[tuple[str, float]]) -> str:
+    """Only accept a digit hypothesis when both rereads preserve all other text."""
+    target = _numeric_reread_target(text)
+    if target == normalize(text) or len(attempts) != 2:
+        return text
+    if all(
+        normalize(value) == target and score >= _MIN_REREAD_CONFIDENCE for value, score in attempts
+    ):
+        return normalize(attempts[0][0])
+    return text
+
+
+def _trim_white_padding(raster: Any, detector_points: Any) -> Box:
+    """Tighten only an axis-aligned OCR box when its border pixels are white."""
+    left, top = (float(edge) for edge in detector_points.min(axis=0))
+    right, bottom = (float(edge) for edge in detector_points.max(axis=0))
+    original = (left, top, right, bottom)
+    # Retain the original enclosure on skewed detections. Rectangular trimming
+    # cannot reliably distinguish external nearby text from the detected word.
+    if any(
+        not any(abs(x - cx) <= 1 and abs(y - cy) <= 1 for x, y in detector_points)
+        for cx, cy in ((left, top), (right, top), (left, bottom), (right, bottom))
+    ):
+        return original
+    x0, y0 = max(0, int(left)), max(0, int(top))
+    crop = raster[y0 : int(bottom) + 1, x0 : int(right) + 1]
+    if crop.size == 0:
+        return original
+    ink = crop.min(axis=2) < 255
+    fy, fx = np.nonzero(ink)
+    if not len(fx):
+        return original
+    tight: Box = (
+        max(left, x0 + int(fx.min())),
+        max(top, y0 + int(fy.min())),
+        min(right, x0 + int(fx.max()) + 1),
+        min(bottom, y0 + int(fy.max()) + 1),
+    )
+    return tight if valid_box(tight) else original
 
 
 def _connected_slots(slots: list[Slot]) -> list[list[Slot]]:
@@ -199,6 +250,22 @@ class RasterRecords:
             }
         )
 
+    def _reread(self, raster: Any, detector_points: Any, text: str) -> str:
+        x0, y0 = detector_points.min(axis=0)
+        x1, y1 = detector_points.max(axis=0)
+        crop = raster[max(0, int(y0)) : int(y1) + 1, max(0, int(x0)) : int(x1) + 1]
+        if min(crop.shape[:2]) < 6 or crop.size > 480_000:
+            return text
+        zoomed = crop.repeat(2, axis=0).repeat(2, axis=1)
+        gray = crop.min(axis=2).astype(np.float32)
+        low, high = np.percentile(gray, [4, 90])
+        if high - low < 10:
+            return text
+        adjusted = np.clip((gray - low) * (255 / (high - low)), 0, 255).astype(np.uint8)
+        enhanced = np.repeat(adjusted[:, :, None], 3, axis=2)
+        proof = self.reader.recognize_txt([zoomed, enhanced])
+        return _confirmed_reread(text, list(zip(proof.txts, proof.scores, strict=True)))
+
     def __call__(self, page: Any, clip: Clip) -> list[SourceRecord]:
         return self._extract(page, clip)[0]
 
@@ -231,13 +298,15 @@ class RasterRecords:
         if recognition.boxes is None:
             return [], RasterObservation(b"", [])
         lines = []
+        rereads = 0
         for points, text, score in zip(
             recognition.boxes, recognition.txts, recognition.scores, strict=True
         ):
-            x0, y0 = points.min(axis=0)
-            x1, y1 = points.max(axis=0)
-            box = to_source(x0, y0, x1, y1)
+            box = to_source(*_trim_white_padding(raster, points))
             if valid_box(box):
+                if rereads < _MAX_NUMERIC_REREADS and _AMBIGUOUS_DIGITS.search(text):
+                    text = self._reread(raster, points, text)
+                    rereads += 1
                 lines.append((box, text, score))
         lines.sort(key=lambda item: (item[0][1], item[0][0]))
         gray = raster.min(axis=2)
@@ -314,7 +383,12 @@ class RasterRecords:
             if record.kind in {"cell", "field"}
             for part in record.citations
         }
-        prose = [(box, text) for box, text, _ in lines]
+        prose = [
+            item
+            for row in _rows([(box, text) for box, text, _ in lines])
+            for item in row
+            if len(row) == 1 or not _printed_value(item[1])
+        ]
         if all(
             score >= _MIN_CONFIDENCE
             for box, _, score in lines
