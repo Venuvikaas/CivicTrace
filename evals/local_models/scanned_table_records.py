@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Sequence
+from itertools import combinations
 from statistics import median
 
 from evals.local_models.record_summary import BindingError, Box, _inside, normalize
@@ -278,3 +279,234 @@ def grouped_scan_records(
                 if item is not None:
                     records.append(item)
     return records
+
+
+_NUMBERED_PRICE = re.compile(
+    r"^(?:bid\s+)?(?:unit\s+(?:price|cost|rate)|(?:total|extended)\s+(?:bid|price|cost|amount)|amount)\s+(\d{1,2})$",
+    re.I,
+)
+_ITEM_HEADING = re.compile(r"^item\s*(?:#|no\.?|number)$", re.I)
+
+
+def _numbered_heads(
+    lines: Sequence[Reading], minimum: float
+) -> tuple[list[tuple[Reading, Reading]], float] | None:
+    numbered: list[tuple[int, Reading]] = []
+    for line in lines:
+        match = _NUMBERED_PRICE.fullmatch(normalize(line[1]))
+        if match and line[2] >= minimum:
+            numbered.append((int(match[1]), line))
+    numbered.sort(key=lambda item: item[1][0][0])
+    if len(numbered) < 4 or len(numbered) % 2:
+        return None
+    options: list[tuple[int, Reading, Reading]] = []
+    for (first_id, rate), (second_id, total) in zip(numbered[::2], numbered[1::2], strict=True):
+        rate_text, total_text = (normalize(item[1]).casefold() for item in (rate, total))
+        if (
+            first_id != second_id
+            or (options and first_id != options[-1][0] + 1)
+            or re.search(r"\bunit\b", rate_text) is None
+            or re.search(r"\bunit\b", total_text) is not None
+            or rate[0][2] >= total[0][0]
+        ):
+            return None
+        options.append((first_id, rate, total))
+    boxes = [line[0] for _, line in numbered]
+    if any(a[2] >= b[0] for a, b in zip(boxes, boxes[1:], strict=False)):
+        return None
+    centers = [(_mid(box, 0), _mid(box, 1)) for box in boxes]
+    slope = median((y2 - y1) / (x2 - x1) for (x1, y1), (x2, y2) in combinations(centers, 2))
+    heights = [box[3] - box[1] for _, (box, _, _) in numbered]
+    levels = [y - slope * x for x, y in centers]
+    if abs(slope) > 0.035 or max(levels) - min(levels) > median(heights) / 2:
+        return None
+    return [(rate, total) for _, rate, total in options], slope
+
+
+def _level_reading(reading: Reading, slope: float, origin: float) -> Reading:
+    box, text, score = reading
+    offset = slope * (_mid(box, 0) - origin)
+    return (box[0], box[1] - offset, box[2], box[3] - offset), text, score
+
+
+def _numbered_anchors(
+    lines: Sequence[Reading],
+    item: Reading,
+    description: Reading,
+    top: float,
+    minimum: float,
+) -> list[tuple[Reading, Reading]]:
+    item_width = item[0][2] - item[0][0]
+    desc_center = _mid(description[0], 0)
+    desc_left = (item[0][2] + description[0][0]) / 2
+    anchors: list[tuple[Reading, Reading]] = []
+    for line in lines:
+        box, raw, score = line
+        text = normalize(raw)
+        if (
+            box[1] < top
+            or score < minimum
+            or not re.fullmatch(r"\d{1,4}[.]?", text)
+            or abs(_mid(box, 0) - _mid(item[0], 0)) > item_width / 2
+        ):
+            continue
+        height = box[3] - box[1]
+        desc = [
+            other
+            for other in lines
+            if other[2] >= minimum
+            and other[0][0] >= desc_left
+            and other[0][0] <= desc_center <= other[0][2]
+            and abs(_mid(other[0], 1) - _mid(box, 1)) <= height * 0.6
+            and sum(ch.isalpha() for ch in other[1]) >= 3
+        ]
+        if len(desc) == 1:
+            anchors.append((line, desc[0]))
+    anchors.sort(key=lambda pair: _mid(pair[0][0], 1))
+    return anchors
+
+
+def _open_cut(ink: Sequence[Reading], corridor: Lane) -> float | None:
+    # Find an empty vertical cut between adjacent printed headings and
+    # outside every ink box in this row. Keep separate cuts for each row.
+    left, right = corridor
+    gaps = []
+    for box, _, _ in ink:
+        if box[2] <= left or box[0] >= right:
+            continue
+        if box[0] > left:
+            gaps.append((left, box[0]))
+        left = max(left, box[2])
+    if left < right:
+        gaps.append((left, right))
+    if not gaps:
+        return None
+    start, end = max(gaps, key=lambda gap: gap[1] - gap[0])
+    return (start + end) / 2
+
+
+def borderless_scan_records(
+    clip: Clip, lines: Sequence[Reading], minimum: float
+) -> tuple[Box, list[SourceRecord]] | None:
+    """Use explicitly numbered bidder columns and repeated item baselines."""
+    numbered = _numbered_heads(lines, minimum)
+    if numbered is None:
+        return None
+    pairs, slope = numbered
+    origin = clip.box[0]
+    # OCR boxes stay in their original coordinate system for all citations.
+    level_to_original = {_level_reading(line, slope, origin): line for line in lines}
+    all_leaves = [_level_reading(leaf, slope, origin) for pair in pairs for leaf in pair]
+    lines = tuple(level_to_original)
+    price_top = min(leaf[0][1] for leaf in all_leaves)
+    price_bottom = max(leaf[0][3] for leaf in all_leaves)
+    height = median(leaf[0][3] - leaf[0][1] for leaf in all_leaves)
+    heads = [
+        it
+        for it in lines
+        if it[2] >= minimum
+        and it[0][2] < all_leaves[0][0][0]
+        and price_top <= _mid(it[0], 1) <= price_bottom
+    ]
+    items = [it for it in heads if _ITEM_HEADING.fullmatch(normalize(it[1]))]
+    descriptions = [it for it in heads if _canonical(it[1]) in {"description", "item description"}]
+    if len(items) != 1 or len(descriptions) != 1:
+        return None
+    item, description = items[0], descriptions[0]
+    description_left = (item[0][2] + description[0][0]) / 2
+    following_heads = [
+        head[0][0]
+        for head in heads
+        if head[0][0] > description[0][2]
+        and (_QUANTITY.fullmatch(_canonical(head[1])) or _canonical(head[1]) == "unit")
+    ]
+    anchors = _numbered_anchors(lines, item, description, price_bottom, minimum)
+    if len(anchors) < 3:
+        return None
+
+    def ordinal(pair: tuple[Reading, Reading]) -> int:
+        return int(normalize(pair[0][1]).rstrip("."))
+
+    centers = [_mid(key[0], 1) for key, _ in anchors]
+    gaps = [right - left for left, right in zip(centers, centers[1:], strict=False)]
+    gap = median(gaps)
+    if gap <= height or any(
+        ordinal(right) != ordinal(left) + 1 or not gap * 0.7 <= distance <= gap * 1.4
+        for left, right, distance in zip(anchors, anchors[1:], gaps, strict=False)
+    ):
+        return None
+    first = all_leaves[0][0]
+    last = all_leaves[-1][0]
+    left_reach = min(first[2] - first[0], all_leaves[1][0][0] - first[0]) / 2
+    right_reach = min(last[2] - last[0], last[2] - all_leaves[-2][0][2]) / 2
+    corridors = [
+        (max(clip.box[0], first[0] - left_reach), first[0]),
+        *((a[0][2], b[0][0]) for a, b in zip(all_leaves, all_leaves[1:], strict=False)),
+        (last[2], min(clip.box[2], last[2] + right_reach)),
+    ]
+    description_right = (
+        (description[0][2] + min(following_heads)) / 2 if following_heads else corridors[0][0]
+    )
+    body_edges = [
+        max(price_bottom, centers[0] - gap / 2),
+        *((left + right) / 2 for left, right in zip(centers, centers[1:], strict=False)),
+        centers[-1] + gap / 2,
+    ]
+    left = min(item[0][0], *(key[0][0] for key, _ in anchors))
+    right = corridors[-1][1]
+    offsets = [slope * (x - origin) for x in (left, right)]
+    region: Box = (
+        left,
+        max(clip.box[1], price_top - 7 * height + min(offsets)),
+        right,
+        min(clip.box[3], body_edges[-1] + max(offsets)),
+    )
+    if not _inside(region, clip.box):
+        return None
+    header_edges = [(left + right) / 2 for left, right in corridors]
+    groups = [
+        _group_head(lines, (header_edges[i], header_edges[i + 2]), price_top, height, minimum)
+        for i in range(0, len(pairs) * 2, 2)
+    ]
+    names = Counter(_canonical(group[1]) for group in groups if group)
+    # An OCR box at the crop edge may be only the visible suffix of a heading.
+    safe_heading_bounds: Box = (clip.box[0] + 1, clip.box[1] + 1, clip.box[2] - 1, clip.box[3] - 1)
+    records = []
+    for row_index, (key, desc) in enumerate(anchors):
+        top, bottom = body_edges[row_index : row_index + 2]
+        if key[0][1] < top or key[0][3] > bottom or desc[0][1] < top or desc[0][3] > bottom:
+            continue
+        ink = sorted(
+            (line for line in lines if line[0][1] < bottom and line[0][3] > top),
+            key=lambda line: line[0][0],
+        )
+        desc_lane = description_left, top, description_right, bottom
+        if any(line != desc and _intersects(line[0], desc_lane) for line in ink):
+            continue
+        cuts = [_open_cut(ink, corridor) for corridor in corridors]
+        for index, leaf in enumerate(all_leaves):
+            group = groups[index // 2]
+            left_cut, right_cut = cuts[index : index + 2]
+            if (
+                group is None
+                or names[_canonical(group[1])] != 1
+                or not _inside(level_to_original[group][0], safe_heading_bounds)
+                or left_cut is None
+                or right_cut is None
+            ):
+                continue
+            value_box = left_cut, top, right_cut, bottom
+            reading = _slot_parts(lines, value_box, minimum)
+            if reading and (amount := _money(reading)):
+                # The whitespace cut alone cannot assign a number floating
+                # between two columns. The amount needs its own leaf anchor.
+                if not leaf[0][0] <= _mid(amount[-1][0], 0) <= leaf[0][2]:
+                    continue
+                record = _render(
+                    clip,
+                    [level_to_original[line] for line in (key, desc, group, leaf)],
+                    [level_to_original[line] for line in amount],
+                )
+                if record is not None:
+                    records.append(record)
+    return region, records

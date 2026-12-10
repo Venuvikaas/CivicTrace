@@ -1,4 +1,8 @@
-from evals.local_models.scanned_table_records import Reading, grouped_scan_records
+from evals.local_models.scanned_table_records import (
+    Reading,
+    borderless_scan_records,
+    grouped_scan_records,
+)
 from evals.local_models.source_records import Clip
 
 CLIP = Clip("0" * 64, 1, 0, (0, 0, 390, 90))
@@ -93,3 +97,116 @@ def test_currency_prefix_cannot_combine_with_different_currency() -> None:
         ((208, 38, 236, 45), "£40.00", 0.99),
     ]
     assert grouped_scan_records(CLIP, ROWS, [*HEADS, *values], 0.81) == []
+
+
+def _unruled_scan() -> list[Reading]:
+    lines: list[Reading] = [
+        ((211, 8, 277, 17), "North Builders", 0.99),
+        ((313, 8, 372, 17), "West Contractors", 0.99),
+        ((3, 24, 25, 33), "Item #", 0.99),
+        ((61, 24, 124, 33), "Description", 0.99),
+        ((200, 25, 238, 34), "Unit Price 1", 0.99),
+        ((248, 25, 287, 34), "Amount 1", 0.99),
+        ((299, 25, 338, 34), "Unit Price 2", 0.99),
+        ((347, 25, 382, 34), "Amount 2", 0.99),
+    ]
+    for index, top in enumerate((42, 58, 74), 1):
+        lines += [
+            ((9, top, 15, top + 7), str(index), 0.99),
+            ((68, top, 126, top + 7), f"Excavation {index}", 0.99),
+            ((210, top, 234, top + 7), "$10.00", 0.99),
+            ((255, top, 285, top + 7), "$100.00", 0.99),
+            ((310, top, 336, top + 7), "$12.00", 0.99),
+            ((350, top, 380, top + 7), "$120.00", 0.99),
+        ]
+    return lines
+
+
+def test_borderless_bidder_geometry_proves_repeated_rows_and_columns() -> None:
+    result = borderless_scan_records(CLIP, list(reversed(_unruled_scan())), 0.81)
+    assert result is not None
+    _, records = result
+    assert len(records) == 12
+    assert records[3].text == "1 · Excavation 1 · West Contractors · Amount 2 · $120.00"
+    assert records[4].text == "2 · Excavation 2 · North Builders · Unit Price 1 · $10.00"
+
+
+def test_borderless_value_on_cutoff_does_not_fill_an_adjacent_lane() -> None:
+    lines = _unruled_scan()
+    lines[10] = ((230, 42, 255, 49), "$10.00", 0.99)
+    result = borderless_scan_records(CLIP, lines, 0.81)
+    assert result is not None
+    _, records = result
+    assert not any(record.text.startswith("1 · Excavation 1 · North") for record in records)
+    assert len(records) == 10
+
+
+def test_inconsistent_table_ordinals_cannot_create_a_new_row() -> None:
+    lines = _unruled_scan()
+    lines[14] = ((9, 58, 15, 65), "7", 0.99)
+    assert borderless_scan_records(CLIP, lines, 0.81) is None
+
+
+def test_borderless_scan_levels_skew_without_moving_evidence() -> None:
+    clip = Clip("0" * 64, 1, 0, (0, 0, 390, 105))
+    lines: list[Reading] = []
+    for (left, top, right, bottom), label, score in _unruled_scan():
+        offset = 0.027 * (left + right) / 2
+        lines.append(((left, top + offset, right, bottom + offset), label, score))
+    result = borderless_scan_records(clip, lines, 0.81)
+    assert result is not None
+    _, records = result
+    assert len(records) == 12
+    assert records[3].citations[-1].box == lines[13][0]
+
+
+def test_borderless_cells_find_clearance_between_amount_and_next_currency_sign() -> None:
+    lines = _unruled_scan()
+    lines[10] = ((215, 42, 243, 49), "$10.00", 0.99)
+    lines[11] = ((263, 42, 285, 49), "100.00", 0.99)
+    lines.append(((245, 42, 251, 49), "$", 0.99))
+    result = borderless_scan_records(CLIP, lines, 0.81)
+    assert result is not None
+    _, records = result
+    assert [record.text for record in records[:2]] == [
+        "1 · Excavation 1 · North Builders · Unit Price 1 · $10.00",
+        "1 · Excavation 1 · North Builders · Amount 1 · $ 100.00",
+    ]
+
+
+def test_borderless_cell_rejects_a_value_between_printed_leaf_headings() -> None:
+    lines = _unruled_scan()
+    lines[10] = ((239, 42, 246, 49), "40.00", 0.99)
+    result = borderless_scan_records(CLIP, lines, 0.81)
+    assert result is not None
+    _, records = result
+    assert all("40.00" not in record.text for record in records)
+
+
+def test_borderless_rows_abstain_when_description_omits_qualifying_text() -> None:
+    for bounds, text, retained in [
+        ((130, 42, 181, 49), "ALTERNATE", 8),
+        ((130, 42, 182, 49), "ALTERNATE", 8),
+        ((70, 49, 135, 54), "EXCLUDES ROCK", 4),
+    ]:
+        result = borderless_scan_records(CLIP, [*_unruled_scan(), (bounds, text, 0.99)], 0.81)
+        assert result is not None
+        _, records = result
+        assert len(records) == retained
+        assert all("Excavation 1" not in record.text for record in records)
+
+
+def test_borderless_heading_at_crop_edge_cannot_supply_bidder_identity() -> None:
+    lines = _unruled_scan()
+    lines[1] = ((313, 0, 372, 9), "Contractors", 0.99)
+    result = borderless_scan_records(CLIP, lines, 0.81)
+    assert result is not None
+    _, records = result
+    assert len(records) == 6
+    assert all("Contractors" not in record.text for record in records)
+
+
+def test_borderless_overlapping_price_headings_are_rejected() -> None:
+    lines = _unruled_scan()
+    lines[6] = (lines[5][0], lines[6][1], 0.99)
+    assert borderless_scan_records(CLIP, lines, 0.81) is None

@@ -263,13 +263,6 @@ remains the qualification result.
 | Seen v9 row-ownership replay | `d16a614a91060056ef8dfd403258930b418ffc39d8706bf8b5d05ffd569222cc` |
 | Final guarded extraction and prompt diagnostic | `840b2f24b45ee0443c668adf93cdd4b970175f76f230758ea602a9165c375e90` |
 
-The v10 reserve discovery verified three official PDFs against previous
-originals. The source pool still needs page and attachment deduplication,
-scope verification and independent case labeling before a new blind run.
-The remaining development issue is recovering complete row and column
-ownership from image-only bid tables, especially when bidder headings are
-printed above the ruled cells or currency marks occupy separate OCR boxes.
-
 ## Scanned bidder columns
 
 The experimental extractor now has a path for repeated pairs of unit-price
@@ -286,3 +279,60 @@ alphanumeric identifier and conflicting-currency regressions.
 Only previously seen scans and synthetic fixtures were used to develop
 these changes. The v10 cases and labels were prepared independently.
 The runtime summary remains on its existing implementation.
+
+## Frozen v10 result
+
+Candidate `de5f075e0da9878c8044b4ec235d6af4260df477` failed independent
+qualification. The 24 cases covered eight previously unseen Utah public
+projects. The frozen candidate used the pinned local 8B selector and raster
+OCR without vision recovery.
+
+| Measure | V10 | Gate |
+| --- | ---: | ---: |
+| Independently supported facts | 21/61 (34.4%) | 55/61 |
+| Critical facts | 19/56 | 56/56 |
+| Answerable cases with cited output | 10/20 | 20/20 |
+| Correct blank abstentions | 2/4 | 4/4 |
+| Successful runs | 24/24 | 24/24 |
+| Cases with rubric-named distractors | 2 | 0 |
+| Unsupported associations | 3 | 0 |
+| Longest warm case | 6.574 s | 15 s |
+
+All six cases that depended on a raster table abstained. The three
+unsupported associations omitted the required zone citation. Four cases
+included off-scope content. All eight source PDF digests and all 39
+case-level citation references passed metadata verification. The
+independent reviewer checked semantic support separately.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| V10 candidate input | `c6d6c69d7c920cea3d98c1d4abc4ff7b13a4a9ddfa6446f8b21501ddf6a3a546` |
+| V10 scoring rubric | `74fe5e9a93834eadfb82ebafb604e1f0d5bfb2bd417660715042bc0d6df1acbf` |
+| V10 freeze manifest | `c0e60197b248c0d36f6124fc411fefacd47c55aae508a8d5e5d4774680e8a300` |
+| Frozen candidate report | `cbae4b6d44b7b27fb1038c16a3f7d1ddb57527b871e55e9bed0db749059974a2` |
+| Independent adjudication | `2ab4238a52804e76c544559d7079a62262b97f388664c522df8272f4c2d7c984` |
+
+## Borderless bid tables
+
+The evaluation-only raster extractor can now bind a price when numbered
+unit-price and extended-price heads form consecutive bidder pairs. It uses
+their shared baseline to correct small scan skew during layout analysis and
+keeps the original PDF rectangles for citations. The row must have a
+consecutive printed identifier and unambiguous description. Each price
+needs an empty cut within the adjacent heading gaps and a numeric center
+under its own leaf heading. Crossing values, clipped bidder headings and
+rows with extra description text are withheld.
+
+A focused replay on two already-scored v10 scans recovered 3 and 35
+attributable cell records. Both cases had abstained in the frozen run.
+The selector returned one price on the first scan and three on the second,
+each with five citations. The focused two-case replay is development
+evidence. Its longest case took 13.862 seconds. An earlier all-case
+development run took up to 17.309 seconds, above the qualification limit.
+The branch still needs an independent run to establish accuracy and
+latency. The extractor currently expects a lightly skewed table with at
+least three regularly spaced consecutively numbered rows. Sideways
+scans and selections with ruled grids need separate coverage.
+
+The private focused replay SHA-256 is
+`bb640a81eef829cbd23373e00c03f1209f83c07428f7a75f3e853c400ec13988`.

@@ -16,7 +16,7 @@ from evals.local_models.compare_scan_engines import file_hash
 from evals.local_models.record_layout import _printed_value, _rect_box, _rows, aligned_records
 from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
 from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
-from evals.local_models.scanned_table_records import grouped_scan_records
+from evals.local_models.scanned_table_records import borderless_scan_records, grouped_scan_records
 from evals.local_models.source_records import (
     Clip,
     Grid,
@@ -388,6 +388,12 @@ class RasterRecords:
                 for box, _, score in grid_lines
             ):
                 records.extend(aligned_records(clip, [(box, text) for box, text, _ in grid_lines]))
+        if not groups:
+            borderless = borderless_scan_records(clip, lines, _MIN_CONFIDENCE)
+            if borderless is not None:
+                bounds, borderless_cells = borderless
+                tables.append(bounds)
+                records.extend(borderless_cells)
         # If there is uncertain text in a prose crop, its missing words may
         # qualify a nearby assertion. Do not stitch around low-confidence lines.
         aligned = aligned_records(
