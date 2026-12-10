@@ -30,6 +30,7 @@ from evals.local_models.record_summary import (
     select_records,
     valid_box,
 )
+from evals.local_models.record_vision import VISION_REVISION, VISION_WEIGHTS, VisionRecords
 from evals.local_models.source_records import (
     Clip,
     SourceRecord,
@@ -37,7 +38,7 @@ from evals.local_models.source_records import (
     rank_records,
 )
 
-VERSION = "source-records-v3-budgeted"
+VERSION = "source-records-v4-scoped"
 HexDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 PageReader = Callable[[Any, Clip], list[SourceRecord]]
 Completion = Callable[[bytes, str, Event], bytes]
@@ -134,6 +135,7 @@ def _review(
     documents: dict[str, tuple[Any, str]],
     raster: PageReader | None,
     complete: Completion | None,
+    vision: VisionRecords | None,
 ) -> dict[str, Any]:
     started = perf_counter()
     facts = []
@@ -151,7 +153,13 @@ def _review(
             reader = raster if item.mode == "raster" else native_records
             if reader is None:
                 raise ValueError("A raster selection requires --ocr-model-dir")
-            for fact in reader(page, clip):
+            if vision and item.mode == "raster" and isinstance(raster, RasterRecords):
+                ordinary, observed = raster.observe(page, clip)
+                recovered = vision(case.question, clip, observed, ordinary)
+                candidates = [*recovered, *(fact for fact in ordinary if fact not in recovered)]
+            else:
+                candidates = reader(page, clip)
+            for fact in candidates:
                 facts.append(fact)
                 for proof in fact.citations:
                     entry = asdict(proof) | {
@@ -201,7 +209,11 @@ def _review(
 
 
 def run(
-    cases: Input, source_dir: Path, raster: PageReader | None, complete: Completion | None = None
+    cases: Input,
+    source_dir: Path,
+    raster: PageReader | None,
+    complete: Completion | None = None,
+    vision: VisionRecords | None = None,
 ) -> list[dict[str, Any]]:
     if not cases.cases or len({case.id for case in cases.cases}) != len(cases.cases):
         raise ValueError("Empty or duplicate review case IDs")
@@ -221,7 +233,7 @@ def run(
             documents[name] = stack.enter_context(doc), digest
         rows = []
         for case in cases.cases:
-            row = _review(case, documents, raster, complete)
+            row = _review(case, documents, raster, complete, vision)
             rows.append(row)
             print(f"{len(rows)}/{len(cases.cases)} cases evaluated", flush=True)
         return rows
@@ -233,11 +245,14 @@ def main() -> None:
     parser.add_argument("--input-sha256", required=True)
     parser.add_argument("--source-dir", type=Path, required=True)
     parser.add_argument("--ocr-model-dir", type=Path)
+    parser.add_argument("--vision-model-dir", type=Path)
     parser.add_argument("--qwen8b-weights", type=Path)
     parser.add_argument("--report", type=Path, required=True)
     args = parser.parse_args()
     if args.report.exists():
         parser.error("--report must be a new file")
+    if args.vision_model_dir and not args.ocr_model_dir:
+        parser.error("--vision-model-dir requires --ocr-model-dir for independent readback")
     data = args.input.read_bytes()
     digest = sha256(data).hexdigest()
     if digest != args.input_sha256:
@@ -246,19 +261,21 @@ def main() -> None:
     raster = RasterRecords(args.ocr_model_dir) if args.ocr_model_dir else None
     alternate = args.qwen8b_weights is not None
     model = ai_local.artifacts()
+    vision = VisionRecords(args.vision_model_dir, model) if args.vision_model_dir else None
     if alternate:
         model = _alternate_artifacts(model, args.qwen8b_weights)
 
     def complete(prompt: bytes, schema: str, event: Event) -> bytes:
         return _infer(model, prompt, schema, event, alternate)
 
-    rows = run(cases, args.source_dir, raster, complete)
+    rows = run(cases, args.source_dir, raster, complete, vision)
     report = {
         "version": VERSION,
         "input_sha256": digest,
         "selector_weights_sha256": QWEN8B_SHA256 if alternate else ai_local.WEIGHTS_SHA256,
         "pdf_parser_version": pymupdf.VersionBind,
         "raster": {"dpi": DPI, "artifacts": ARTIFACTS, "packages": PACKAGES} if raster else None,
+        "vision": {"revision": VISION_REVISION, "artifacts": VISION_WEIGHTS} if vision else None,
         "rows": rows,
     }
     with args.report.open("x") as output:

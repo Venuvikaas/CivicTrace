@@ -43,7 +43,10 @@ _CURRENCY_AFFIX = re.compile(r"[$€£+−–()\-]+")
 _NOMINAL_COMPLETION = re.compile(
     r"\b(?:substantial|final|overall|contract|project) completion\b|"
     r"\bcompletion (?:(?:target )?date|deadline|period|schedule|requirements?)\b|"
-    r"\b(?:deadline|date|time) (?:set )?for completion\b",
+    r"\b(?:deadline|date|time) (?:set )?for completion\b|"
+    r"\b(?:upon|until|pending|before|at) completion of\b|"
+    r"\bfrom (?:design|planning|award|mobilization) to completion\b|"
+    r"\b(?:will|shall|would) be (?:considered|deemed) substantially complete\b",
     re.I,
 )
 _ADMIN_COMPLETION = re.compile(
@@ -55,6 +58,21 @@ _ACTUAL_MILESTONE = re.compile(
     r"\b(?:actual|achieved|attained|reached|certified|recorded) "
     r"(?:substantial |final |overall |contract |project )?completion\b|"
     r"\bcompletion (?:has |had )?(?:been |was |were )?(?:achieved|attained|reached|occurred)\b",
+    re.I,
+)
+_QUANTITATIVE_HEADER = re.compile(
+    r"\b(?:amounts?|costs?|prices?|rates?|qty|quantit(?:y|ies)|values?|dates?|totals?)\b",
+    re.I,
+)
+_BASE_SCOPED_HEADER = re.compile(r"\bbase bid\b", re.I)
+_ALTERNATE_SCOPE = re.compile(r"\b(?:alt(?:ernate)?s?|option)\b", re.I)
+_HYPOTHETICAL = re.compile(r"\b(?:if|whether|unless)\b", re.I)
+_LIST_AUTHORITY = re.compile(
+    r"\b(?:agrees to|undertakes to|shall be responsible for|is responsible for)\s*:$", re.I
+)
+_REQUIRED_LIST = re.compile(
+    r"(?:\b(?:if|only when|only if|provided that|subject to)|stated requirements)\s*:$|"
+    r"(?:;|,)\s*(?:and|or)\s*$",
     re.I,
 )
 _LIST_ITEM = re.compile(r"^(?:\(?[a-z0-9]+[.)]|[•▪])\s+", re.I)
@@ -90,22 +108,37 @@ class Clip:
 class SourceRecord:
     kind: Literal["cell", "passage", "field", "unread"]
     citations: tuple[Fragment, ...]
+    value_parts: int = 1
 
     @property
     def text(self) -> str:
         parts = tuple(normalize(item.text) for item in self.citations)
         if self.kind == "unread":
             return f"Extraction abstained for field: {' '.join(parts)}"
-        if self.kind == "field" and len(parts) > 1:
-            return f"{' '.join(parts[:-1])} · {parts[-1]}"
-        separator = " " if self.kind == "passage" else " · "
-        return separator.join(parts)
+        if self.kind == "passage":
+            return " ".join(parts)
+        labels, value = parts[: -self.value_parts], " ".join(parts[-self.value_parts :])
+        if self.kind == "field":
+            return f"{' '.join(labels)} · {value}"
+        return " · ".join((*labels, value))
+
+
+def _unqualified_milestone_assertion(text: str) -> bool:
+    for assertion in _ACTUAL_MILESTONE.finditer(text):
+        lead = re.split(r"(?<=[.!?;])\s+", text[: assertion.start()])[-1]
+        # Source-conditioned proof can ask WHETHER a milestone was achieved.
+        # It cannot be rendered as an attained result without the condition.
+        if not _HYPOTHETICAL.search(lead):
+            return True
+    return False
 
 
 def check_record(record: SourceRecord) -> None:
     fragments = record.citations
     if (
         not fragments
+        or record.kind in {"cell", "field"}
+        and not 0 < record.value_parts < len(fragments)
         or len({item.handle for item in fragments}) != len(fragments)
         or len({item.origin for item in fragments}) != 1
     ):
@@ -118,7 +151,7 @@ def check_record(record: SourceRecord) -> None:
     if (
         _DIRECTIVE.search(text)
         or _ACTUAL_WORK_FINISH.search(text)
-        or _ACTUAL_MILESTONE.search(text)
+        or _unqualified_milestone_assertion(text)
         or check_forbidden(
             _ADMIN_COMPLETION.sub("fill in form", _NOMINAL_COMPLETION.sub("milestone", text))
         )
@@ -181,7 +214,7 @@ def _table_record(
         return None
     if len(slots) > 1:
         filled = [grid.read(slot) for slot in slots]
-        if sum(_value_like(text) for text in filled) != 1 or any(
+        if sum(_value_like(text) for text in filled) > 1 or any(
             text and not (_value_like(text) or _CURRENCY_AFFIX.fullmatch(text)) for text in filled
         ):
             return None
@@ -197,13 +230,20 @@ def _table_record(
     ):
         return None
     text = grid.read(cell)
-    if not _value_like(text):
-        return None
     leaf = clip.fragment(hbox, htext)
     value = clip.fragment(cell, text)
     groups = tuple(clip.fragment(box, raw) for box, raw in ancestors)
     check_table_binding(grid.box, row, leaf, value, groups)
-    record = SourceRecord("cell", (row, *groups, leaf, value))
+    is_other_scope = _BASE_SCOPED_HEADER.search(leaf.text) and _ALTERNATE_SCOPE.search(row.text)
+    if is_other_scope and not groups:
+        return None
+    labels = (row, *groups) if is_other_scope else (row, *groups, leaf)
+    if _value_like(text):
+        record = SourceRecord("cell", (*labels, value))
+    elif groups and (not text or _CURRENCY_AFFIX.fullmatch(text)):
+        record = SourceRecord("unread", labels)
+    else:
+        return None
     check_record(record)
     return record
 
@@ -223,8 +263,9 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
     first_data_column = min(
         (
             box[0]
-            for box, _ in headers[1:]
-            if any(_band(slot, box) and _value_like(raw) for body in bodies for slot, raw in body)
+            for box, label in headers[1:]
+            if _QUANTITATIVE_HEADER.search(label)
+            or any(_band(slot, box) and _value_like(raw) for body in bodies for slot, raw in body)
         ),
         default=grid.box[2],
     )
@@ -246,9 +287,7 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
             section = None
             continue
         value_columns = [
-            (box, text)
-            for box, text in headers[1:]
-            if any(_band(slot, box) and _value_like(raw) for slot, raw in body)
+            (box, text) for box, text in headers[1:] if any(_band(slot, box) for slot, _ in body)
         ]
         lead = [
             box
@@ -264,32 +303,33 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
             continue
         for leaf in value_columns:
             hbox, _ = leaf
-            # A strictly wider cell immediately above the leaf can qualify
-            # its children. Multiple nested levels must contain one another.
             ancestors: list[tuple[Box, str]] = []
             child = hbox
+            ambiguous = False
             for earlier in reversed(rows[:leaf_index]):
-                parent = next(
-                    (
-                        (box, text)
-                        for box, text in earlier
-                        if text
-                        and box[3] == child[1]
-                        and _band(child, box)
-                        and (box[0], box[2]) != (child[0], child[2])
-                    ),
-                    None,
-                )
-                if parent:
+                covering = [
+                    (box, text)
+                    for box, text in earlier
+                    if text and box[3] <= child[1] and box[0] < child[2] and box[2] > child[0]
+                ]
+                if not covering:
+                    continue
+                if len(covering) != 1 or not _band(child, covering[0][0]):
+                    ambiguous = True
+                    break
+                parent = covering[0]
+                if parent[0][0] >= first_data_column and parent[1].casefold() != leaf[1].casefold():
                     ancestors.insert(0, parent)
-                    child = parent[0]
+                child = parent[0]
+            if ambiguous:
+                continue
             try:
                 fact = _table_record(clip, grid, leaf, ancestors, body, row)
             except BindingError:
                 continue
             if fact is not None:
                 if section is not None:
-                    fact = SourceRecord("cell", (section, *fact.citations))
+                    fact = SourceRecord(fact.kind, (section, *fact.citations), fact.value_parts)
                     try:
                         check_record(fact)
                     except BindingError:
@@ -354,10 +394,11 @@ def prose_records(
                 _vertically_adjacent(prev_box, box)
                 and box[0] >= paragraph[0][0][0] - 1
                 and (
-                    len(paragraph) > 1
+                    _LIST_ITEM.match(text)
+                    and _REQUIRED_LIST.search(prior)
+                    or not _LIST_ITEM.match(text)
+                    and len(paragraph) > 1
                     and box[0] > paragraph[0][0][0] + 4
-                    or prior.endswith(":")
-                    and _LIST_ITEM.match(text)
                 )
             )
             linked_time = _TIME_CONTINUATION.match(text) and _vertically_adjacent(prev_box, box)
@@ -375,7 +416,9 @@ def prose_records(
 
     status: tuple[Box, str] | None = None
     for pieces in groups:
-        if len(pieces[0][1]) <= 100 and _STATUS_HEADING.match(pieces[0][1]):
+        if len(pieces[0][1]) <= 100 and (
+            _STATUS_HEADING.match(pieces[0][1]) or _LIST_AUTHORITY.search(pieces[0][1])
+        ):
             status = pieces[0]
         if status and pieces[0] != status:
             if min(status[0][2], pieces[0][0][2]) <= max(status[0][0], pieces[0][0][0]):
@@ -399,7 +442,7 @@ def _terms(text: str) -> set[str]:
     return {
         (word[:-1] if len(word) > 4 and word.endswith("s") else word)
         for word in _TOKEN.findall(text.casefold())
-        if word not in _IGNORED
+        if word not in _IGNORED and (len(word) > 1 or word.isdecimal())
     }
 
 
@@ -412,10 +455,12 @@ def rank_records(question: str, records: list[SourceRecord]) -> list[SourceRecor
         for token in record_terms & query:
             frequency[token] += 1
     codes = {word for word in query if len(word) > 1 and any(ch.isdigit() for ch in word)}
+    names = _terms(" ".join(re.findall(r"\b[A-Z][\w-]{2,}(?=[\u2019\x27]s\b)", question)))
     order = sorted(
         range(len(records)),
         key=lambda index: (
             -len(terms[index] & codes),
+            -len(terms[index] & names),
             -sum(math.log(1 + len(records) / frequency[token]) for token in terms[index] & query),
         ),
     )

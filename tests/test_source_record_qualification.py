@@ -10,8 +10,13 @@ from pydantic import ValidationError
 
 from evals.local_models.record_layout import aligned_records, native_records
 from evals.local_models.record_qualification import Input, render_records, validate_record_output
-from evals.local_models.record_raster import _connected_slots
+from evals.local_models.record_raster import (
+    RasterObservation,
+    _connected_slots,
+    _projected_grid_records,
+)
 from evals.local_models.record_summary import BindingError, Box
+from evals.local_models.record_vision import Proposal, Proposals, bind_visual_proposals
 from evals.local_models.source_records import (
     Clip,
     Grid,
@@ -254,3 +259,136 @@ def test_table_section_and_latest_role_survive_an_empty_body_row() -> None:
         "Alternate schedule · 7B Roadwork · Unit rate · $10.00",
         "Alternate schedule · 7B Roadwork · Total · $100.00",
     ]
+
+
+def test_vision_cannot_bind_neighboring_amount_across_two_cells() -> None:
+    observation = RasterObservation(
+        b"",
+        [
+            ((3, 26, 38, 35), "Revised amount:", 0.99),
+            ((82, 26, 119, 35), "$200.00", 0.99),
+        ],
+        (((0, 20, 40, 40), (40, 20, 80, 40), (80, 20, 140, 40)),),
+    )
+    proposals = Proposals(
+        records=[
+            Proposal(
+                layout="form",
+                label="Revised amount:",
+                column="",
+                scope="",
+                value="$200.00",
+            )
+        ]
+    )
+    assert bind_visual_proposals(CLIP, observation, proposals) == []
+
+
+def test_scope_preserves_standalone_accounting_marker_in_the_same_row() -> None:
+    rows = [
+        ((5, 5, 67, 15), "Original charge"),
+        ((73, 5, 81, 15), "$"),
+        ((110, 5, 139, 15), "100.23"),
+        ((5, 25, 67, 35), "Revised charge"),
+        ((73, 25, 81, 35), "$"),
+        ((109, 25, 139, 35), "299.45"),
+    ]
+    assert [record.text for record in aligned_records(CLIP, rows)] == [
+        "Original charge · $ 100.23",
+        "Revised charge · $ 299.45",
+    ]
+
+
+def test_ruled_table_section_does_not_render_blank_marker_as_value() -> None:
+    group: Box = (40, 0, 140, 10)
+    section: Box = (0, 20, 140, 30)
+    blank: Box = (40, 30, 100, 40)
+    data = {
+        group: "Published amounts",
+        LABEL_HEAD: "Description",
+        AMOUNT_HEAD: "Cost",
+        UNIT_HEAD: "Quantity",
+        section: "Work items",
+        LABEL: "Drainage",
+        blank: "$",
+        SYMBOL: "$",
+        UNIT: "12",
+    }
+    grid = Grid(
+        (0, 0, 140, 40),
+        ((group,), (LABEL_HEAD, AMOUNT_HEAD, UNIT_HEAD), (section,), (LABEL, SYMBOL, VALUE, UNIT)),
+        lambda box: data.get(box, ""),
+    )
+    marker = next(fact for fact in table_records(CLIP, grid) if fact.kind == "unread")
+    assert "Work items" in marker.text
+    assert render_records((marker,)) == {"abstain": True}
+
+
+def test_wide_currency_gap_cannot_steal_a_quantity() -> None:
+    rows = [
+        ((5, 5, 67, 15), "Original charge"),
+        ((73, 5, 81, 15), "$"),
+        ((111, 5, 139, 15), "12"),
+        ((5, 25, 67, 35), "Revised charge"),
+        ((73, 25, 81, 35), "$"),
+        ((109, 25, 139, 35), "16"),
+    ]
+    assert aligned_records(CLIP, rows) == []
+
+
+def test_raster_header_projection_rejects_crossing_numeric_text() -> None:
+    bands: tuple[Box, ...] = (
+        (0, 0, 20, 25),
+        (20, 0, 70, 25),
+        (70, 0, 100, 25),
+        (100, 0, 140, 25),
+    )
+    lines = [
+        ((74, 2, 125, 8), "Valuation", 0.99),
+        ((73, 11, 98, 21), "Prior", 0.99),
+        ((103, 11, 133, 21), "Current", 0.99),
+        ((4, 30, 14, 37), "1", 0.99),
+        ((22, 30, 65, 37), "Drainage", 0.99),
+        ((92, 30, 108, 37), "$200", 0.99),
+        ((4, 48, 14, 55), "2", 0.99),
+        ((22, 48, 65, 55), "Paving", 0.99),
+        ((73, 48, 98, 55), "$300", 0.99),
+        ((103, 48, 131, 55), "$400", 0.99),
+    ]
+    records = _projected_grid_records(CLIP, bands, lines)
+    assert [item.text for item in records] == [
+        "2 · Paving · Valuation · Prior · $300",
+        "2 · Paving · Valuation · Current · $400",
+    ]
+
+
+def test_raster_projection_preserves_upper_tier_and_blocks_uncertain_row_labels() -> None:
+    bands: tuple[Box, ...] = (
+        (0, 0, 20, 10),
+        (20, 0, 70, 10),
+        (70, 0, 100, 10),
+        (100, 0, 140, 10),
+        (0, 10, 20, 25),
+        (20, 10, 70, 25),
+        (70, 10, 100, 25),
+        (100, 10, 140, 25),
+    )
+    lines = [
+        ((73, 2, 98, 8), "Original", 0.99),
+        ((103, 2, 132, 8), "Revised", 0.99),
+        ((73, 11, 98, 21), "Amount", 0.99),
+        ((103, 11, 133, 21), "Amount", 0.99),
+        ((4, 30, 14, 37), "1", 0.99),
+        ((22, 30, 65, 37), "Drainage", 0.99),
+        ((73, 30, 98, 37), "$100", 0.99),
+        ((103, 30, 131, 37), "$200", 0.99),
+        ((4, 48, 14, 55), "2", 0.99),
+        ((22, 48, 65, 55), "Paving", 0.99),
+        ((73, 48, 98, 55), "$300", 0.99),
+        ((103, 48, 131, 55), "$400", 0.99),
+    ]
+    assert [item.text for item in _projected_grid_records(CLIP, bands, lines)][:2] == [
+        "1 · Drainage · Original · Amount · $100",
+        "1 · Drainage · Revised · Amount · $200",
+    ]
+    assert not _projected_grid_records(CLIP, bands, [*lines, ((52, 47, 63, 56), "(exc.)", 0.55)])

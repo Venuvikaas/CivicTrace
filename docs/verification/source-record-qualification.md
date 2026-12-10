@@ -166,3 +166,39 @@ requires another independent unseen set.
 | --- | --- |
 | Frozen candidate report | `ca1e0455c16873702103035d38b83bda931bb619ef7f99f43e6105a47aea82e3` |
 | Independent adjudication | `baee40afe3b199786e785c44e721a7cbd6cc3762f2173598df34ff99279f2842` |
+
+## V9 candidate preparation
+
+The guarded vision experiment used [Qwen3-VL-4B Instruct](https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/tree/1cd86afb9a95c410a6038ab3b40d8b578c892266)
+offline. The raw visual model proposed a neighboring amount for a known
+blank field. In the guarded path, the renderer requires independent OCR
+fragments and layout evidence. Accepted table proposals retain the full
+original binding, including its printed group. The guarded replay of seen
+v8 produced 33/60 pattern matches with 14.932 seconds maximum warm latency.
+Those counts are diagnostic and also reflect concurrent native text
+improvements. The candidate run for v9 leaves the optional vision flag off.
+
+The revised native path retains complete rows when the detected table
+extends below a reviewer selection and preserves column groups
+across empty spacer rows. The raster path binds separated currency markers
+using repeated accounting alignment. A header projection requires closed
+column bands and coherent body row identity and rejects boundary-crossing
+readings. An unread marker remains internal to selection even when the
+row has a section heading.
+
+V9 contains 24 cases from 10 further public projects, 60 facts and 51
+critical facts. There are 15 explicit table bindings, 11 raster and 14
+native selections, three blank cases and one insufficient-context case.
+The gate requires at least 54/60 supported facts, all 51 critical facts,
+20 supported answerable cases, and four correct abstentions. The original
+gates for unsupported statements, distractor leakage, citation integrity,
+runtime success and warm latency still apply. Two scanned inputs have a
+sparse native overlay. Their source layout was visually verified and the
+benchmark routes them through raster OCR.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Guarded vision v8 development replay | `ec4c2a1b0fcd58c22c12f16e653cd4cada69d06802db6799e713ea81d12e075d` |
+| V9 candidate input | `e6251fa14f9ae1aad96373e42ef9559541bf8bac5e992584b281acaab358ee86` |
+| V9 frozen scoring rubric | `2198c41e7c57f2be0ef6d9dd0bd0964e51cdd53652715fe01228daadd53a4cdc` |
+| V9 source and benchmark freeze manifest | `e44cafffd472f209baf92f32030d48254ec83a788c0734d1ddc46e1341b96ffa` |

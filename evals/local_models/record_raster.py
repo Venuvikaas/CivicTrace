@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import os
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -11,8 +12,8 @@ import numpy as np
 import pymupdf
 
 from evals.local_models.compare_scan_engines import file_hash
-from evals.local_models.record_layout import _printed_value, _rect_box, aligned_records
-from evals.local_models.record_summary import Box, _inside, valid_box
+from evals.local_models.record_layout import _printed_value, _rect_box, _rows, aligned_records
+from evals.local_models.record_summary import BindingError, Box, _inside, valid_box
 from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
 from evals.local_models.source_records import (
     Clip,
@@ -20,6 +21,7 @@ from evals.local_models.source_records import (
     SourceRecord,
     _intersects,
     _span,
+    check_record,
     prose_records,
     table_records,
 )
@@ -52,6 +54,125 @@ def _connected_slots(slots: list[Slot]) -> list[list[Slot]]:
     return grids
 
 
+def _projected_grid_records(
+    clip: Clip,
+    header_cells: tuple[Box, ...],
+    lines: list[tuple[Box, str, float]],
+) -> list[SourceRecord]:
+    """Extend observed column bands into contiguous, row-labelled sparse bodies."""
+    header = _span(header_cells)
+    bottom = header[3]
+    lanes = tuple(sorted(box for box in header_cells if box[3] == bottom))
+    if len(lanes) < 4 or any(
+        left[2] != right[0] for left, right in zip(lanes, lanes[1:], strict=False)
+    ):
+        return []
+
+    def lane_indexes(box: Box) -> list[int]:
+        return [i for i, lane in enumerate(lanes) if box[0] < lane[2] and box[2] > lane[0]]
+
+    leaves: list[list[tuple[Box, str]]] = [[] for _ in lanes]
+    parents = []
+    upper_cells = [cell for cell in header_cells if cell[3] < bottom]
+    leaf_top = min(lane[1] for lane in lanes)
+    for box, text, confidence in lines:
+        if not _intersects(box, header):
+            continue
+        if not _inside(box, header) or confidence < _MIN_CONFIDENCE:
+            return []
+        if box[3] <= leaf_top:
+            owners = [cell for cell in upper_cells if _inside(box, cell)]
+            if len(owners) != 1:
+                return []
+            touched = [
+                i
+                for i, lane in enumerate(lanes)
+                if owners[0][0] <= lane[0] and lane[2] <= owners[0][2]
+            ]
+            if not touched:
+                return []
+            parents.append((box, text, touched))
+            continue
+        if box[1] < leaf_top:
+            return []
+        touched = lane_indexes(box)
+        if len(touched) == 1:
+            leaves[touched[0]].append((box, text))
+        elif touched:
+            parents.append((box, text, touched))
+
+    attached: list[list[tuple[Box, str]]] = [[] for _ in lanes]
+    for box, text, indices in parents:
+        if all(leaves[i] and box[3] <= min(part[0][1] for part in leaves[i]) for i in indices):
+            for i in indices:
+                attached[i].append((box, text))
+        else:
+            return []
+    if any(not leaves[i] for i in range(2, len(lanes))):
+        return []
+
+    seen_rows = 0
+    prior = bottom
+    continued = []
+    for row in _rows(
+        [(box, text) for box, text, score in lines if box[1] >= bottom and score >= _MIN_CONFIDENCE]
+    ):
+        row_bounds = _span(box for box, _ in row)
+        if row_bounds[1] - prior > 30:
+            break
+        occupied: dict[int, list[tuple[Box, str]]] = {}
+        for box, text in row:
+            indices = lane_indexes(box)
+            if len(indices) == 1:
+                occupied.setdefault(indices[0], []).append((box, text))
+        key = occupied.get(0, [])
+        description = occupied.get(1, [])
+        if (
+            len(key) != 1
+            or not key[0][1].replace(".", "").isalnum()
+            or len(description) != 1
+            or not any(ch.isalpha() for ch in description[0][1])
+        ):
+            break
+
+        def ambiguous(index: int, bounds: Box = row_bounds) -> bool:
+            lane = lanes[index]
+            footprint = (lane[0], bounds[1], lane[2], bounds[3])
+            return any(
+                _intersects(box, footprint)
+                and (score < _MIN_CONFIDENCE or lane_indexes(box) != [index])
+                for box, _, score in lines
+            )
+
+        if ambiguous(0) or ambiguous(1):
+            break
+        seen_rows += 1
+        prior = row_bounds[3]
+        for index, values in occupied.items():
+            if (
+                index <= 1
+                or len(values) != 1
+                or not _printed_value(values[0][1])
+                or ambiguous(index)
+            ):
+                continue
+            parts = [*key, *description, *attached[index], *leaves[index], *values]
+            try:
+                item = SourceRecord("cell", tuple(clip.fragment(box, text) for box, text in parts))
+                check_record(item)
+            except BindingError:
+                continue
+            continued.append(item)
+    return continued if seen_rows >= 2 else []
+
+
+@dataclass(frozen=True)
+class RasterObservation:
+    image: bytes
+    lines: list[tuple[Box, str, float]]
+    grids: tuple[tuple[Box, ...], ...] = ()
+
+
 class RasterRecords:
     def __init__(self, model_dir: Path) -> None:
         if os.environ.get("HF_HUB_OFFLINE") != "1":
@@ -79,6 +200,14 @@ class RasterRecords:
         )
 
     def __call__(self, page: Any, clip: Clip) -> list[SourceRecord]:
+        return self._extract(page, clip)[0]
+
+    def observe(self, page: Any, clip: Clip) -> tuple[list[SourceRecord], RasterObservation]:
+        return self._extract(page, clip, preserve_image=True)
+
+    def _extract(
+        self, page: Any, clip: Clip, *, preserve_image: bool = False
+    ) -> tuple[list[SourceRecord], RasterObservation]:
         screen = pymupdf.Rect(clip.box) * page.rotation_matrix  # type: ignore[no-untyped-call]
         zoom = DPI / 72
         if (screen.width * zoom + 2) * (screen.height * zoom + 2) > _MAX_PIXELS:
@@ -100,7 +229,7 @@ class RasterRecords:
 
         recognition = self.reader(raster, use_cls=False, text_score=0.0)
         if recognition.boxes is None:
-            return []
+            return [], RasterObservation(b"", [])
         lines = []
         for points, text, score in zip(
             recognition.boxes, recognition.txts, recognition.scores, strict=True
@@ -118,6 +247,7 @@ class RasterRecords:
         slots = _closed_slots(coarse) if page.rotation == 0 else []
         tables = []
         records = []
+        observed_grids: list[tuple[Box, ...]] = []
 
         def read(box: Box) -> str:
             words = []
@@ -137,11 +267,17 @@ class RasterRecords:
             if len(grid_rows) < 2:
                 continue
             rows = tuple(tuple(sorted(boxes)) for boxes in grid_rows.values())
-            table = _span(box for row in rows for box in row)
+            cells = tuple(box for row in rows for box in row)
+            table = _span(cells)
             tables.append(table)
+            observed_grids.append(cells)
             bound = table_records(clip, Grid(table, rows, read))
             if bound:
                 records.extend(bound)
+                continue
+            projected = _projected_grid_records(clip, cells, lines)
+            if projected:
+                records.extend(projected)
                 continue
             grid_lines = [
                 (box, text, score) for box, text, score in lines if _intersects(box, table)
@@ -172,6 +308,12 @@ class RasterRecords:
                 for bounds, _, score in lines
             )
         )
+        bound_fragments = {
+            (part.box, part.text)
+            for record in records
+            if record.kind in {"cell", "field"}
+            for part in record.citations
+        }
         prose = [(box, text) for box, text, _ in lines]
         if all(
             score >= _MIN_CONFIDENCE
@@ -182,5 +324,8 @@ class RasterRecords:
                 record
                 for record in prose_records(clip, prose, tables)
                 if not _printed_value(record.text)
+                and not all((part.box, part.text) in bound_fragments for part in record.citations)
             )
-        return records
+        return records, RasterObservation(
+            pix.tobytes("png") if preserve_image else b"", lines, tuple(observed_grids)
+        )

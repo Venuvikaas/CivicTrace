@@ -38,6 +38,8 @@ _CELL_UNITS = frozenset(
     "hour hours day days ls lump sum unit units".split()
 )
 _AMOUNT_MARKERS = frozenset({"$", "€", "£", "-", "−", "–", "+", "(", ")"})
+_ACCOUNTING_VALUE = re.compile(r"\(?[+−–-]?\d[\d,]*\.\d{2}\)?")
+_CURRENCY = frozenset({"$", "€", "£"})
 _UNIT_HEADER = re.compile(r"^(?:units?|uom|unit of measure)$", re.I)
 _QUANTITY_HEADER = re.compile(r"\b(?:qty|quantity|quantities)\b", re.I)
 
@@ -72,7 +74,7 @@ def _joined(lines: list[Line]) -> Line:
     return _span(box for box, _ in lines), " ".join(text for _, text in lines)
 
 
-def _form_values(row: list[Line]) -> list[Line]:
+def _form_values(row: list[Line], currency_lane: bool = False) -> list[Line]:
     # Join visibly adjacent printing tokens as one amount or measurement.
     result: list[Line] = []
     index = 0
@@ -81,12 +83,10 @@ def _form_values(row: list[Line]) -> list[Line]:
         if index + 1 < len(row):
             following = row[index + 1]
             gap = following[0][0] - box[2]
-            if 0 <= gap <= 28 and (
-                text in _AMOUNT_MARKERS
-                and _value_like(following[1])
-                or _value_like(text)
-                and _DAY_UNIT.fullmatch(following[1])
-            ):
+            money = currency_lane and index == 1 and text in _CURRENCY
+            sign = text in _AMOUNT_MARKERS and _value_like(following[1])
+            unit = _value_like(text) and _DAY_UNIT.fullmatch(following[1])
+            if 0 <= gap and (money and gap <= 100 or (sign or unit) and gap <= 28):
                 result.append(_joined(row[index : index + 2]))
                 index += 2
                 continue
@@ -99,21 +99,55 @@ def _near_lane(first: Box, second: Box) -> bool:
     return min(abs(first[0] - second[0]), abs(first[2] - second[2])) <= 9
 
 
+def _accounting_lane(rows: list[list[Line]], index: int) -> bool:
+    row = rows[index]
+    if (
+        len(row) != 3
+        or row[1][1] not in _CURRENCY
+        or not _ACCOUNTING_VALUE.fullmatch(row[2][1])
+        or not any(ch.isalpha() for ch in row[0][1])
+    ):
+        return False
+    label, marker, value = (item[0] for item in row)
+    # Peer rows must agree on the label, currency and amount lanes. A nearby
+    # number alone gives no authority to join over a wide gap.
+    return any(
+        other_index != index
+        and abs(index - other_index) <= 6
+        and len(peer) == 3
+        and peer[1][1] == row[1][1]
+        and bool(_ACCOUNTING_VALUE.fullmatch(peer[2][1]))
+        and any(ch.isalpha() for ch in peer[0][1])
+        and abs(peer[0][0][0] - label[0]) <= 28
+        and abs(peer[1][0][0] - marker[0]) <= 5
+        and _near_lane(peer[2][0], value)
+        for other_index, peer in enumerate(rows)
+    )
+
+
 def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
     candidates: list[tuple[int, list[Line]]] = []
     for index, row in enumerate(rows):
-        values = _form_values(row)
+        values = _form_values(row, _accounting_lane(rows, index))
         for (label, label_text), (value, text) in zip(values, values[1:], strict=False):
             gap = value[0] - label[2]
             if not (
                 _printed_value(text)
                 and not _printed_value(label_text)
                 and any(char.isalpha() for char in label_text)
-                and (gap >= 8 or _FIELD_UNIT.fullmatch(text) and gap >= 0)
+                and (
+                    gap >= 8
+                    or _FIELD_UNIT.fullmatch(text)
+                    and gap >= 0
+                    or text.startswith(("$", "€", "£"))
+                    and gap >= 3
+                )
             ):
                 continue
             labels = [(label, label_text)]
-            prior_row = _form_values(rows[index - 1]) if index else []
+            prior_row = (
+                _form_values(rows[index - 1], _accounting_lane(rows, index - 1)) if index else []
+            )
             if not any(
                 _printed_value(previous) and _near_lane(box, value) for box, previous in prior_row
             ):
@@ -122,7 +156,11 @@ def _form_records(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
                         not _printed_value(prev_text)
                         and not prev_text.endswith((".", "?", "!", ":"))
                         and -1 <= label[1] - prev_box[3] <= 8
-                        and _near_lane(prev_box, label)
+                        and (
+                            _near_lane(prev_box, label)
+                            or label_text.startswith("(")
+                            and 0 <= label[0] - prev_box[0] <= 35
+                        )
                         and prev_box[2] < value[0]
                     ):
                         labels.insert(0, (prev_box, prev_text))
@@ -231,6 +269,51 @@ def _stacked_forms(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
             if record is not None:
                 result.append(record)
     return result
+
+
+def _local_field_scope(
+    clip: Clip, rows: list[list[Line]], fields: list[SourceRecord]
+) -> list[SourceRecord]:
+    field_boxes = {part.box for field in fields for part in field.citations}
+    headings = [
+        line
+        for row in rows
+        if len(row) == 1
+        for line in row
+        if line[0] not in field_boxes
+        and len(line[1]) <= 90
+        and line[1].isupper()
+        and line[1].endswith(":")
+    ]
+    scoped = []
+    for field in fields:
+        start = field.citations[0].box
+        eligible = [
+            heading
+            for heading in headings
+            if 4 <= start[0] - heading[0][0] <= 84
+            and 0 <= start[1] - heading[0][3] <= 160
+            and heading[0][2] < field.citations[-1].box[0]
+        ]
+        if eligible:
+            heading = max(eligible, key=lambda item: item[0][3])
+            # Returning to the outer margin closes an indented section.
+            if any(
+                part.box[1] > heading[0][3]
+                and part.box[3] < start[1]
+                and part.box[0] <= heading[0][0] + 3
+                for other in fields
+                for part in other.citations[:1]
+            ):
+                scoped.append(field)
+                continue
+            proof = [heading, *((part.box, part.text) for part in field.citations)]
+            record = _make(clip, "field", proof)
+            if record is not None:
+                scoped.append(record)
+        else:
+            scoped.append(field)
+    return scoped
 
 
 def _field_headings(
@@ -437,7 +520,7 @@ def aligned_records(
     stacked = _stacked_forms(clip, rows)
     return [
         *_table_records(clip, rows),
-        *_field_headings(clip, rows, [*fields, *stacked]),
+        *_field_headings(clip, rows, _local_field_scope(clip, rows, [*fields, *stacked])),
         *_unread_fields(
             clip,
             rows,
@@ -523,14 +606,28 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
     tables = []
     grids = []
     for table in page.find_tables(clip=crop).tables:
-        box = _rect_box(table.bbox)
-        if not valid_box(box) or not _inside(box, clip.box):
-            continue
-        rows = tuple(
-            tuple(sorted({_rect_box(cell) for cell in row.cells if cell})) for row in table.rows
+        table_box = _rect_box(table.bbox)
+        visible: Box = (
+            max(table_box[0], clip.box[0]),
+            max(table_box[1], clip.box[1]),
+            min(table_box[2], clip.box[2]),
+            min(table_box[3], clip.box[3]),
         )
-        tables.append(box)
-        grids.append(Grid(box, rows, read))
+        if not valid_box(visible):
+            continue
+        tables.append(visible)
+        # The detector may extend a full table below the selected evidence.
+        # Keep complete rows and require the header and width inside the crop.
+        if table_box[:2] != visible[:2] or table_box[2] != visible[2]:
+            continue
+        bounded_rows = []
+        for source_row in table.rows:
+            row = tuple(sorted({_rect_box(cell) for cell in source_row.cells if cell}))
+            if not all(_inside(cell, clip.box) for cell in row):
+                break
+            bounded_rows.append(row)
+        if len(bounded_rows) >= 2:
+            grids.append(Grid(visible, tuple(bounded_rows), read))
 
     def words(box: Box) -> list[Line]:
         # Reuse the line scope rather than a page-wide word pool, which could
