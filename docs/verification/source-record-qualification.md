@@ -269,3 +269,20 @@ scope verification and independent case labeling before a new blind run.
 The remaining development issue is recovering complete row and column
 ownership from image-only bid tables, especially when bidder headings are
 printed above the ruled cells or currency marks occupy separate OCR boxes.
+
+## Scanned bidder columns
+
+The experimental extractor now has a path for repeated pairs of unit-price
+and extended-price columns. It detects the leaf headings and pairs them
+with one unambiguous heading above the ruled lanes. It requires the
+target column's closed cell in the current row, the source's row identifier
+and the description lane. A nearby amount, a value in a merged body cell,
+an ambiguous bidder heading or contradictory currency prefixes cannot
+supply the requested record. Amounts and units are taken from the source
+fragments. A separate quantity path requires both physical unit and
+quantity cells. Independent review supplied wrong-cell, competing-heading,
+alphanumeric identifier and conflicting-currency regressions.
+
+Only previously seen scans and synthetic fixtures were used to develop
+these changes. The v10 cases and labels were prepared independently.
+The runtime summary remains on its existing implementation.

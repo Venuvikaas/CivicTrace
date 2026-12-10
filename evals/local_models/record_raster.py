@@ -16,6 +16,7 @@ from evals.local_models.compare_scan_engines import file_hash
 from evals.local_models.record_layout import _printed_value, _rect_box, _rows, aligned_records
 from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
 from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
+from evals.local_models.scanned_table_records import grouped_scan_records
 from evals.local_models.source_records import (
     Clip,
     Grid,
@@ -327,7 +328,8 @@ class RasterRecords:
                     words.append(value)
             return " ".join(words)
 
-        for group in _connected_slots(slots):
+        groups = _connected_slots(slots)
+        for group in groups:
             grid_rows: dict[int, list[Box]] = {}
             for row, _, x0, y0, x1, y1 in group:
                 box = to_source(x0 * step, y0 * step, x1 * step, y1 * step)
@@ -340,6 +342,35 @@ class RasterRecords:
             table = _span(cells)
             tables.append(table)
             observed_grids.append(cells)
+            group_bounds = [
+                to_source(
+                    min(slot[2] for slot in candidate) * step,
+                    min(slot[3] for slot in candidate) * step,
+                    max(slot[4] for slot in candidate) * step,
+                    max(slot[5] for slot in candidate) * step,
+                )
+                for candidate in groups
+                if candidate is not group
+            ]
+            # An earlier table in the same x range closes the available
+            # heading band. Never inherit the bidder name from its body.
+            header_floor = max(
+                (
+                    other[3]
+                    for other in group_bounds
+                    if other[3] <= table[1] and min(other[2], table[2]) > max(other[0], table[0])
+                ),
+                default=clip.box[1],
+            )
+            external = grouped_scan_records(
+                clip,
+                rows,
+                [item for item in lines if item[0][1] >= header_floor],
+                _MIN_CONFIDENCE,
+            )
+            if external is not None:
+                records.extend(external)
+                continue
             bound = table_records(clip, Grid(table, rows, read))
             if bound:
                 records.extend(bound)
