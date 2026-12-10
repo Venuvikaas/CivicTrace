@@ -202,3 +202,38 @@ benchmark routes them through raster OCR.
 | V9 candidate input | `e6251fa14f9ae1aad96373e42ef9559541bf8bac5e992584b281acaab358ee86` |
 | V9 frozen scoring rubric | `2198c41e7c57f2be0ef6d9dd0bd0964e51cdd53652715fe01228daadd53a4cdc` |
 | V9 source and benchmark freeze manifest | `e44cafffd472f209baf92f32030d48254ec83a788c0734d1ddc46e1341b96ffa` |
+
+## Frozen v9 result
+
+Candidate `80d06d794b6d494665ebd7723f8c35566934fc10` failed independent
+qualification.
+
+| Measure | V9 | Gate |
+| --- | ---: | ---: |
+| Independently supported facts | 36/60 (60%) | 54/60 |
+| Critical facts | 32/51 | 51/51 |
+| Answerable cases with cited output | 17/20 | 20/20 |
+| Correct abstentions | 3/4 | 4/4 |
+| Successful runs | 24/24 | 24/24 |
+| Cases with distractor content | 9 | 0 |
+| Wrong-field payment claims | 2 | 0 |
+| Longest warm case | 6.674 s | 15 s |
+
+All 74 emitted citation fragments matched their original source, page and
+selected crop. This did not establish correct monetary roles in the two
+payment-form claims. Three raster table abstentions lost eight facts.
+Other raster failures included two quantities OCR read with the letter O
+and one quantity separated from its object by reading order.
+
+The private post-run diagnostics found 37/60 matching patterns in extracted
+v9 records and the same 37/60 in the records actually offered to the
+selector. On seen v8, the same stage check found 42/60 at both stages.
+These are pattern diagnostics with selected-source alignment. Their
+agreement identifies extraction as the bottleneck in these runs.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| Frozen candidate report | `d217bfffdbd0b23a74df9b150ee1bb3d98b075713317e6a6f07ea48674606904` |
+| Independent adjudication | `c3dec042c765d19624d2bbf3bb8ddac6f74fb86bc641ba80d776b56efec4210f` |
+| V9 post-run extraction-stage diagnostic | `e846926c422d53000fb3cf2844c7c9d8cffebffe2a6aefa00587dbd5dc248e7b` |
+| V8 seen-set extraction-stage diagnostic | `d0b09d758fab64df0354cd8d7a8a346bf4af8fccd9d176ee7cc581912f1dcc03` |
