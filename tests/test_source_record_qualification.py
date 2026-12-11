@@ -488,3 +488,50 @@ def test_shared_group_cannot_disambiguate_two_identical_leaves() -> None:
     }
     rows = ((TITLE,), (LABEL_HEAD, AMOUNT_HEAD, UNIT_HEAD), (LABEL, left, UNIT))
     assert table_records(CLIP, Grid((0, 0, 140, 40), rows, lambda box: text.get(box, ""))) == []
+
+
+def test_native_passage_keeps_a_referential_sentence_with_its_predecessor() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=140)
+        page.insert_text(
+            (15, 27),
+            "North wing leak sensors cost $900. These fixtures will be inspected quarterly.\n"
+            "Basement exhaust fans cost $400.",
+            fontsize=9,
+        )
+        clip = Clip("a" * 64, 1, 0, (0, 0, 420, 140))
+        records = [record for record in native_records(page, clip) if record.kind == "passage"]
+    assert [record.text for record in records] == [
+        "North wing leak sensors cost $900. These fixtures will be inspected quarterly.",
+        "Basement exhaust fans cost $400.",
+    ]
+    [source_line] = records[0].citations
+    assert source_line.text == records[0].text
+    assert source_line.box[1] < records[1].citations[0].box[1]
+
+
+@pytest.mark.parametrize(
+    "dependent",
+    [
+        "This equipment must be inspected quarterly.",
+        "These fixtures require quarterly testing.",
+        "They will be inspected quarterly.",
+    ],
+)
+def test_detached_references_do_not_become_standalone_passages(dependent: str) -> None:
+    assert prose_records(CLIP, [((6, 8, 130, 18), dependent)], []) == []
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=140)
+        page.insert_text((15, 27), dependent)
+        clip = Clip("a" * 64, 1, 0, (0, 0, 420, 140))
+        assert not any(record.kind == "passage" for record in native_records(page, clip))
+
+
+def test_prose_requires_nearby_context_for_a_demonstrative_reference() -> None:
+    primary = ((8, 10, 115, 20), "Two bollards require protective sleeves.")
+    dependent = "Those assemblies must be tested yearly."
+    [bound] = prose_records(CLIP, [primary, ((8, 22, 121, 32), dependent)], [])
+    assert bound.text == f"{primary[1]} {dependent}"
+    assert len(bound.citations) == 2
+    detached = prose_records(CLIP, [primary, ((8, 49, 121, 59), dependent)], [])
+    assert [record.text for record in detached] == [primary[1]]

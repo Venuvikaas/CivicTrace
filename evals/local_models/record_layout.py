@@ -12,6 +12,7 @@ from evals.local_models.record_summary import BindingError, Box, _inside, normal
 from evals.local_models.source_records import (
     _CONTINUATION,
     _LIST_ITEM,
+    _REFERENTIAL_SUBJECT,
     Clip,
     Grid,
     SourceRecord,
@@ -650,6 +651,7 @@ def _passage_units(
         if merged and (
             _CONTINUATION.match(flat[start:end])
             or _LINKED_ACTION.match(flat[start:end])
+            or _REFERENTIAL_SUBJECT.match(flat[start:end])
             or _FORWARD_REFERENCE.search(flat[merged[-1][0] : merged[-1][1]])
         ):
             merged[-1] = (merged[-1][0], end)

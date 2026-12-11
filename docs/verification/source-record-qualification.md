@@ -336,3 +336,66 @@ scans and selections with ruled grids need separate coverage.
 
 The private focused replay SHA-256 is
 `bb640a81eef829cbd23373e00c03f1209f83c07428f7a75f3e853c400ec13988`.
+
+## Frozen v11 result
+
+Candidate `f792e7d0f9a259964a44893fd380cc29a65023dd` failed
+independent qualification. The 24 cases came from ten public projects in
+five states. The independent freeze found no matches against 16,334 prior
+pages. The candidate used the pinned local 8B selector and raster OCR
+without vision recovery.
+
+| Measure | V11 | Gate |
+| --- | ---: | ---: |
+| Independently supported facts | 28/60 (46.7%) | 54/60 |
+| Critical facts | 22/51 | 51/51 |
+| Answerable cases with cited output | 13/20 | 20/20 |
+| Correct blank abstentions | 2/4 | 4/4 |
+| Successful runs | 24/24 | 24/24 |
+| Cases with distractor content | 5 (3 rubric-named) | 0 |
+| Unsupported associations | 3 | 0 |
+| Longest warm case | 10.880 s | 15 s |
+
+All seven PDF digests and 57 citation references matched their source
+metadata and crop. The independent review found false abstentions, omitted
+field and column headings, and one funding statement whose antecedent
+changed when the renderer displayed it after a different sentence.
+
+| Private artifact | SHA-256 |
+| --- | --- |
+| V11 candidate input | `f9905b07cf143ac5e85aef369c589d9f097756ed1842a5d4a98b0e0d7967303b` |
+| V11 scoring rubric | `de209d3bbbe908a5071aa9369836175e670497f577cb33f356041031b040ef65` |
+| V11 benchmark freeze manifest | `a7bc4519d216eb340947271c0a2d8f0fb17245ad8c3585f73ce21d6025dc96bc` |
+| V11 candidate freeze manifest | `1937c8ddeb1f66a716f6c2a2987bcaf489217db5aab924c6469da279d083600c` |
+| Frozen candidate report | `5e39d1a4780344cba986ae3a678d747decdd90b29a415d9e4858112e81bef7d0` |
+| Independent adjudication | `682b488f2d13256bc95c1826e15840a7a4c08a6f296bc4cfd942221fd2e07c2c` |
+
+## Post-v11 development checkpoint
+
+The extractor now keeps a sentence with a referential subject in the
+same record as its preceding source sentence when the PDF supplies both.
+A detached reference in a separate region is withheld. A replay of the
+already-scored funding case kept the funding line with its original
+antecedent and returned the separate amount as its own passage. This
+development replay does not change the frozen v11 score. Its private
+report SHA-256 is
+`c6120ccd898622aa5cf692c36ea6a4c9fdbc1b69f146971a1b1e26069722f51b`.
+
+A rotation diagnostic on a previously scored sideways bid scan improved
+confident OCR readings from 24 to 93 with the correct quarter turn. The
+upright image still yielded zero source-bound cells. Further scan work
+needs both orientation recovery and row and column proof, including
+headings carried by a preceding section. The next independent reserve
+has four candidate official PDFs for overlap and layout checks before
+any cases are frozen.
+
+A text-pattern diagnostic on the already-scored selections found all
+60 patterns in the raw PDF text or OCR. The updated extractor retained
+41/60 within a single record in the designated crop, and all 41 reached
+the selector prompt. The frozen output contained 32/60 pattern matches
+from the designated selection. These counts do not establish citation
+support or change the independent 28/60 result. The extraction misses
+included six of nine raster-table patterns, three of six native-table
+patterns and eight of 30 native-prose patterns. The private stage
+diagnostic SHA-256 is
+`ff61b2cfdfff7f5160428db7372bc2bd2e5b572593c643a2ab1e7b45119859ff`.

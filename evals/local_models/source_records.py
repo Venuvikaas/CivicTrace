@@ -36,6 +36,7 @@ _CONTINUATION = re.compile(
     r"(?:the |one )?(?:only |following )?exception)\b",
     re.I,
 )
+_REFERENTIAL_SUBJECT = re.compile(r"^(?:this|that|these|those|such|they)\b", re.I)
 _STATUS_HEADING = re.compile(
     r"^(?:draft|proposed|request(?:ed)?|recommend(?:ed|ation)|unsigned|pending)\b", re.I
 )
@@ -389,6 +390,13 @@ def prose_records(
         if continuations and box in continuations:
             if paragraph:
                 paragraph.append((box, text))
+            continue
+        if _REFERENTIAL_SUBJECT.match(text):
+            if paragraph and _related(paragraph[-1][0], box):
+                paragraph.append((box, text))
+            elif paragraph:
+                groups.append(paragraph)
+                paragraph = []
             continue
         if _CONTINUATION.match(text):
             if paragraph and _vertically_adjacent(paragraph[-1][0], box):
