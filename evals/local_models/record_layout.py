@@ -618,6 +618,15 @@ def _rect_box(rect: Any) -> Box:
     return float(rect[0]), float(rect[1]), float(rect[2]), float(rect[3])
 
 
+def _clip_box(box: Box, scope: Box) -> Box:
+    return (
+        max(box[0], scope[0]),
+        max(box[1], scope[1]),
+        min(box[2], scope[2]),
+        min(box[3], scope[3]),
+    )
+
+
 _FORWARD_REFERENCE = re.compile(r"\b(?:as follows|the following|described below)\b", re.I)
 _LINKED_ACTION = re.compile(
     r"^(?:this |such |that |these |those )(?:notice|letter|request|change|approval|"
@@ -682,22 +691,78 @@ def _passage_units(
     return result
 
 
+def _continued_grid(header: Grid, body: Grid, gap_is_clear: Callable[[Box], bool]) -> Grid | None:
+    leaves = header.rows[-1]
+    if (
+        len(leaves) < 3
+        or len(body.rows) < 2
+        or header.box[::2] != body.box[::2]
+        or not 0 < body.box[1] - header.box[3] <= leaves[0][3] - leaves[0][1]
+        or any(leaf[3] != header.box[3] for leaf in leaves)
+        or any(cell[1] != body.box[1] for cell in body.rows[0])
+    ):
+        return None
+    lanes = tuple(box[::2] for box in leaves)
+    if any(a[1] != b[0] for a, b in zip(lanes, lanes[1:], strict=False)) or any(
+        tuple(cell[::2] for cell in row) != lanes for row in body.rows
+    ):
+        return None
+    labels = [header.read(box) for box in leaves]
+    if (
+        any(not any(char.isalpha() for char in label) or _printed_value(label) for label in labels)
+        or any(_printed_value(header.read(box)) for row in header.rows[:-1] for box in row)
+        or any(
+            not any(char.isalpha() for char in body.read(row[0]))
+            or sum(_printed_value(body.read(box)) for box in row[1:]) < 2
+            for row in body.rows[:2]
+        )
+    ):
+        return None
+    gap = header.box[0], header.box[3], header.box[2], body.box[1]
+    if not gap_is_clear(gap):
+        return None
+    return Grid(_span((header.box, body.box)), (*header.rows, *body.rows), header.read)
+
+
+def _blank_gap_pixels(page: Any, box: Box) -> bool:
+    # Exclude the ruled edges and inspect the gap itself, including any image.
+    interior = box[0], box[1] + 1, box[2], box[3] - 1
+    if not valid_box(interior):
+        return False
+    screen = pymupdf.Rect(interior) * page.rotation_matrix  # type: ignore[no-untyped-call]
+    pixels = page.get_pixmap(dpi=144, clip=screen, colorspace=pymupdf.csGRAY, alpha=False).samples
+    return bool(pixels) and min(pixels) == 255
+
+
 def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
     crop = pymupdf.Rect(clip.box)  # type: ignore[no-untyped-call]
 
-    def read(box: Box) -> str:
+    def read_text(box: Box) -> str:
         return normalize(page.get_text("text", clip=pymupdf.Rect(box), sort=True))  # type: ignore[no-untyped-call]
+
+    # A crop can cut a word mid-letter or drop a prefix. Unclipped words
+    # serve only as a boundary check. Every evidence read still uses the crop.
+    incomplete = []
+    for word in page.get_text("words"):
+        full_word = _rect_box(word)
+        visible_word = _clip_box(full_word, clip.box)
+        if (
+            valid_box(visible_word)
+            and full_word != visible_word
+            and read_text(visible_word) != normalize(word[4])
+        ):
+            incomplete.append(visible_word)
+
+    def read(box: Box) -> str:
+        if any(_intersects(box, boundary_word) for boundary_word in incomplete):
+            return ""
+        return read_text(box)
 
     tables = []
     grids = []
     for table in page.find_tables(clip=crop).tables:
         table_box = _rect_box(table.bbox)
-        visible: Box = (
-            max(table_box[0], clip.box[0]),
-            max(table_box[1], clip.box[1]),
-            min(table_box[2], clip.box[2]),
-            min(table_box[3], clip.box[3]),
-        )
+        visible = _clip_box(table_box, clip.box)
         if not valid_box(visible):
             continue
         tables.append(visible)
@@ -718,11 +783,26 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
         # Reuse the line scope rather than a page-wide word pool, which could
         # pull text from the other side of a column break.
         word_clip = pymupdf.Rect(box)  # type: ignore[no-untyped-call]
-        return [
-            (_rect_box(word), normalize(word[4]))
-            for word in page.get_text("words", clip=word_clip, sort=True)
-            if normalize(word[4])
-        ]
+        result = []
+        for word in page.get_text("words", clip=word_clip, sort=True):
+            word_box = _clip_box(_rect_box(word), box)
+            text = normalize(word[4])
+            if valid_box(word_box) and text:
+                result.append((word_box, text))
+        return result
+
+    incomplete_lines = []
+    for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)["blocks"]:
+        for line in block.get("lines", []):
+            full_line = _rect_box(line["bbox"])
+            visible_line = _clip_box(full_line, clip.box)
+            if (
+                valid_box(visible_line)
+                and full_line[::2] != visible_line[::2]
+                and read_text(visible_line)
+                != normalize("".join(span["text"] for span in line["spans"]))
+            ):
+                incomplete_lines.append(visible_line)
 
     text_regions = []
     continuations: set[Box] = set()
@@ -730,10 +810,15 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
     for block in page.get_text("dict", clip=crop, flags=pymupdf.TEXTFLAGS_TEXT, sort=True)[
         "blocks"
     ]:
+        block_box = _rect_box(block["bbox"])
+        if any(_intersects(block_box, cut) for cut in (*incomplete, *incomplete_lines)):
+            continue
         parts: list[list[Box]] = []
         current: list[Box] = []
         for line in block.get("lines", []):
-            box = _rect_box(pymupdf.Rect(line["bbox"]) & crop)  # type: ignore[no-untyped-call]
+            # MuPDF rectangle operations round to single precision. Keep the
+            # independently supplied crop coordinates for citation containment.
+            box = _clip_box(_rect_box(line["bbox"]), clip.box)
             if not valid_box(box):
                 continue
             line_text = read(box)
@@ -742,7 +827,7 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
                 current = []
             current.append(box)
             for span in line["spans"]:
-                span_box = _rect_box(pymupdf.Rect(span["bbox"]) & crop)  # type: ignore[no-untyped-call]
+                span_box = _clip_box(_rect_box(span["bbox"]), clip.box)
                 if valid_box(span_box) and not any(
                     _intersects(span_box, table) for table in tables
                 ):
@@ -756,8 +841,22 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
                 text_regions.extend(unit)
                 continuations.update(box for box, _ in unit[1:])
     aligned = aligned_records(clip, lines)
+    ordered = sorted(grids, key=lambda grid: (grid.box[1], grid.box[0]))
+
+    def gap_is_clear(box: Box) -> bool:
+        return (
+            not read_text(box)
+            and not any(_intersects(box, word) for word in incomplete)
+            and _blank_gap_pixels(page, box)
+        )
+
+    continued = [
+        joined
+        for header, body in zip(ordered, ordered[1:], strict=False)
+        if (joined := _continued_grid(header, body, gap_is_clear)) is not None
+    ]
     return [
-        *(fact for grid in grids for fact in table_records(clip, grid)),
+        *(fact for grid in [*grids, *continued] for fact in table_records(clip, grid)),
         *aligned,
         *(
             record

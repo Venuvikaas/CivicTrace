@@ -9,7 +9,12 @@ import pymupdf
 import pytest
 from pydantic import ValidationError
 
-from evals.local_models.record_layout import aligned_records, native_records
+from evals.local_models.record_layout import (
+    _blank_gap_pixels,
+    _continued_grid,
+    aligned_records,
+    native_records,
+)
 from evals.local_models.record_qualification import Input, render_records, validate_record_output
 from evals.local_models.record_raster import (
     RasterObservation,
@@ -535,3 +540,95 @@ def test_prose_requires_nearby_context_for_a_demonstrative_reference() -> None:
     assert len(bound.citations) == 2
     detached = prose_records(CLIP, [primary, ((8, 49, 121, 59), dependent)], [])
     assert [record.text for record in detached] == [primary[1]]
+
+
+def test_native_prose_citations_stay_within_exact_crop_coordinates() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=140)
+        page.insert_text(
+            (15, 27),
+            "The requisition arrived through the municipal portal on\nApril 19, 2025.",
+            fontsize=9,
+        )
+        page.insert_text((15, 70), "This sentence belongs to the next section.", fontsize=9)
+        first, second, *_ = page.get_text("dict")["blocks"][0]["lines"]
+        selected_bottom = round(second["bbox"][3] - 0.4, 3)
+        clip = Clip("a" * 64, 1, 0, (2, first["bbox"][1] - 1, 403.793, selected_bottom))
+        records = [record for record in native_records(page, clip) if record.kind == "passage"]
+    [passage] = records
+    assert passage.text == "The requisition arrived through the municipal portal on April 19, 2025."
+    assert all(citation.box[3] <= selected_bottom for citation in passage.citations)
+
+
+def test_native_crop_cannot_reinterpret_a_truncated_word_as_a_claim() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=140)
+        page.insert_text((15, 28), "Unapproved work totaled $123,456.78.", fontsize=12)
+        raw = page.get_text("rawdict")
+        characters = raw["blocks"][0]["lines"][0]["spans"][0]["chars"]
+        prefix_end = characters[2]["bbox"][0]
+        clip = Clip("a" * 64, 1, 0, (prefix_end, 5, 410, 65))
+        assert "approved work" in page.get_text("text", clip=pymupdf.Rect(clip.box))
+        assert native_records(page, clip) == []
+
+
+def test_separated_vector_grid_requires_same_lanes_and_blank_header_gap() -> None:
+    widths = (0.0, 44.0, 91.0, 140.0)
+
+    def row(top: float) -> tuple[Box, ...]:
+        return tuple(
+            (left, top, right, top + 9) for left, right in zip(widths[:-1], widths[1:], strict=True)
+        )
+
+    leaves, first, second = row(9), row(24), row(33)
+    group: Box = (44, 0, 140, 9)
+    gap: Box = (0, 18, 140, 24)
+    regions = dict(zip(leaves, ("Description", "Unit price", "Total cost"), strict=True))
+    regions.update(zip(first, ("Ditch excavation", "$12.00", "$720.00"), strict=True))
+    regions.update(zip(second, ("Pipe joints", "$42.00", "$168.00"), strict=True))
+    regions[group] = "Cedar Contractors"
+
+    def read(box: Box) -> str:
+        return regions.get(box, "")
+
+    header = Grid((0, 0, 140, 18), ((group,), leaves), read)
+    body = Grid((0, 24, 140, 42), (first, second), read)
+
+    def blank(box: Box) -> bool:
+        return not read(box)
+
+    stitched = _continued_grid(header, body, blank)
+    assert stitched is not None
+    assert [record.text for record in table_records(CLIP, stitched)] == [
+        "Ditch excavation · Cedar Contractors · Unit price · $12.00",
+        "Ditch excavation · Cedar Contractors · Total cost · $720.00",
+        "Pipe joints · Cedar Contractors · Unit price · $42.00",
+        "Pipe joints · Cedar Contractors · Total cost · $168.00",
+    ]
+    regions[gap] = "Bids submitted under alternate specifications"
+    assert _continued_grid(header, body, blank) is None
+    del regions[gap]
+    shifted = first[0], (45, 24, 91, 33), first[2]
+    assert _continued_grid(header, Grid(body.box, (shifted, second), read), blank) is None
+
+
+def test_native_crop_cannot_drop_a_whole_word_from_a_claim() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=420, height=140)
+        page.insert_text((15, 28), "Not approved for payment.", fontsize=12)
+        negation, approved, *_ = page.get_text("words")
+        crop_left = (negation[2] + approved[0]) / 2
+        clip = Clip("a" * 64, 1, 0, (crop_left, 5, 410, 65))
+        assert "approved for payment" in page.get_text("text", clip=pymupdf.Rect(clip.box))
+        assert native_records(page, clip) == []
+
+
+def test_vector_grid_gap_detects_an_image_only_separator() -> None:
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=140, height=80)
+        gap: Box = (0, 18, 140, 28)
+        assert _blank_gap_pixels(page, gap)
+        mark = pymupdf.Pixmap(pymupdf.csGRAY, 35, 5, bytes(175), False)
+        page.insert_image(pymupdf.Rect(50, 20, 85, 25), pixmap=mark)
+        assert not page.get_text("text", clip=pymupdf.Rect(gap))
+        assert not _blank_gap_pixels(page, gap)

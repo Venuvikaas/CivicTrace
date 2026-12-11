@@ -399,3 +399,18 @@ included six of nine raster-table patterns, three of six native-table
 patterns and eight of 30 native-prose patterns. The private stage
 diagnostic SHA-256 is
 `ff61b2cfdfff7f5160428db7372bc2bd2e5b572593c643a2ab1e7b45119859ff`.
+
+Native extraction now clamps MuPDF's rounded coordinates to the exact
+selection bounds and rejects prose with partial words or horizontal line
+cutoffs. Tests cover a whole-word negation cut, a truncated word and a
+fully readable sentence at a decimal crop boundary. It can also combine
+a header-only vector grid with a nearby data grid when all column edges
+match and both text extraction and rendered pixels establish a clear
+gap. A source crop changed in neither case.
+
+A five-case development replay recovered a previously abstained bid
+receipt passage and three priced items with their printed bidder and
+total-cost headings. The final blank-gap check retained all 30 attributed
+cells from that table. Other incomplete passages still abstained. The
+private five-case replay SHA-256 is
+`8a96937295523c9d0ac3992e4a578fcde66a242be6a95c502579552c1db9522b`.
