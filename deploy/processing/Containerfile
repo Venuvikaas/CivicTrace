@@ -18,6 +18,10 @@ COPY civictrace/__init__.py civictrace/__init__.py
 COPY civictrace/domain/__init__.py civictrace/domain/__init__.py
 COPY civictrace/domain/processing.py civictrace/domain/processing.py
 COPY civictrace/domain/corpus.py civictrace/domain/corpus.py
+COPY civictrace/domain/ai_ops.py civictrace/domain/ai_ops.py
+COPY civictrace/domain/reconcile.py civictrace/domain/reconcile.py
+COPY civictrace/evidence/ civictrace/evidence/
+COPY civictrace/infrastructure/ai_local.py civictrace/infrastructure/ai_local.py
 COPY civictrace/infrastructure/__init__.py civictrace/infrastructure/__init__.py
 COPY civictrace/infrastructure/processing_contract.py civictrace/infrastructure/processing_contract.py
 COPY civictrace/infrastructure/processor_worker.py civictrace/infrastructure/processor_worker.py

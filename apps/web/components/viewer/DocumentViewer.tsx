@@ -9,13 +9,13 @@
  * linking UI is built here.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { ApiError, apiFetch } from "../../lib/api";
 import { ApiErrorView, LoadingState } from "../../lib/api-state";
 import { PdfPageCanvas } from "./PdfPageCanvas";
 import { RegionOverlay } from "./RegionOverlay";
-import { displayLayoutForWidth } from "./coordinates";
+import { displayLayoutForWidth, isValidBbox } from "./coordinates";
 import { usePdfDocument } from "./usePdfDocument";
 import type { SelectedRegion, ViewerPage, ViewerRegion } from "./types";
 
@@ -43,6 +43,14 @@ function DocumentReview({
   const [pageIndex, setPageIndex] = useState(initialPageIndex);
   const [selected, setSelected] = useState<SelectedRegion | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [painted, setPainted] = useState<{
+    canvas: HTMLCanvasElement;
+    pageNumber: number;
+    scale: number;
+  } | null>(null);
+  const onRendered = useCallback((canvas: HTMLCanvasElement, pageNumber: number, scale: number) => {
+    setPainted({ canvas, pageNumber, scale });
+  }, []);
   const [containerWidth, setContainerWidth] = useState(FALLBACK_WIDTH_PX);
   const [container, setContainer] = useState<HTMLElement | null>(null);
 
@@ -182,6 +190,7 @@ function DocumentReview({
             displayWidth={layout.displayWidth}
             displayHeight={layout.displayHeight}
             rotationDeg={page.rotation_deg ?? 0}
+            onRendered={onRendered}
           />
           <RegionOverlay
             regions={regions}
@@ -200,6 +209,9 @@ function DocumentReview({
       {selected ? (
         <aside data-testid="selected-region" aria-label="Selected region">
           <h3>Selected region</h3>
+          {page && painted && painted.pageNumber === pageIndex + 1 && painted.scale === layout?.scale ? (
+            <RegionCrop canvas={painted.canvas} bbox={selected.region.bbox} page={page} />
+          ) : null}
           <dl>
             <dt>Region</dt>
             <dd data-testid="selected-region-id">{selected.region.id}</dd>
@@ -209,8 +221,14 @@ function DocumentReview({
             <dd>[{selected.region.bbox.join(", ")}]</dd>
             <dt>Confidence</dt>
             <dd>{selected.region.confidence ?? "—"}</dd>
-            <dt>Text</dt>
-            <dd>{selected.region.effective_text || selected.region.normalized_text || "—"}</dd>
+            <dt>Extracted text</dt>
+            <dd>{selected.region.raw_text || selected.region.normalized_text || "No readable text"}</dd>
+            {selected.region.effective_text && selected.region.effective_text !== selected.region.normalized_text ? (
+              <>
+                <dt>Reviewed text</dt>
+                <dd>{selected.region.effective_text}</dd>
+              </>
+            ) : null}
           </dl>
           <button onClick={() => handleSelect(null)} data-testid="selected-clear">
             Clear selection
@@ -224,6 +242,38 @@ function DocumentReview({
       )}
     </PageRegions>
   );
+}
+
+
+function RegionCrop({
+  canvas, bbox, page,
+}: {
+  canvas: HTMLCanvasElement;
+  bbox: ViewerRegion["bbox"];
+  page: ViewerPage;
+}): React.JSX.Element | null {
+  const crop = useRef<HTMLCanvasElement | null>(null);
+  const [left, top, right, bottom] = bbox;
+  const valid = isValidBbox(bbox) && right <= page.width_pt && bottom <= page.height_pt;
+
+  useEffect(() => {
+    const output = crop.current;
+    if (!valid || !output) return;
+    const context = output.getContext("2d");
+    if (!context) return;
+    const scaleX = canvas.width / page.width_pt;
+    const scaleY = canvas.height / page.height_pt;
+    const width = (right - left) * scaleX;
+    const height = (bottom - top) * scaleY;
+    output.width = Math.max(1, Math.round(width));
+    output.height = Math.max(1, Math.round(height));
+    context.drawImage(
+      canvas, left * scaleX, top * scaleY, width, height, 0, 0, output.width, output.height,
+    );
+  }, [canvas, left, top, right, bottom, page.width_pt, page.height_pt, valid]);
+
+  if (!valid) return null;
+  return <canvas ref={crop} role="img" aria-label="Original source region" style={{ maxWidth: "100%" }} />;
 }
 
 

@@ -1,0 +1,34 @@
+{
+  "fire-103.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1407855.pdf",
+    "sha256": "bd5f71947fcd1c05858d263a180ce31b9bdd7477799bfca9fa3af042c62bffd5"
+  },
+  "flowery-branch.pdf": {
+    "url": "https://cms3.revize.com/revize/flowerybranch/Bid%20Documents/25-006%20NOIA%20and%20Bid%20Tabulation.pdf",
+    "sha256": "d4b3b8509c159ca7535865aa0edaa470f3552a401b7533374e5accbc78cec455"
+  },
+  "homer.pdf": {
+    "url": "https://www.cityofhomer-ak.gov/sites/default/files/fileattachments/city_clerk039s_office/page/79631/addendum_1_issued_123124.pdf",
+    "sha256": "216075504dc87c51f9f0c2064004eab28d84bbc361199c5684e3a354b62a6307"
+  },
+  "madison.pdf": {
+    "url": "https://www.cityofmadison.com/business/pw/contracts/documents/8850-5.pdf",
+    "sha256": "7375ff5ec4ab8421d8bc710b4aaf28cfb5ea4a5b07af394b3c3c3227ddf19f8d"
+  },
+  "midvale.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1409165.pdf",
+    "sha256": "c2269ef2ee698fd096aebe2df11a9bec1ba77cac2ec05c098761092e0afbc62a"
+  },
+  "sw-ranches.pdf": {
+    "url": "https://www.southwestranches.org/wp-content/uploads/Procurement/IFB-24-002-Dykes-Road-Piping-Bid-Docs_CS062624-RJD_finalwplans.pdf",
+    "sha256": "d119dd5b791769361a00bc999b19064aad006e167819f24e223245caf178fdd2"
+  },
+  "vernal-december.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1358715.pdf",
+    "sha256": "1716d8e0c869fbefee413860701c6f97d55470f9ab0163254ffb810fbfe75b57"
+  },
+  "vernal-july.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1298585.pdf",
+    "sha256": "a6930416dc90663fa3d8f7d2fc953e1780a2b9440d0393aaaf5e4c41cef083bb"
+  }
+}

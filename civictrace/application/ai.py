@@ -63,10 +63,12 @@ from civictrace.infrastructure.models_ai import (
 from civictrace.infrastructure.models_claims import Claim, ClaimVersion, EvidenceLink
 from civictrace.infrastructure.models_corpus import OriginalArtifact, Source, SourceVersion
 from civictrace.infrastructure.models_processing import (
+    Diagnostic,
     ImageRegion,
     Region,
     TableCell,
 )
+from civictrace.infrastructure.processing_contract import SCAN_ROUTING_REVISION
 
 
 class AIError(DomainError):
@@ -201,19 +203,18 @@ def propose(
     start = time.perf_counter()
     local = model == LOCAL_SUMMARY_MODEL
     try:
-        if local:
-            ai_local.artifacts()
         excerpts, extra, candidate_ids, routes = _gather(
             session, ctx, operation, payload, max_evidence
         )
         if local:
             _bind_summary_excerpts(session, ctx, excerpts)
+            ai_local.artifacts()
             cancellation = cancelled if cancelled is not None else Event()
             # Release the read transaction while the model runs. Reauthorize using
             # fresh rows before storing any output or exposing it to this caller.
             session.rollback()
             try:
-                output = ai_local.generate(excerpts, cancellation)
+                output = ai_local.select_verbatim(excerpts, cancellation)
             finally:
                 require_case_capability(session, ctx, "source_write")
             fresh, _, _, _ = _gather(session, ctx, operation, payload, max_evidence)
@@ -298,8 +299,10 @@ def propose(
         input_hashes=[content_hash(e["text"]) for e in excerpts],
         candidate_ids=list(candidate_ids),
         routes=list(routes),
-        prompt_version=ai_local.PROMPT_VERSION if local else PROMPT_VERSION,
-        prompt_hash=ai_local.PROMPT_HASH if local else prompt_hash(PROMPT_VERSION, operation),
+        prompt_version=ai_local.EXTRACTIVE_PROMPT_VERSION if local else PROMPT_VERSION,
+        prompt_hash=ai_local.EXTRACTIVE_PROMPT_HASH
+        if local
+        else prompt_hash(PROMPT_VERSION, operation),
         model=model,
         model_revision=ai_local.MODEL_REVISION if local else revision,
         runtime=ai_local.RUNTIME if local else FAKE_RUNTIME,
@@ -352,8 +355,10 @@ def _failed(
         input_hashes=[],
         candidate_ids=[],
         routes=[],
-        prompt_version=ai_local.PROMPT_VERSION if local else PROMPT_VERSION,
-        prompt_hash=ai_local.PROMPT_HASH if local else prompt_hash(PROMPT_VERSION, operation),
+        prompt_version=ai_local.EXTRACTIVE_PROMPT_VERSION if local else PROMPT_VERSION,
+        prompt_hash=ai_local.EXTRACTIVE_PROMPT_HASH
+        if local
+        else prompt_hash(PROMPT_VERSION, operation),
         model=model,
         model_revision=ai_local.MODEL_REVISION if local else "",
         runtime=ai_local.RUNTIME if local else FAKE_RUNTIME,
@@ -634,7 +639,34 @@ def _bind_summary_excerpts(
             raise AIError("evidence_changed") from None
         if not resolved["processable"]:
             raise AIError("evidence_changed")
-        if resolved["identity"]["accepted_corrections"]:
+        lineage = resolved["identity"]
+        artifact = session.get(OriginalArtifact, lineage["source_version"]["artifact_id"])
+        if artifact is None:
+            raise AIError("evidence_changed")
+        scan_page = (
+            session.query(Diagnostic.id)
+            .filter_by(
+                workspace_id=ctx.workspace_id,
+                case_id=ctx.case_id,
+                source_version_id=excerpt["source_version_id"],
+                run_id=resolved["processing_run_id"],
+                page_index=lineage["page"]["page_index"],
+                code="ocr_required",
+            )
+            .first()
+        )
+        if scan_page is not None or artifact.detected_mime.startswith("image/"):
+            raise AIError("scan_assisted_only")
+        if artifact.detected_mime == "application/pdf":
+            versions = resolved["processor_versions"]
+            reported = versions.get("reported")
+            synthetic = versions.get("image") == "UNCONFINED-SYNTHETIC-ONLY"
+            if not synthetic and (
+                not isinstance(reported, dict)
+                or reported.get("scan_routing") != SCAN_ROUTING_REVISION
+            ):
+                raise AIError("scan_classification_required")
+        if lineage["accepted_corrections"]:
             raise AIError("corrected_evidence_unsupported")
         source = (
             session.query(Source)
@@ -648,7 +680,10 @@ def _bind_summary_excerpts(
         if source is None:
             raise AIError("evidence_changed")
         label = sanitize_evidence(source.original_filename, 160)
+        raw = resolved["raw_extracted_value"]
+        quote = raw if len(raw) <= 450 and raw == sanitize_evidence(raw) else ""
         excerpt.update(
+            text=quote,
             target_digest=content_hash(f"{resolved['digest']}:{label}"),
             page_id=resolved["identity"]["page"]["id"],
             source_label=label,

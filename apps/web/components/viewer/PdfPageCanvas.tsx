@@ -39,6 +39,7 @@ interface PdfPageCanvasProps {
   displayHeight: number;
   /** Backend-stored page `/Rotate` (canonical post-rotation frame, ADR 007). */
   rotationDeg?: number;
+  onRendered?: (canvas: HTMLCanvasElement, pageNumber: number, scale: number) => void;
 }
 
 /** PDF.js rejects a cancelled render with this exception name. */
@@ -55,6 +56,7 @@ export function PdfPageCanvas({
   displayWidth,
   displayHeight,
   rotationDeg = 0,
+  onRendered,
 }: PdfPageCanvasProps): React.JSX.Element {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const renderTaskRef = useRef<RenderTask | null>(null);
@@ -100,7 +102,10 @@ export function PdfPageCanvas({
         const task = loaded.render({ canvas, viewport });
         renderTaskRef.current = task;
         return task.promise.then(
-          () => releasePage(),
+          () => {
+            releasePage();
+            if (!cancelled) onRendered?.(canvas, pageNumber, scale);
+          },
           (e: unknown) => {
             releasePage();
             // Cancellation is expected when this render was superseded by a
@@ -127,7 +132,7 @@ export function PdfPageCanvas({
       renderTaskRef.current = null;
       releasePage();
     };
-  }, [pdf, pageNumber, scale, displayWidth, displayHeight, rotationDeg]);
+  }, [pdf, pageNumber, scale, displayWidth, displayHeight, rotationDeg, onRendered]);
 
   return (
     <div data-testid="pdf-page" style={{ position: "relative", width: displayWidth, height: displayHeight }}>

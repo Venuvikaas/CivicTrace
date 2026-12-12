@@ -646,6 +646,24 @@ function ProposalRow({
             {proposal.abstention_reason ? `, abstained: ${proposal.abstention_reason}` : ""}
           </p>
 
+          {proposal.abstention_reason === "insufficient_evidence" ? (
+            <p className="mt-2 text-sm text-ink-soft">Not found, check the source.</p>
+          ) : null}
+          {proposal.failure_reasons?.includes("scan_assisted_only") ? (
+            <p className="mt-4 border-l-2 border-stamp/50 pl-3 text-sm leading-6 text-ink">
+              This selection needs scan review. Open the source to compare its marked
+              region with the extracted text.
+              {" "}
+              <a className="underline" href={`/cases/${caseId}/sources`}>
+                Open case sources
+              </a>
+            </p>
+          ) : null}
+          {proposal.failure_reasons?.includes("scan_classification_required") ? (
+            <p className="mt-4 border-l-2 border-stamp/50 pl-3 text-sm leading-6 text-ink">
+              Reprocess the PDF to determine whether it needs scan review.
+            </p>
+          ) : null}
           {proposal.failure_reasons && proposal.failure_reasons.length > 0 ? (
             <p
               data-testid={`ai-proposal-failures-${proposal.id}`}

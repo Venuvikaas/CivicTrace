@@ -10,6 +10,7 @@ import {
   cx,
 } from "../../../../components/ui/ledger";
 import { DocumentViewer } from "../../../../components/viewer/DocumentViewer";
+import { RecipeEvidenceReview } from "../../../../components/viewer/RecipeEvidenceReview";
 import type {
   SourceSummary,
   SourceVersionSummary,
@@ -359,7 +360,10 @@ function SourceViewer({ ws, caseId }: { ws: string; caseId: string }) {
           />
           <div className="min-w-0 overflow-x-auto p-4 sm:p-5">
             {openVersionId ? (
-              <DocumentViewer versionId={openVersionId} workspaceId={ws} />
+              <>
+                <DocumentViewer versionId={openVersionId} workspaceId={ws} />
+                <RecipeEvidenceReview key={openVersionId} versionId={openVersionId} ws={ws} caseId={caseId} />
+              </>
             ) : (
               <div className="border border-dashed border-rule px-5 py-12 text-center">
                 <p className="font-display text-xl text-ink">No version open</p>

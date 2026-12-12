@@ -1,0 +1,38 @@
+{
+  "el-cerrito.pdf": {
+    "url": "https://www.elcerrito.gov/DocumentCenter/View/22289/2025-Access-Mod---Addedum-01r",
+    "sha256": "89efc6540e31be500e23386c32284b2af357a40bf2583ad44780686bb2011752"
+  },
+  "magna.pdf": {
+    "url": "https://www.utah.gov/pmn/files/798317.pdf",
+    "sha256": "b34fa777d5f27266cd792cab11be6a8c8574eeb2354384cdcf23d817800c7779"
+  },
+  "nathaniel-drive.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1148536.pdf",
+    "sha256": "93efaac080afa16a7f1c34d9feb49b11effc509236bd767665b4cfe8de20e3a5"
+  },
+  "portland.pdf": {
+    "url": "https://www.portland.gov/vote/documents/intermediate-request-proposals-community-education-contracts/download",
+    "sha256": "9f923f540b1459ec6a48d9a20847c0b10e11257a949fc06a1cd164bdee680279"
+  },
+  "san-carlos.pdf": {
+    "url": "https://cms3.revize.com/revize/sancarlos/Addendum%2003.pdf",
+    "sha256": "4b40a2d29c35dafdc68515ff868cba43785e7b0f24304a443fea81b6da44daed"
+  },
+  "saratoga.pdf": {
+    "url": "https://www.utah.gov/pmn/files/890365.pdf",
+    "sha256": "81b59ef778bab839497e0164c06483932974718358cebcf4fdfb8a84f12451d2"
+  },
+  "tacoma-1.pdf": {
+    "url": "https://cms.tacoma.gov/purchasing/formalbids/PW25-0070F_Add1.pdf",
+    "sha256": "ec8e2e2d2065fa5f9b73306dfedf7cd00e473e2e44f1daba55f9515417a68f87"
+  },
+  "tacoma-2.pdf": {
+    "url": "https://cms.tacoma.gov/purchasing/formalbids/PW25-0070F_Add2.pdf",
+    "sha256": "6007a4fb9188c2020b0de11c6b6ac7d3679d54e4570a41824b828d60c2eff58f"
+  },
+  "washington-city.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1302471.pdf",
+    "sha256": "54cbd11d2ab617cdfa981d7865918b7dbbfd8f731b0a6b10b880c515daa3c735"
+  }
+}

@@ -15,6 +15,11 @@ from apps.api.routers_cases import APIResult, _cid, _domain_error
 from civictrace.application.authz import ActorContext
 from civictrace.application.cases import get_case_for_read
 from civictrace.application.integrity import computation_problems
+from civictrace.application.recipe_evidence import (
+    RecipeEvidenceError,
+    RecipeRequest,
+    query_evidence,
+)
 from civictrace.application.reconcile import (
     ComputationError,
     replay_computation,
@@ -27,6 +32,7 @@ from civictrace.domain.identity import DomainError
 from civictrace.domain.reconcile import ReconcileError
 from civictrace.infrastructure.models_reconcile import Computation, Recipe, UnitConversion
 from civictrace.infrastructure.oidc import Principal
+from civictrace.infrastructure.storage import default_store
 
 router = APIRouter(tags=["reconciliation"])
 
@@ -271,3 +277,24 @@ def post_verify_input(
     except DomainError as e:
         return _domain_error(request, e)
     return _dto(computation, session, _ctx(principal, workspace_id, case_id))
+
+
+@router.post("/sources/versions/{version_id}/recipe-evidence", response_model=None)
+def post_recipe_evidence(
+    version_id: str,
+    body: RecipeRequest,
+    request: Request,
+    session: Annotated[Session, Depends(get_session)],
+    principal: Annotated[Principal, Depends(get_principal)],
+    workspace_id: str = Query(...),
+    case_id: str = Query(...),
+) -> APIResult:
+    set_rls_context(session, workspace_id, principal.user_id, case_id)
+    try:
+        return query_evidence(
+            session, _ctx(principal, workspace_id, case_id), version_id, body, default_store()
+        )
+    except RecipeEvidenceError as error:
+        return problem(422, "recipe_evidence_unavailable", str(error), _cid(request))
+    except DomainError as error:
+        return _domain_error(request, error)

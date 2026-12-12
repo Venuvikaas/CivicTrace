@@ -7,10 +7,19 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 
+from civictrace.domain import new_id
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION
+from civictrace.domain.identity import utcnow
 from civictrace.infrastructure import ai_local
 from civictrace.infrastructure.models_ai import EvidenceSummary
+from civictrace.infrastructure.models_claims import EvidenceLink
 from civictrace.infrastructure.models_identity import CaseMembership, User
+from civictrace.infrastructure.models_processing import (
+    DerivedRepresentation,
+    Diagnostic,
+    Page,
+    Region,
+)
 from tests.conftest import TestingSession
 from tests.test_phase9_ai import CONTRACT_PDF, A, B, _bootstrap, _claim, _ids, _propose, _upload
 
@@ -80,7 +89,7 @@ def test_summary_fails_closed_or_requires_review(
             "limitations": "Only the selected source is summarized.",
         }
 
-    monkeypatch.setattr(ai_local, "generate", summary)
+    monkeypatch.setattr(ai_local, "select_verbatim", summary)
     invalid = request()
     assert invalid["status"] == "failed" and invalid["output"] == {} and invalid["citations"] == {}
     assert "unsupported_claim" in invalid["failure_reasons"][0]
@@ -140,7 +149,7 @@ def test_membership_revoked_during_local_generation(
             session.commit()
         return {"abstain": True}
 
-    monkeypatch.setattr(ai_local, "generate", revoke)
+    monkeypatch.setattr(ai_local, "select_verbatim", revoke)
     result = client.post(
         f"/api/v1/cases/{case}/ai/propose?workspace_id={workspace}",
         json={
@@ -377,3 +386,150 @@ def test_scoped_empty_table_cell_abstains_and_cannot_be_accepted(
     assert accept.status_code == 422, accept.text
     with TestingSession() as session:
         assert session.query(EvidenceSummary).filter_by(case_id=case).count() == 0
+
+
+def test_scanned_page_routes_to_human_review_before_model_initialization(
+    client: TestClient,
+    summary_case: tuple[str, str, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, case, version, link_id = summary_case
+    with TestingSession() as session:
+        link = session.get(EvidenceLink, link_id)
+        assert link is not None
+        region = session.get(Region, link.target_id)
+        assert region is not None
+        page = session.get(Page, region.page_id)
+        assert page is not None
+        session.add(
+            Diagnostic(
+                id=new_id(),
+                workspace_id=workspace,
+                case_id=case,
+                source_version_id=region.source_version_id,
+                run_id=region.run_id,
+                page_index=page.page_index,
+                code="ocr_required",
+                created_at=utcnow(),
+            )
+        )
+        session.commit()
+
+    monkeypatch.setattr(ai_local, "artifacts", lambda: pytest.fail("Scan initialized the model"))
+    proposal = _propose(
+        client,
+        workspace,
+        case,
+        A,
+        SUMMARY_OPERATION,
+        {"claim_version_id": version, "link_ids": [link_id]},
+        LOCAL_SUMMARY_MODEL,
+    )
+    assert proposal["failure_reasons"] == ["scan_assisted_only"]
+    assert proposal["output"] == proposal["citations"] == {}
+
+
+def test_extractive_selector_can_only_emit_complete_source_quotes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    proposed = "Proposed adjustment of USD 1,208.50\nsubject to written approval."
+    excerpt = {"handle": "ev:scoped", "source_label": "change-order.pdf", "text": proposed}
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    monkeypatch.setattr(ai_local, "_complete", lambda *_: b'{"selected":["ref:01"]}')
+    result = ai_local.select_verbatim([excerpt], Event())
+    assert result["sentences"] == [{"text": proposed, "citations": ["ev:scoped"]}]
+
+    monkeypatch.setattr(
+        ai_local,
+        "_complete",
+        lambda *_: b'{"selected":["ref:01"],"text":"Approved."}',
+    )
+    with pytest.raises(ai_local.LocalSummaryError, match="invalid_record_selection"):
+        ai_local.select_verbatim([excerpt], Event())
+
+
+def test_extractive_path_withholds_detached_qualifiers_and_bare_table_cells(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: pytest.fail("Unbound quote reached model"))
+    samples = [
+        {
+            "handle": "ev:lead",
+            "source_label": "changes.pdf",
+            "source_version_id": "source",
+            "page_id": "page",
+            "text": "The amount is USD 12,000.",
+        },
+        {
+            "handle": "ev:qualification",
+            "source_label": "changes.pdf",
+            "source_version_id": "source",
+            "page_id": "page",
+            "text": "However, approval is subject to written authorization.",
+        },
+        {
+            "handle": "ev:bare",
+            "source_label": "table.pdf",
+            "source_version_id": "table",
+            "page_id": "table-page",
+            "target_type": "table_cell",
+            "text": "$400.00",
+        },
+    ]
+    assert ai_local.select_verbatim(samples, Event()) == {"abstain": True}
+
+
+def test_isolated_pdf_requires_current_scan_routing_before_model_initialization(
+    client: TestClient,
+    summary_case: tuple[str, str, str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace, case, version, link_id = summary_case
+    with TestingSession() as session:
+        derived = (
+            session.query(DerivedRepresentation)
+            .filter_by(workspace_id=workspace, case_id=case, kind="normalized_json")
+            .one()
+        )
+        derived.processor_versions = {
+            "reported": {"ocr": "legacy"},
+            "image": "sha256:" + "0" * 64,
+            "isolation_protocol": "civictrace-processing-v1",
+        }
+        session.commit()
+
+    monkeypatch.setattr(ai_local, "artifacts", lambda: pytest.fail("Legacy PDF reached the model"))
+    proposal = _propose(
+        client,
+        workspace,
+        case,
+        A,
+        SUMMARY_OPERATION,
+        {"claim_version_id": version, "link_ids": [link_id]},
+        LOCAL_SUMMARY_MODEL,
+    )
+    assert proposal["failure_reasons"] == ["scan_classification_required"]
+
+
+def test_extractive_selection_does_not_reorder_original_evidence(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ai_local, "artifacts", lambda: None)
+    monkeypatch.setattr(ai_local, "_complete", lambda *_: b'{"selected":["ref:02","ref:01"]}')
+    quotes = [
+        {
+            "handle": "ev:first",
+            "source_label": "bid.pdf",
+            "text": "North wing estimate is USD 300.",
+        },
+        {
+            "handle": "ev:second",
+            "source_label": "bid.pdf",
+            "text": "South wing estimate is USD 900.",
+        },
+    ]
+    result = ai_local.select_verbatim(quotes, Event())
+    assert [sentence["citations"] for sentence in result["sentences"]] == [
+        ["ev:first"],
+        ["ev:second"],
+    ]

@@ -7,11 +7,24 @@ vi.mock("./usePdfDocument", () => ({
   usePdfDocument: () => ({ pdf: { numPages: 2 }, numPages: 2, loading: false, error: null }),
 }));
 
-vi.mock("./PdfPageCanvas", () => ({
-  PdfPageCanvas: ({ pageNumber }: { pageNumber: number }) => (
-    <div data-testid="pdf-canvas-stub" data-page={pageNumber} />
-  ),
-}));
+const preview = vi.hoisted(() => ({ enabled: false }));
+
+vi.mock("./PdfPageCanvas", async () => {
+  const { useEffect, useRef } = await import("react");
+  return {
+    PdfPageCanvas: ({ pageNumber, scale, onRendered }: {
+      pageNumber: number;
+      scale: number;
+      onRendered?: (canvas: HTMLCanvasElement, page: number, scale: number) => void;
+    }) => {
+      const ref = useRef<HTMLCanvasElement | null>(null);
+      useEffect(() => {
+        if (preview.enabled && ref.current) onRendered?.(ref.current, pageNumber, scale);
+      }, [onRendered, pageNumber, scale]);
+      return <canvas ref={ref} width={612} height={792} data-testid="pdf-canvas-stub" data-page={pageNumber} />;
+    },
+  };
+});
 
 const PAGES = [
   { id: "page-1", page_index: 0, label: "1", width_pt: 612, height_pt: 792, rotation_deg: 0, readability: "ok", run_id: "r1" },
@@ -20,7 +33,7 @@ const PAGES = [
 
 const REGIONS: Record<string, unknown[]> = {
   "page-1": [
-    { id: "reg-a", kind: "text", bbox: [72, 72, 300, 120], effective_text: "Alpha", confidence: 0.9 },
+    { id: "reg-a", kind: "text", bbox: [72, 72, 300, 120], raw_text: "OCR Alpha", normalized_text: "OCR Alpha", effective_text: "Reviewed Alpha", confidence: 0.9 },
     { id: "reg-b", kind: "text", bbox: [72, 200, 300, 260], effective_text: "Beta", confidence: 0.5 },
   ],
   "page-2": [
@@ -49,6 +62,8 @@ function stubFetch() {
 }
 
 afterEach(() => {
+  preview.enabled = false;
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -107,6 +122,22 @@ describe("DocumentViewer", () => {
     fireEvent.click(screen.getByTestId("selected-clear"));
     expect(screen.queryByTestId("selected-region")).toBeNull();
     expect(seen.at(-1)).toBeNull();
+  });
+
+  test("shows the exact original crop beside extracted text and reviewed text", async () => {
+    preview.enabled = true;
+    const drawImage = vi.fn();
+    vi.spyOn(window.HTMLCanvasElement.prototype, "getContext")
+      .mockImplementation((() => ({ drawImage })) as never);
+    stubFetch();
+    render(<DocumentViewer versionId="ver-1" workspaceId="ws-1" />);
+    fireEvent.click(await screen.findByTestId("region-box-reg-a"));
+    expect(screen.getByRole("img", { name: "Original source region" })).toBeDefined();
+    expect(drawImage).toHaveBeenCalledWith(
+      screen.getByTestId("pdf-canvas-stub"), 72, 72, 228, 48, 0, 0, 228, 48,
+    );
+    expect(screen.getByText("OCR Alpha")).toBeDefined();
+    expect(screen.getByText("Reviewed Alpha")).toBeDefined();
   });
 
   test("page change clears the selection", async () => {

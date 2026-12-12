@@ -1,0 +1,34 @@
+{
+  "bartow.pdf": {
+    "url": "https://www.cityofbartow.net/DocumentCenter/View/1413/RFP-25-24-Bid-Documents",
+    "sha256": "8e39849cc25bc13ddfd7909d7a1669a730a1bec59fd12e64e00bc817a4a71269"
+  },
+  "berkeley.pdf": {
+    "url": "https://berkeleyca.gov/sites/default/files/documents/25-11677-C_23-11561-C_Addendum%201.pdf",
+    "sha256": "53fe633858e9082ab945f8dd00a5d0b870297bf08ab563f0f69914af96513dd1"
+  },
+  "elgin.pdf": {
+    "url": "https://elginil.gov/ArchiveCenter/ViewFile/Item/9518",
+    "sha256": "5c038dcf58e63c23d5bc62115caa258c9edaa6a6bb32b38b6606baf2233f8d0e"
+  },
+  "hideout.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1154297.pdf",
+    "sha256": "a64ee2718deabb070a0e413332414e5ab255ebbc015f57376e9a0b532869a7ea"
+  },
+  "mapleton.pdf": {
+    "url": "https://www.utah.gov/pmn/files/1334869.pdf",
+    "sha256": "6fef3a47724150ae9555ccd8b10744c56ce53a107a36457bbf79126a25bb5e1e"
+  },
+  "overland-park.pdf": {
+    "url": "https://opkansas.civicweb.net/document/376855/Mayor%20and%20Council%20-%20April%2021%2C%202025.pdf?handle=477140CBD8BA482BAE68455FFCAD04A8",
+    "sha256": "7b9389d66fab486bdf73ea93686a5538e5f7767b4a68ca5d56301d39ba7f903f"
+  },
+  "shakopee.pdf": {
+    "url": "https://swagit-attachments.granicus.com/uploads/video/agenda_file/326391/1-21_ShakopeeCC.pdf",
+    "sha256": "d0adc343263fa8a96afab6a0d7e346ded8e9759c5befa61df5abf11f13421c13"
+  },
+  "st-francis.pdf": {
+    "url": "https://mccmeetings.blob.core.usgovcloudapi.net/stfrncismn-pubu/MEET-Packet-953d6a10059446e2a338965c2fa8dd23.pdf",
+    "sha256": "0ce18c7e0ff88a81f10ceff536e45839e195e2429edf821e7f8263a998f8b62f"
+  }
+}
