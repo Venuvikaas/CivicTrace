@@ -248,6 +248,97 @@
         "title": "PackageVerification",
         "type": "object"
       },
+      "RecipeField": {
+        "additionalProperties": false,
+        "properties": {
+          "context_labels": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Context Labels",
+            "type": "array"
+          },
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "quantity",
+              "unit",
+              "amount",
+              "identifier",
+              "date"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "printed_label": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Printed Label",
+            "type": "string"
+          },
+          "selection": {
+            "maximum": 11.0,
+            "minimum": 0.0,
+            "title": "Selection",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "selection",
+          "printed_label"
+        ],
+        "title": "RecipeField",
+        "type": "object"
+      },
+      "RecipeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeField"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Fields",
+            "type": "array"
+          },
+          "form": {
+            "enum": [
+              "bid_tabulation",
+              "pay_application",
+              "change_order"
+            ],
+            "title": "Form",
+            "type": "string"
+          },
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/Selection"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Selections",
+            "type": "array"
+          }
+        },
+        "required": [
+          "form",
+          "selections",
+          "fields"
+        ],
+        "title": "RecipeRequest",
+        "type": "object"
+      },
       "RedactionCommand": {
         "additionalProperties": false,
         "properties": {
@@ -284,15 +375,59 @@
         "title": "RedactionCommand",
         "type": "object"
       },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "box": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "maximum": 20000.0,
+                    "minimum": -0.5,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 20000.0,
+                    "minimum": -0.5,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 20000.0,
+                    "minimum": -0.5,
+                    "type": "number"
+                  },
+                  {
+                    "maximum": 20000.0,
+                    "minimum": -0.5,
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Box"
+          },
+          "page": {
+            "maximum": 100.0,
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "page"
+        ],
+        "title": "Selection",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
-          },
-          "input": {
-            "title": "Input"
-          },
           "loc": {
             "items": {
               "anyOf": [
@@ -15487,6 +15622,127 @@
         "summary": "List Pages",
         "tags": [
           "processing"
+        ]
+      }
+    },
+    "/api/v1/sources/versions/{version_id}/recipe-evidence": {
+      "post": {
+        "operationId": "post_recipe_evidence_api_v1_sources_versions__version_id__recipe_evidence_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "title": "Version Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "workspace_id",
+            "required": true,
+            "schema": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "case_id",
+            "required": true,
+            "schema": {
+              "title": "Case Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-issuer",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Issuer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-test-subject",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Test-Subject"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Post Recipe Evidence",
+        "tags": [
+          "reconciliation"
         ]
       }
     },

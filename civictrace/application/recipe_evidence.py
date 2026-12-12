@@ -211,4 +211,5 @@ def query_evidence(
         "coordinate_frame": "page-top-left-post-rotation-points",
         "unavailable_selections": unavailable,
         "review_required": True,
+        "evidence_origin": "original_extraction",
     }

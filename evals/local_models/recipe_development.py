@@ -175,14 +175,21 @@ def query(prepared: PreparedReplay, artifact_sha256: str) -> dict[str, Any]:
     rows = []
     for case in prepared.cases:
         started = perf_counter()
-        response = review_fields(case.fields, case.artifacts)
+        diagnostics: dict[str, str] = {}
+        response = review_fields(case.fields, case.artifacts, diagnostics=diagnostics)
         json.dumps(response, ensure_ascii=False)
+        for field in case.fields:
+            if field.id not in diagnostics:
+                diagnostics[field.id] = case.unavailable_selections.get(
+                    field.selection, "selection_unavailable"
+                )
         rows.append(
             {
                 "id": case.id,
                 "preparation_ms": round(case.preparation_ms, 3),
                 "unavailable_selections": case.unavailable_selections,
                 "query_ms": round((perf_counter() - started) * 1000, 3),
+                "field_diagnostics": diagnostics,
                 **response,
             }
         )

@@ -43,6 +43,7 @@ _LABELS: dict[Form, dict[FieldKind, frozenset[str]]] = {
             "base bid total",
             "bid",
             "bid as submitted",
+            "lump sum",
             "adjusted to correct quantities",
         },
         "identifier": _ITEM_LABELS | {"bid number", "bidder identifier"},
@@ -206,17 +207,39 @@ def _printed_role(text: str, form: Form) -> str:
     return label
 
 
-def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord | None:
+_BID_AMOUNT_ROW = re.compile(
+    r"^(?:base bid|(?:add |bid )?alt(?:ernate)? #?[1-9]\d?|total bid amount)(?:$|[ :#-])"
+)
+_SURETY_ROLE = re.compile(r"\b(?:insurance|surety|casualty|indemnity)\b")
+_PRINTED_MONEY = re.compile(r"[$€£]|\b(?:" + "|".join(sorted(CURRENCIES)) + r")\b")
+
+
+def _bidder_as_column(labels: tuple[Fragment, ...], value: str, requested: str) -> bool:
+    if not _BID_AMOUNT_ROW.match(_label(labels[0].text)) or not _PRINTED_MONEY.search(value):
+        return False
+    if len(labels) == 2:
+        name = _label(labels[-1].text)
+    elif len(labels) == 3 and _label(labels[-1].text) in {"total base bid", "total bid"}:
+        name = _label(labels[-2].text)
+    else:
+        return False
+    return name == requested
+
+
+def _bind_field(field: RequestedField, source: NativeArtifact) -> tuple[EvidenceRecord | None, str]:
     printed = _printed_role(field.printed_label, source.form)
     numbered_alternate = (
         source.form == "bid_tabulation"
         and field.kind == "amount"
         and re.fullmatch(r"alternate (?:no\.?|number) [1-9][0-9]?", printed) is not None
     )
-    if printed not in _LABELS[source.form][field.kind] and not numbered_alternate:
-        return None
+    registered = printed in _LABELS[source.form][field.kind] or numbered_alternate
     context = {_label(text) for text in field.context_labels}
+    bidder_column = not registered and source.form == "bid_tabulation" and field.kind == "amount"
+    if not registered and not (bidder_column and context):
+        return None, "unrecognized_header"
     eligible = []
+    header_seen = context_seen = False
     for option in source.records:
         proof = option.bound
         if proof.kind not in {"field", "cell"} or not proof.value_parts:
@@ -231,11 +254,17 @@ def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord
             raise BindingError("invalid_ingested_evidence")
         labels = proof.citations[: -proof.value_parts]
         value = normalize(" ".join(part.text for part in proof.citations[-proof.value_parts :]))
-        if not _matches_kind(value, field.kind):
+        if bidder_column:
+            if (
+                proof.kind != "cell"
+                or _label(labels[0].text) not in context
+                or not _bidder_as_column(labels, value, printed)
+            ):
+                continue
+        elif _printed_role(labels[-1].text, source.form) != printed:
             continue
+        header_seen = True
         if (proof.kind == "cell" or printed == "date") and not context:
-            continue
-        if _printed_role(labels[-1].text, source.form) != printed:
             continue
         printed_context = {_label(part.text) for part in labels[:-1]}
         if (
@@ -248,14 +277,34 @@ def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord
             rank = re.fullmatch(r"#[1-9]\d{0,2} (.+)", _label(labels[0].text))
             if rank:
                 printed_context.add(rank[1])
+        if (
+            source.form == "change_order"
+            and field.kind == "date"
+            and "contract times with all approved change orders" in printed_context
+        ):
+            printed_context.add("times with all approved change orders")
         if context <= printed_context:
-            eligible.append(option)
-    return eligible[0] if len(eligible) == 1 else None
+            context_seen = True
+            if _matches_kind(value, field.kind):
+                eligible.append(option)
+    if len(eligible) == 1:
+        return eligible[0], "found"
+    if eligible:
+        return None, "ambiguous_match"
+    if context_seen:
+        return None, "unrecognized_unit" if field.kind == "unit" else "value_shape_mismatch"
+    if header_seen:
+        return None, "context_unbound"
+    if not registered:
+        return None, "unrecognized_header"
+    return None, "field_not_extracted" if source.records else "no_records_extracted"
 
 
 def review_fields(
     fields: Sequence[RequestedField],
     artifacts: Sequence[NativeArtifact | ScanArtifact],
+    *,
+    diagnostics: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Return each unambiguous exact match and keep scan readback separate."""
     if not fields or len(fields) > 12 or len({field.id for field in fields}) != len(fields):
@@ -283,7 +332,12 @@ def review_fields(
                 "ocr": [asdict(part) for part in source.ocr],
             }
             results[field.id]["status"] = "assisted"
-        elif isinstance(source, NativeArtifact) and (record := _bind_field(field, source)):
+        elif isinstance(source, NativeArtifact):
+            record, disposition = _bind_field(field, source)
+            if diagnostics is not None:
+                diagnostics[field.id] = disposition
+            if record is None:
+                continue
             results[field.id].update(
                 status="found",
                 citations=[

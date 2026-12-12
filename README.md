@@ -9,10 +9,12 @@ filesystem storage. The local profile supports workspace and case workflows
 using development authentication. Document processing has separate Linux
 containment requirements.
 
-The local evidence workflow includes scan OCR in the strict Linux processor
-and optional on-device summaries. The public-scan benchmark measures text
-recognition and table provenance separately. Production remains **HOLD**
-pending final image, staging, identity and recovery acceptance.
+The source viewer can find printed reconciliation fields on processed bid
+tabulations, pay applications and change orders. Scanned selections support
+manual review with the PDF crop and OCR when available. The local AI demo
+can select cited excerpts from supported native PDF evidence. Production
+remains **HOLD** pending final-image qualification, staging with a registered
+OIDC issuer, off-host recovery and independent release approval.
 
 At the recorded hardening checkpoint, all seven hosted CI jobs passed on
 `8102c5ed`, with **1,386 Python tests passed and 622 skipped**. The corrected
@@ -113,6 +115,28 @@ flowchart TB
 - **AI proposal workflow.** The development demo uses on-device Qwen3 to select verbatim excerpts from reviewer-selected evidence. Each excerpt carries its source citation. Scanned selections go to the viewer for human comparison with OCR. The new recipe gate is pending independent qualification. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [Recipe evidence qualification](docs/verification/recipe-evidence-qualification.md)
 - **Provenance & uncertainty:** proposals carry the model revision, uncertainty category and abstention state. Citation checks verify selected source handles. Reviewers check each statement and its qualifications against the original evidence.
 - **Unavailable-model behavior:** outage/degraded paths are first-class (chaos drill covers model outage; AI page degrades to manual review without blocking the reviewer).
+
+## Find reconciliation evidence
+
+1. Open a processed PDF under **Sources** and choose **Find reconciliation evidence**.
+2. Select the document family and field type. Enter the exact printed label
+   and any printed row or group labels needed to identify the value.
+3. Check each returned quotation against its page and region. For a missing
+   field, the viewer displays **Not found, check the source**. For scans,
+   compare the original crop and available OCR directly.
+
+The worker prepares the evidence during ingestion, and the case-scoped request
+reads it without a model call. Matches come from the original extraction.
+Review and verify the evidence through the existing workflow before using it
+in a computation. Older documents may need reprocessing.
+
+The development roster accounts for 101 cases. The replay covered 89 cases
+with eligible typed fields, and the remaining 12 had no eligible field or
+lacked a required printed role in the selected crop. In the scan-assisted
+replay, OCR readback was available for 41 of 52 selections, and all 87
+requested scan fields were sent to human review without AI assertions.
+The independent native-text acceptance gate is still pending.
+[Method and qualification requirements](docs/verification/recipe-evidence-qualification.md)
 
 ## Scanned-document benchmark
 

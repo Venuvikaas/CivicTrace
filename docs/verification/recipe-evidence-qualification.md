@@ -117,8 +117,8 @@ pay-application cases are ready for development scoring. All crops were
 checked against the original PDFs. The manifest identifies five crop
 boxes reconstructed from historical page-only references. Its SHA-256
 is `4900768bf1eb7ac1546a2c3e9b272048f852c40217b0493a3310a688cd189c2b`.
-The recipe protocol still needs a full typed development replay before
-the one-time final seal.
+The typed development replay and its coverage are recorded below.
+The one-time final seal remains pending.
 
 
 ## Development smoke checks
@@ -292,3 +292,26 @@ current query, pending independent review of the latest rerun.
 The triage found no isolated unit vocabulary or ambiguous duplicate
 match as the first blocker in these two packets. The 101-case
 coverage audit cannot assign these causes to unlabeled fields.
+
+
+## Full development roster and replay
+
+The final development roster assigns every one of the 101 historical
+cases a disposition. The replay ran 89 cases with 167 typed requests.
+The remaining 12 cases were excluded because eight had no eligible
+scalar request and four lacked a required printed role or group heading
+in the selected crop. The roster SHA-256 is
+e4c83316a7449f2ce5569ef7e6f0b732df76d0397daaf0aba5df886be69fcd6f.
+
+The 37-case native route ran 80 requests. The 52-case scan-assisted
+route ran 87 requests with no substantive field assertions or model
+calls. OCR was available in 41 scan selections and ingestion was
+unavailable in 11. These runs use the known development corpus.
+The independent final sample has not been drawn, and v12 stays sealed.
+
+The independent review of an intermediate native replay confirmed 28
+supported out of 73 present requests and all three blank probes
+withheld. It also surfaced two binding risks in synthetic probes.
+Schedule scope now requires clear intervening gaps, including rendered
+content, and the bidder-column matcher requires the full printed
+header and explicit row. The intermediate replay predates those fixes.

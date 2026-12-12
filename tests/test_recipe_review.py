@@ -9,7 +9,7 @@ from civictrace.evidence.recipe_review import (
     ScanArtifact,
     review_fields,
 )
-from civictrace.evidence.record_layout import _signature_dates
+from civictrace.evidence.record_layout import _schedule_scope, _signature_dates
 from civictrace.evidence.record_summary import BindingError
 from civictrace.evidence.source_records import Clip, Grid, SourceRecord, table_records
 
@@ -173,3 +173,98 @@ def test_bid_summary_can_match_a_ranked_bidder_without_dropping_the_printed_rank
     distinct = EvidenceRecord(SourceRecord("cell", second), tuple(part.text for part in second))
     ambiguous = NativeArtifact(clip, "bid_tabulation", (entry, distinct))
     assert review_fields([request], [ambiguous])["fields"][0]["status"] == "not_found"
+
+
+def test_scope_retains_schedule_heading_and_rejects_an_intervening_section() -> None:
+    clip = Clip("b" * 64, 1, 0, (0, 0, 290, 150))
+    heading = ((10, 12, 163, 22), "Contract Times with all approved Change Orders:")
+    previous = [((22, 26, 115, 36), "Substantial Completion:"), ((126, 26, 170, 36), "2027-02-16")]
+    latest = [((22, 40, 115, 50), "Ready for final payment:"), ((126, 40, 171, 50), "2027-03-09")]
+    field = SourceRecord("field", tuple(clip.fragment(*fragment) for fragment in latest))
+    [scoped] = _schedule_scope(clip, [[heading], previous, latest], [field], lambda _: True)
+    assert scoped.citations[0] == clip.fragment(*heading)
+
+    separator = ((10, 25, 150, 36), "Draft alternate schedule:")
+    assert _schedule_scope(clip, [[heading], [separator], latest], [field], lambda _: True) == [
+        field
+    ]
+    assert _schedule_scope(clip, [[heading], previous, latest], [field], lambda _: False) == []
+
+
+def test_bid_list_binds_only_nearby_complete_entity_and_amount_rows() -> None:
+    import pymupdf
+
+    from civictrace.evidence.recipe_review import prepare_native
+
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=320, height=240)
+        for y, text in (
+            (32, "Contractor / Bid"),
+            (52, "Sable Civil, LLC / $810.50"),
+            (72, "North Bridge, Inc. / $930.00"),
+            (92, "Separate purchase"),
+            (112, "Sable Civil, LLC / $55.00"),
+        ):
+            page.insert_text((20, y), text, fontsize=10)
+        clip = Clip("a" * 64, 1, 0, (0, 0, 320, 240))
+        artifact = prepare_native(page, clip, "bid_tabulation")
+    field = RequestedField("bid", "amount", 0, "Bid", ("Sable Civil, LLC",))
+    [result] = review_fields([field], [artifact])["fields"]
+    assert [citation["text"].strip() for citation in result["citations"]] == [
+        "Sable Civil, LLC",
+        "Bid",
+        "$810.50",
+    ]
+
+
+def test_bid_list_abstains_across_an_image_only_separator() -> None:
+    import pymupdf
+
+    from civictrace.evidence.recipe_review import prepare_native
+
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=320, height=180)
+        for y, text in (
+            (32, "Bidder / Bid"),
+            (54, "Sable Civil / $810.50"),
+            (90, "North Bridge / $930.00"),
+        ):
+            page.insert_text((20, y), text, fontsize=10)
+        separator = pymupdf.Pixmap(pymupdf.csGRAY, 35, 5, bytes(175), False)
+        page.insert_image(pymupdf.Rect(25, 61, 95, 71), pixmap=separator)
+        clip = Clip("a" * 64, 1, 0, (0, 0, 320, 180))
+        artifact = prepare_native(page, clip, "bid_tabulation")
+    field = RequestedField("bid", "amount", 0, "Bid", ("North Bridge",))
+    assert review_fields([field], [artifact])["fields"][0]["status"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    ("row", "header", "value", "status"),
+    [
+        ("ADD ALT #2 - Replace roof", "Sable Civil, LLC", "$1,200.00", "found"),
+        ("ADD ALT #2 - Replace roof", "Sable Civil, LLC", "1200.00", "not_found"),
+        (
+            "ADD ALT #2 - Replace roof",
+            "Sable Civil, LLC: Excludes insurance",
+            "$1,200.00",
+            "not_found",
+        ),
+        ("Delivered length", "Sable Civil, LLC", "$1,200.00", "not_found"),
+    ],
+)
+def test_bidder_column_requires_bid_summary_geometry_and_money(
+    row: str, header: str, value: str, status: str
+) -> None:
+    clip = Clip("a" * 64, 1, 0, (0, 0, 240, 100))
+    parts = (
+        clip.fragment((5, 31, 110, 40), row),
+        clip.fragment((112, 5, 230, 18), header),
+        clip.fragment((151, 31, 201, 40), value),
+    )
+    entry = EvidenceRecord(SourceRecord("cell", parts), tuple(part.text for part in parts))
+    artifact = NativeArtifact(clip, "bid_tabulation", (entry,))
+    field = RequestedField("bid", "amount", 0, "Sable Civil, LLC", (row,))
+    [result] = review_fields([field], [artifact])["fields"]
+    assert result["status"] == status
+    if status == "found":
+        assert result["citations"][1]["text"] == parts[1].text

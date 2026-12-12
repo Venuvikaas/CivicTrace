@@ -454,6 +454,75 @@ def _local_field_scope(
     return scoped
 
 
+_SCHEDULE_HEADING = re.compile(
+    r"^(?:(?:original|revised) contract times?|contract times? "
+    r"(?:prior to this change order|with all approved change orders)):$",
+    re.I,
+)
+_SCHEDULE_LABEL = re.compile(
+    r"^(?:substantial completion|final completion|ready for final payment):?$", re.I
+)
+
+
+def _schedule_scope(
+    clip: Clip,
+    rows: list[list[Line]],
+    fields: list[SourceRecord],
+    gap_is_clear: Callable[[Box], bool],
+) -> list[SourceRecord]:
+    scoped = []
+    for field in fields:
+        if len(field.citations) != 2 or not _SCHEDULE_LABEL.fullmatch(field.citations[0].text):
+            scoped.append(field)
+            continue
+        label, value = field.citations
+        height = label.box[3] - label.box[1]
+        left = label.box[0]
+        possible = [
+            row[0]
+            for row in rows
+            if len(row) == 1
+            and left - 3 * height <= row[0][0][0] <= left
+            and 0 <= label.box[1] - row[0][0][3] <= 4 * height
+            and row[0][0][2] >= left
+        ]
+        nearest = max(possible, key=lambda line: line[0][3], default=None)
+        if (
+            not nearest
+            or not _SCHEDULE_HEADING.fullmatch(nearest[1])
+            or sum(abs(heading[0][3] - nearest[0][3]) < height / 3 for heading in possible) != 1
+        ):
+            scoped.append(field)
+            continue
+        # An intervening row is part of this section only when it is another
+        # printed milestone and value in the same lanes.
+        intermediates = [
+            row for row in rows if nearest[0][3] <= row[0][0][1] < label.box[1] - height / 4
+        ]
+        if any(
+            len(row) != 2
+            or not _SCHEDULE_LABEL.fullmatch(row[0][1])
+            or abs(row[0][0][0] - left) > height / 3
+            or abs(row[1][0][0] - value.box[0]) > height / 3
+            or not _printed_value(row[1][1])
+            for row in intermediates
+        ):
+            scoped.append(field)
+            continue
+        bands = [nearest[0], *(_span(box for box, _ in row) for row in intermediates)]
+        bands.append(_span((label.box, value.box)))
+        if any(
+            not gap_is_clear((clip.box[0], previous[3], clip.box[2], current[1]))
+            for previous, current in zip(bands, bands[1:], strict=False)
+        ):
+            # A graphic or partially clipped word can change the schedule's role.
+            continue
+        bound = _make(clip, "field", [nearest, (label.box, label.text), (value.box, value.text)])
+        if bound is not None:
+            scoped.append(bound)
+    return scoped
+
+
 def _field_headings(
     clip: Clip, rows: list[list[Line]], fields: list[SourceRecord]
 ) -> list[SourceRecord]:
@@ -651,7 +720,11 @@ def _table_run(clip: Clip, rows: list[list[Line]], first: int, stop: int) -> lis
 
 
 def aligned_records(
-    clip: Clip, regions: list[Line], *, unreadable: list[Box] | None = None
+    clip: Clip,
+    regions: list[Line],
+    *,
+    unreadable: list[Box] | None = None,
+    schedule_gap_is_clear: Callable[[Box], bool] | None = None,
 ) -> list[SourceRecord]:
     rows = _rows(regions)
     baseline = _baseline_form_records(clip, rows)
@@ -665,9 +738,12 @@ def aligned_records(
         ),
     ]
     stacked = _stacked_forms(clip, rows)
+    locally_scoped = _local_field_scope(clip, rows, [*fields, *stacked])
+    if schedule_gap_is_clear is not None:
+        locally_scoped = _schedule_scope(clip, rows, locally_scoped, schedule_gap_is_clear)
     return [
         *_table_records(clip, rows),
-        *_field_headings(clip, rows, _local_field_scope(clip, rows, [*fields, *stacked])),
+        *_field_headings(clip, rows, locally_scoped),
         *_unread_fields(
             clip,
             rows,
@@ -797,6 +873,71 @@ def _blank_gap_pixels(page: Any, box: Box) -> bool:
     return bool(pixels) and min(pixels) == 255
 
 
+_SLASH_BID_HEADING = re.compile(r"(?:contractor|bidder) / bid", re.I)
+_SLASH_BID_AMOUNT = re.compile(r"[$€£] ?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2}")
+
+
+def _slash_bid_records(
+    clip: Clip,
+    lines: list[Line],
+    read: Callable[[Box], str],
+    words: Callable[[Box], list[Line]],
+    gap_is_clear: Callable[[Box], bool],
+) -> list[SourceRecord]:
+    records = []
+    rows = _rows(lines)
+    for index, row in enumerate(rows):
+        if len(row) != 1 or not _SLASH_BID_HEADING.fullmatch(row[0][1]):
+            continue
+        heading = row[0][0]
+        height = heading[3] - heading[1]
+        heading_words = words(heading)
+        if len(heading_words) != 3 or read(heading_words[-1][0]).casefold() != "bid":
+            continue
+        section = []
+        bottom = heading[3]
+        for body in rows[index + 1 :]:
+            if len(body) != 1:
+                break
+            box, text = body[0]
+            if not (0 <= box[1] - bottom <= 2 * height and abs(box[0] - heading[0]) <= height / 2):
+                break
+            if not gap_is_clear((clip.box[0], bottom, clip.box[2], box[1])):
+                break
+            bidder, separator, amount = text.partition(" / ")
+            if (
+                not separator
+                or not _SLASH_BID_AMOUNT.fullmatch(amount)
+                or not any(part.isalpha() for part in bidder)
+            ):
+                break
+            tokens = words(box)
+            cuts = [position for position, (_, word) in enumerate(tokens) if word == "/"]
+            if len(cuts) != 1 or cuts[0] in {0, len(tokens) - 1}:
+                break
+            cut = cuts[0]
+            party_box = _span(token[0] for token in tokens[:cut])
+            value_box = _span(token[0] for token in tokens[cut + 1 :])
+            if read(party_box) != bidder or read(value_box) != amount:
+                break
+            record = _make(
+                clip,
+                "cell",
+                [
+                    (party_box, bidder),
+                    (heading_words[-1][0], heading_words[-1][1]),
+                    (value_box, amount),
+                ],
+            )
+            if record is None:
+                break
+            section.append(record)
+            bottom = box[3]
+        if len(section) >= 2:
+            records.extend(section)
+    return records
+
+
 def native_records(page: Any, clip: Clip, *, typed_fields: bool = False) -> list[SourceRecord]:
     crop = pymupdf.Rect(clip.box)  # type: ignore[no-untyped-call]
 
@@ -903,7 +1044,6 @@ def native_records(page: Any, clip: Clip, *, typed_fields: bool = False) -> list
             for unit in _passage_units(part, read, words):
                 text_regions.extend(unit)
                 continuations.update(box for box, _ in unit[1:])
-    aligned = aligned_records(clip, lines)
     ordered = sorted(grids, key=lambda grid: (grid.box[1], grid.box[0]))
 
     def gap_is_clear(box: Box) -> bool:
@@ -913,6 +1053,9 @@ def native_records(page: Any, clip: Clip, *, typed_fields: bool = False) -> list
             and _blank_gap_pixels(page, box)
         )
 
+    aligned = aligned_records(
+        clip, lines, schedule_gap_is_clear=gap_is_clear if typed_fields else None
+    )
     continued = [
         joined
         for header, body in zip(ordered, ordered[1:], strict=False)
@@ -926,6 +1069,7 @@ def native_records(page: Any, clip: Clip, *, typed_fields: bool = False) -> list
         ),
         *aligned,
         *(_signature_dates(clip, lines) if typed_fields else ()),
+        *(_slash_bid_records(clip, lines, read, words, gap_is_clear) if typed_fields else ()),
         *(
             record
             for record in prose_records(clip, text_regions, tables, continuations=continuations)

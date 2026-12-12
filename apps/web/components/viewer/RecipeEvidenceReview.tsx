@@ -110,7 +110,7 @@ export function RecipeEvidenceReview({
         <section className="mt-4 border-t border-rule pt-3" aria-live="polite">
           {field.status === "found" ? (
             <>
-              <p className="text-sm">Compare these excerpts with the original before verifying the field.</p>
+              <p className="text-sm">These excerpts come from the original extraction. Compare them with the source before verifying the field.</p>
               <ul className="mt-2 space-y-2">
                 {field.citations?.map((quote) => (
                   <li key={quote.handle}>
