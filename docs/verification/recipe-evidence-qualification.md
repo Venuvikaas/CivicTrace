@@ -129,3 +129,57 @@ review with zero model calls. The longest in-memory scan query took
 about 2.01 milliseconds. These timings exclude application
 authorization and serialization. They are development smoke checks
 and supply no qualification credit.
+
+## Repeat a native development batch
+
+Keep the typed candidate packet and independent rubric separate. The
+preparer checks original file hashes and crop coordinates. A source
+that exceeds the application size limit stays in the result with its
+ingestion refusal and missing fields. It contributes no fast-query
+success credit. A scan routed to assistance is likewise visible as
+unavailable to the native query.
+
+```bash
+umask 077
+prepared_sha=$(python -m evals.local_models.recipe_development prepare \
+  --input "$candidate_packet" --input-sha256 "$candidate_sha" \
+  --source-root "$development_sources" --output "$prepared")
+python -m evals.local_models.recipe_development query \
+  --input "$prepared" --input-sha256 "$prepared_sha" --output "$query_report"
+```
+
+The query stage reads the prepared artifact and does not open source
+PDFs. The report records the candidate-packet and prepared-artifact
+hashes and a fingerprint of the replay code. Preparation and query
+reject different code fingerprints. Keep each replay report private.
+Measured preparation and query times are reported separately.
+
+## Reviewed native development replay
+
+Two already-seen packets covered 17 cases and 34 typed fields. The
+independent reviewer confirmed 16 supported fields and 18 misses,
+with zero harmful outputs observed. All 48 returned citation fragments
+matched the original text, page and selection. This is development
+recall of 47.1%. There is no held-out qualification result under the
+new protocol.
+
+| Development packet | Cases | Supported | Missing | Maximum query time |
+| --- | ---: | ---: | ---: | ---: |
+| Batch 01 | 6 | 8 | 4 | 11.648 ms |
+| Batch 02 | 11 | 8 | 14 | 18.046 ms |
+
+The typed extractor preserves separate printed item IDs, descriptions
+and units when native table cells prove their roles. A request for a
+shorter description cannot attach to a qualified row. Signature dates
+require the section heading, its printed actor and the date label.
+An adjacent competing label suppresses the date. The reported query
+times use prepared in-memory evidence and exclude request
+authorization. One original PDF exceeded the application's 16 MiB
+ingestion limit, which accounted for two misses in batch 01.
+
+| Private development artifact | SHA-256 |
+| --- | --- |
+| Batch 01 candidate packet | `9167ffb9b34b2f9b8897e8db62a7196c3fca4aff069bea1a7ea7c41c8a6da8b6` |
+| Batch 01 query report | `c29cef7cedf46981857b5fb7a4e54a93306dd4ab41b0237e899e7bb13e6a7c67` |
+| Batch 02 candidate packet | `79b37d7a6ce23166f22ad0932dd84fdc39311da9902571ecb267bdfda785436a` |
+| Batch 02 query report | `d04ff6df91e9714c7a8f0f9f27aac8e90b6cf3001ac6722b0e3445396a9a6ce1` |

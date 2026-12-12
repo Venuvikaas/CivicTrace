@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 import pymupdf
 
-from civictrace.domain.reconcile import CURRENCIES, UNIT_DIMENSIONS
+from civictrace.domain.reconcile import CURRENCIES
 from evals.local_models.recipe_acceptance import FieldKind, Form
 from evals.local_models.record_layout import native_records
 from evals.local_models.record_summary import (
@@ -19,7 +19,7 @@ from evals.local_models.record_summary import (
     _inside,
     normalize,
 )
-from evals.local_models.source_records import Clip, SourceRecord, check_record
+from evals.local_models.source_records import _PRINTED_UNITS, Clip, SourceRecord, check_record
 
 _QUANTITY_LABELS = frozenset({"qty", "quantity", "scheduled quantity", "estimated quantity"})
 _UNIT_LABELS = frozenset({"unit", "units", "unit of measure", "uom"})
@@ -29,7 +29,20 @@ _LABELS: dict[Form, dict[FieldKind, frozenset[str]]] = {
     "bid_tabulation": {
         "quantity": _QUANTITY_LABELS | {"bid quantity"},
         "unit": _UNIT_LABELS,
-        "amount": _PRICE_LABELS | {"bid total", "total bid", "total price"},
+        "amount": _PRICE_LABELS
+        | {
+            "bid total",
+            "total bid",
+            "total price",
+            "unit price bid",
+            "bid unit price",
+            "item subtotal",
+            "total base bid",
+            "base bid total",
+            "bid",
+            "bid as submitted",
+            "adjusted to correct quantities",
+        },
         "identifier": _ITEM_LABELS | {"bid number", "bidder identifier"},
         "date": frozenset({"bid date", "bid opening date"}),
     },
@@ -47,18 +60,42 @@ _LABELS: dict[Form, dict[FieldKind, frozenset[str]]] = {
             "current payment due",
             "total earned less retainage",
             "retainage",
+            "less retainage",
+            "less previous payments",
+            "subtotal",
         },
         "identifier": _ITEM_LABELS | {"application number", "application no"},
-        "date": frozenset({"application date", "period from", "period to", "period ending"}),
+        "date": frozenset(
+            {"date", "application date", "period from", "period to", "period ending"}
+        ),
     },
     "change_order": {
         "quantity": _QUANTITY_LABELS | {"change in quantity", "revised quantity"},
         "unit": _UNIT_LABELS,
         "amount": _PRICE_LABELS
-        | {"change order amount", "net change", "original contract sum", "revised contract sum"},
+        | {
+            "change order amount",
+            "amount",
+            "net change",
+            "original contract sum",
+            "revised contract sum",
+            "increase this change order",
+            "decrease this change order",
+            "contract price incorporating this change order",
+        },
         "identifier": _ITEM_LABELS | {"change order number", "change order no"},
         "date": frozenset(
-            {"change order date", "approval date", "effective date", "revised completion date"}
+            {
+                "change order date",
+                "approval date",
+                "effective date",
+                "revised completion date",
+                "original contract substantial completion date",
+                "original contract final completion date",
+                "substantial completion",
+                "ready for final payment",
+                "proposed contract completion date",
+            }
         ),
     },
 }
@@ -67,15 +104,17 @@ _NUMBER = r"(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?"
 _DENOMINATION = rf"(?:(?:[$€£]|{'|'.join(sorted(CURRENCIES))})\s*)?"
 _MONEY = re.compile(rf"(?:[+−-]?\s*{_DENOMINATION}{_NUMBER}|\(\s*{_DENOMINATION}{_NUMBER}\s*\))")
 _QUANTITY_VALUE = re.compile(rf"[+−-]?\s*{_NUMBER}(?:\s*(?P<unit>[a-z%²³]+(?: [a-z]+)?))?", re.I)
-_UNITS = (
-    frozenset(UNIT_DIMENSIONS)
-    | frozenset(
-        "ea each lf sf sy cy ft in m² m³ ft² ft³ lb lbs gal ton tons tonne hr hrs ls".split()
-    )
-    | {"lump sum"}
-)
 _IDENTIFIER = re.compile(r"[A-Z0-9]+(?:[-./][A-Z0-9]+)*", re.I)
-_DATE_FORMATS = ("%Y-%m-%d", "%B %d, %Y", "%b %d, %Y", "%d %B %Y")
+_DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%B %d, %Y",
+    "%b %d, %Y",
+    "%d %B %Y",
+    "%m/%d/%Y",
+    "%m/%d/%y",
+    "%d/%m/%Y",
+    "%d/%m/%y",
+)
 
 
 def _matches_kind(text: str, kind: FieldKind) -> bool:
@@ -83,9 +122,9 @@ def _matches_kind(text: str, kind: FieldKind) -> bool:
         return _MONEY.fullmatch(text) is not None
     if kind == "quantity":
         match = _QUANTITY_VALUE.fullmatch(text)
-        return bool(match and (match["unit"] is None or match["unit"].casefold() in _UNITS))
+        return bool(match and (match["unit"] is None or match["unit"].casefold() in _PRINTED_UNITS))
     if kind == "unit":
-        return text.casefold() in _UNITS
+        return text.casefold() in _PRINTED_UNITS
     if kind == "identifier":
         return _IDENTIFIER.fullmatch(text) is not None
     for pattern in _DATE_FORMATS:
@@ -130,7 +169,7 @@ class ScanArtifact:
 def prepare_native(page: Any, clip: Clip, form: Form) -> NativeArtifact:
     """Bind layout and read quotes once while the page is available to ingestion."""
     candidates = []
-    for record in native_records(page, clip):
+    for record in native_records(page, clip, typed_fields=True):
         if record.kind not in {"field", "cell"}:
             continue
         quotes = tuple(
@@ -149,9 +188,26 @@ def _label(text: str) -> str:
     return normalize(text).casefold().strip(" .:")
 
 
+def _printed_role(text: str, form: Form) -> str:
+    label = _label(text)
+    if form == "bid_tabulation" and label in {
+        "unit price bid",
+        "bid unit price",
+        "unit amt",
+        "unit bid",
+    }:
+        return "unit price"
+    return label
+
+
 def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord | None:
-    printed = _label(field.printed_label)
-    if printed not in _LABELS[source.form][field.kind]:
+    printed = _printed_role(field.printed_label, source.form)
+    numbered_alternate = (
+        source.form == "bid_tabulation"
+        and field.kind == "amount"
+        and re.fullmatch(r"alternate (?:no\.?|number) [1-9][0-9]?", printed) is not None
+    )
+    if printed not in _LABELS[source.form][field.kind] and not numbered_alternate:
         return None
     context = {_label(text) for text in field.context_labels}
     eligible = []
@@ -171,10 +227,10 @@ def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord
         value = normalize(" ".join(part.text for part in proof.citations[-proof.value_parts :]))
         if not _matches_kind(value, field.kind):
             continue
-        if proof.kind == "cell" and not context:
+        if (proof.kind == "cell" or printed == "date") and not context:
             continue
-        if _label(labels[-1].text) == printed and context <= {
-            _label(fragment.text) for fragment in labels[:-1]
+        if _printed_role(labels[-1].text, source.form) == printed and context <= {
+            _label(part.text) for part in labels[:-1]
         }:
             eligible.append(option)
     return eligible[0] if len(eligible) == 1 else None

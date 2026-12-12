@@ -346,6 +346,69 @@ def _stacked_forms(clip: Clip, rows: list[list[Line]]) -> list[SourceRecord]:
     return result
 
 
+_SIGNATURE_SECTION = re.compile(
+    r"^(contractor|inspector|architect|engineer|owner)(?:[\x27\u2019]s)? "
+    r"(?:application|certificate|certification|approval) (?:for|of) payment:$",
+    re.I,
+)
+
+
+def _signature_dates(clip: Clip, regions: list[Line]) -> list[SourceRecord]:
+    headings = [
+        (box, text)
+        for box, text in regions
+        if text.isupper() and text.endswith(":") and len(text) < 90
+    ]
+    dates = [(box, text) for box, text in regions if _value_like(text)]
+    records = []
+    for label, text in regions:
+        if text.casefold().rstrip(":") != "date":
+            continue
+        height = label[3] - label[1]
+        before = [
+            heading
+            for heading in headings
+            if heading[0][0] < label[0]
+            and 0 <= label[1] - heading[0][3] <= 160
+            and heading[0][2] < label[0]
+        ]
+        if not before:
+            continue
+        heading = max(before, key=lambda item: item[0][3])
+        section = _SIGNATURE_SECTION.fullmatch(heading[1])
+        if (
+            not section
+            or sum(abs(other[0][3] - heading[0][3]) < height / 2 for other in before) != 1
+        ):
+            continue
+        peers = [
+            (box, raw)
+            for box, raw in regions
+            if box[2] < label[0]
+            and abs(box[1] - label[1]) < height / 2
+            and raw.casefold().rstrip(":") == section[1].casefold()
+        ]
+        values = [
+            (box, raw)
+            for box, raw in dates
+            if 0 <= label[1] - box[3] <= height and abs(box[0] - label[0]) <= min(height, 9)
+        ]
+        if len(peers) == len(values) == 1:
+            value, _ = values[0]
+            if any(
+                min(box[3], value[3]) - max(box[1], value[1]) > height / 3
+                and max(box[0] - value[2], value[0] - box[2], 0) <= 2 * height
+                and any(char.isalpha() for char in raw)
+                for box, raw in regions
+                if box != value
+            ):
+                continue
+            record = _make(clip, "field", [heading, peers[0], (label, text), values[0]])
+            if record:
+                records.append(record)
+    return records
+
+
 def _local_field_scope(
     clip: Clip, rows: list[list[Line]], fields: list[SourceRecord]
 ) -> list[SourceRecord]:
@@ -734,7 +797,7 @@ def _blank_gap_pixels(page: Any, box: Box) -> bool:
     return bool(pixels) and min(pixels) == 255
 
 
-def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
+def native_records(page: Any, clip: Clip, *, typed_fields: bool = False) -> list[SourceRecord]:
     crop = pymupdf.Rect(clip.box)  # type: ignore[no-untyped-call]
 
     def read_text(box: Box) -> str:
@@ -856,8 +919,13 @@ def native_records(page: Any, clip: Clip) -> list[SourceRecord]:
         if (joined := _continued_grid(header, body, gap_is_clear)) is not None
     ]
     return [
-        *(fact for grid in [*grids, *continued] for fact in table_records(clip, grid)),
+        *(
+            fact
+            for grid in [*grids, *continued]
+            for fact in table_records(clip, grid, separate_units=typed_fields)
+        ),
         *aligned,
+        *(_signature_dates(clip, lines) if typed_fields else ()),
         *(
             record
             for record in prose_records(clip, text_regions, tables, continuations=continuations)

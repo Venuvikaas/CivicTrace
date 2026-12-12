@@ -9,16 +9,17 @@ from evals.local_models.recipe_review import (
     ScanArtifact,
     review_fields,
 )
+from evals.local_models.record_layout import _signature_dates
 from evals.local_models.record_summary import BindingError
-from evals.local_models.source_records import Clip, SourceRecord
+from evals.local_models.source_records import Clip, Grid, SourceRecord, table_records
 
 
-def _native(value: str = "$7,318.54") -> NativeArtifact:
+def _native(value: str = "$7,318.54", *, row: str = "Pipe anchors") -> NativeArtifact:
     clip = Clip("a" * 64, 2, 0, (0, 0, 180, 100))
     record = SourceRecord(
         "cell",
         (
-            clip.fragment((3, 51, 52, 57), "Pipe anchors"),
+            clip.fragment((3, 51, 52, 57), row),
             clip.fragment((56, 10, 150, 17), "Sable Civil"),
             clip.fragment((100, 20, 150, 26), "Total cost"),
             clip.fragment((116, 51, 144, 57), value),
@@ -90,3 +91,62 @@ def test_a_date_under_an_amount_label_never_reaches_model_selection() -> None:
         [native],
     )
     assert response["fields"] == [{"id": "cost", "status": "not_found"}]
+
+
+def test_typed_tables_keep_unit_separate_from_the_printed_row_label() -> None:
+    clip = Clip("a" * 64, 1, 0, (0, 0, 160, 90))
+    top = ((5, 4, 65, 14), (65, 4, 95, 14), (95, 4, 150, 14))
+    body = ((5, 21, 65, 31), (65, 21, 95, 31), (95, 21, 150, 31))
+    text = dict(zip((*top, *body), ("Item", "Unit", "Qty", "Gasket", "EA", "27"), strict=True))
+    grid = Grid((5, 4, 150, 31), (top, body), lambda box: text.get(box, ""))
+    records = table_records(clip, grid, separate_units=True)
+    assert [record.text for record in records] == ["Gasket · Unit · EA", "Gasket · Qty · 27"]
+    assert records[0].citations[0].box == body[0]
+    assert records[0].citations[-1].box == body[1]
+
+
+def test_stacked_signature_date_requires_its_matching_section_and_actor() -> None:
+    clip = Clip("a" * 64, 1, 0, (0, 0, 230, 185))
+    heading = ((10, 12, 125, 20), "OWNER CERTIFICATION OF PAYMENT:")
+    value = ((170, 58, 205, 66), "4/18/26")
+    date = ((171, 70, 199, 78), "DATE")
+    actor = ((20, 70, 55, 78), "OWNER")
+    [record] = _signature_dates(clip, [heading, value, date, actor])
+    assert record.citations[-1].text == "4/18/26"
+    assert record.citations[0].text == heading[1]
+    assert _signature_dates(clip, [heading, value, date]) == []
+    other = ((125, 12, 166, 20), "ESTIMATOR:")
+    assert _signature_dates(clip, [heading, other, value, date, actor]) == []
+    competing_label = ((129, 58, 165, 66), "Received")
+    assert _signature_dates(clip, [heading, value, date, actor, competing_label]) == []
+
+
+def test_short_row_requests_do_not_broaden_qualified_rows() -> None:
+    east = _native(row="Pipe anchors (east wing)")
+    deduct = _native(row="Pipe anchors (deduct only)")
+    field = RequestedField("cost", "amount", 0, "Total cost", ("Pipe anchors", "Sable Civil"))
+    assert review_fields([field], [east])["fields"][0]["status"] == "not_found"
+    assert review_fields([field], [deduct])["fields"][0]["status"] == "not_found"
+    scoped = RequestedField(
+        "cost", "amount", 0, "Total cost", ("Pipe anchors (east wing)", "Sable Civil")
+    )
+    [hit] = review_fields([scoped], [east])["fields"]
+    assert hit["citations"][0]["text"] == "Pipe anchors (east wing)\n"
+
+
+def test_description_matches_only_a_separately_printed_item_cell() -> None:
+    clip = Clip("a" * 64, 1, 0, (0, 0, 160, 90))
+    top = ((5, 4, 35, 14), (35, 4, 95, 14), (95, 4, 150, 14))
+    body = ((5, 21, 35, 31), (35, 21, 95, 31), (95, 21, 150, 31))
+    labels = ("Item No.", "Description", "Total cost")
+    values = ("AB-17", "Expansion joint (north wing)", "$850.00")
+    text = dict(zip((*top, *body), (*labels, *values), strict=True))
+    grid = Grid((5, 4, 150, 31), (top, body), lambda box: text.get(box, ""))
+    [record] = table_records(clip, grid, separate_units=True)
+    assert [part.text for part in record.citations] == [
+        "AB-17",
+        "Expansion joint (north wing)",
+        "Total cost",
+        "$850.00",
+    ]
+    assert [part.box for part in record.citations[:2]] == [body[0], body[1]]

@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from civictrace.domain.ai_ops import check_forbidden, opaque_handle
+from civictrace.domain.reconcile import UNIT_DIMENSIONS
 from evals.local_models.record_summary import (
     BindingError,
     Box,
@@ -64,6 +65,19 @@ _ACTUAL_MILESTONE = re.compile(
 _QUANTITATIVE_HEADER = re.compile(
     r"\b(?:amounts?|costs?|prices?|rates?|qty|quantit(?:y|ies)|values?|dates?|totals?)\b",
     re.I,
+)
+_DESCRIPTION_COLUMN = re.compile(r"^(?:(?:item|work|bid item) )?description(?: of work)?$", re.I)
+_ITEM_ID_COLUMN = re.compile(
+    r"^(?:bid item|item (?:no\.?|number|#)|line (?:no\.?|number|#))$", re.I
+)
+_ITEM_CODE = re.compile(r"(?=[A-Z0-9.-]*[0-9])[A-Z0-9]+(?:[.-][A-Z0-9]+)*", re.I)
+_UNIT_COLUMN = re.compile(r"^(?:units?|uom|unit of measure)$", re.I)
+_PRINTED_UNITS = (
+    frozenset(UNIT_DIMENSIONS)
+    | frozenset(
+        "ea each lf sf sy cy ft in m² m³ ft² ft³ lb lbs gal ton tons tonne hr hrs ls".split()
+    )
+    | {"lump sum"}
 )
 _BASE_SCOPED_HEADER = re.compile(r"\bbase bid\b", re.I)
 _ALTERNATE_SCOPE = re.compile(r"\b(?:alt(?:ernate)?s?|option)\b", re.I)
@@ -208,6 +222,8 @@ def _table_record(
     ancestors: list[tuple[Box, str]],
     body: list[tuple[Box, str]],
     row: Fragment,
+    *,
+    separate_units: bool = False,
 ) -> SourceRecord | None:
     hbox, htext = header
     slots = [slot for slot, _ in body if _band(slot, hbox)]
@@ -239,7 +255,9 @@ def _table_record(
     if is_other_scope and not groups:
         return None
     labels = (row, *groups) if is_other_scope else (row, *groups, leaf)
-    if _value_like(text):
+    if _value_like(text) or (
+        separate_units and _UNIT_COLUMN.fullmatch(leaf.text) and text.casefold() in _PRINTED_UNITS
+    ):
         record = SourceRecord("cell", (*labels, value))
     elif groups and (not text or _CURRENCY_AFFIX.fullmatch(text)):
         record = SourceRecord("unread", labels)
@@ -249,7 +267,7 @@ def _table_record(
     return record
 
 
-def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
+def table_records(clip: Clip, grid: Grid, *, separate_units: bool = False) -> list[SourceRecord]:
     if len(grid.rows) > _MAX_TABLE_ROWS:
         return []
     rows = [[(box, grid.read(box)) for box in row] for row in grid.rows]
@@ -265,11 +283,22 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
         (
             box[0]
             for box, label in headers[1:]
-            if _QUANTITATIVE_HEADER.search(label)
+            if (separate_units and _UNIT_COLUMN.fullmatch(label))
+            or _QUANTITATIVE_HEADER.search(label)
             or any(_band(slot, box) and _value_like(raw) for body in bodies for slot, raw in body)
         ),
         default=grid.box[2],
     )
+    description_columns = [
+        box
+        for box, label in headers
+        if separate_units and box[2] <= first_data_column and _DESCRIPTION_COLUMN.fullmatch(label)
+    ]
+    item_id_columns = [
+        box
+        for box, label in headers
+        if separate_units and box[2] <= first_data_column and _ITEM_ID_COLUMN.fullmatch(label)
+    ]
     chains: dict[tuple[Box, str], list[tuple[Box, str]]] = {}
     for leaf in headers[1:]:
         hbox, _ = leaf
@@ -326,7 +355,19 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
         ]
         if not lead or not value_columns:
             continue
+        descriptions = [
+            box
+            for box in lead
+            if len(description_columns) == 1 and _band(box, description_columns[0])
+        ]
+        ids = [box for box in lead if len(item_id_columns) == 1 and _band(box, item_id_columns[0])]
         label_box = _span(lead)
+        identity = []
+        if len(descriptions) == len(ids) == 1 and set(lead) == {descriptions[0], ids[0]}:
+            code = grid.read(ids[0])
+            if _ITEM_CODE.fullmatch(code) and not code.casefold().startswith(("alt", "opt")):
+                label_box = descriptions[0]
+                identity = [clip.fragment(ids[0], code)]
         row = clip.fragment(label_box, grid.read(label_box))
         if not any(character.isalpha() for character in row.text):
             # A bare row code can only identify the row when its label is real text.
@@ -334,12 +375,17 @@ def table_records(clip: Clip, grid: Grid) -> list[SourceRecord]:
         for leaf in value_columns:
             ancestors = chains[leaf]
             try:
-                fact = _table_record(clip, grid, leaf, ancestors, body, row)
+                fact = _table_record(
+                    clip, grid, leaf, ancestors, body, row, separate_units=separate_units
+                )
             except BindingError:
                 continue
             if fact is not None:
-                if section is not None:
-                    fact = SourceRecord(fact.kind, (section, *fact.citations), fact.value_parts)
+                if section is not None or identity:
+                    path = [section] if section is not None else []
+                    fact = SourceRecord(
+                        fact.kind, (*path, *identity, *fact.citations), fact.value_parts
+                    )
                     try:
                         check_record(fact)
                     except BindingError:
