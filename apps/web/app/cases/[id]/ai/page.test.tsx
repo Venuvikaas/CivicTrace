@@ -180,6 +180,16 @@ describe("AIPage (T5)", () => {
     expect(screen.queryByTestId("ai-dismiss-prop-9")).toBeNull();
   });
 
+  test("scan-only proposals direct the reviewer to case sources", async () => {
+    setup({
+      proposals: [{ ...PROPOSAL, id: "prop-scan", status: "failed", failure_reasons: ["scan_assisted_only"] }],
+    });
+    expect(await screen.findByText(/This selection needs scan review/)).toBeDefined();
+    const link = screen.getByRole("link", { name: "Open case sources" });
+    expect(link.getAttribute("href")).toMatch(/^\/cases\/[^/]+\/sources$/);
+    expect(screen.queryByTestId("ai-accept-prop-scan")).toBeNull();
+  });
+
   test("propose success refreshes the authoritative list", async () => {
     setup({ proposals: [] });
     await screen.findByTestId("ai-operation-select");

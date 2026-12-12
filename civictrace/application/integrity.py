@@ -322,6 +322,7 @@ def target(
         "source_sha256": artifact.sha256,
         "original_value": value,
         "raw_extracted_value": raw,
+        "processor_versions": processing_origin.processor_versions if processing_origin else {},
         "low_confidence": low,
         "digest": digest(identity),
         "identity": identity,

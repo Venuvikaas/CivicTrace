@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import base64
 import csv
+import hashlib
 import importlib.metadata
 import io
 import os
 import sys
 from pathlib import Path
+from time import monotonic
 from typing import Any
 
 # -I ignores script/repository directories. Only the fixed reviewed code location
@@ -19,9 +21,12 @@ from civictrace.infrastructure.processing_contract import (  # noqa:E402
     MAX_CELLS,
     MAX_PAGES,
     MAX_PIXELS,
+    MAX_RECIPE_RECORDS,
     MAX_REQUEST,
     MAX_RESULT,
     MAX_TEXT,
+    RECIPE_EVIDENCE_REVISION,
+    SCAN_ROUTING_REVISION,
     BoundaryError,
     Observations,
     Request,
@@ -84,10 +89,89 @@ def _strict_startup() -> None:
         raise BoundaryError("sandbox_restrictions_missing")
 
 
+def _recipe_pages(
+    content: bytes, spans: list[dict[str, Any]], scanned: set[int], text_left: int, deadline: float
+) -> list[dict[str, Any]]:
+    import pymupdf
+
+    from civictrace.evidence.recipe_review import extract_evidence
+    from civictrace.evidence.record_layout import _rect_box
+    from civictrace.evidence.record_summary import BindingError
+    from civictrace.evidence.source_records import Clip
+    from civictrace.infrastructure.scan_ocr import _needs_pdf_ocr
+
+    digest = hashlib.sha256(content).hexdigest()
+    results = []
+    records_left = MAX_RECIPE_RECORDS
+    by_page: dict[int, list[dict[str, Any]]] = {}
+    for span in spans:
+        by_page.setdefault(span["page_index"], []).append(span)
+    with pymupdf.open(stream=content, filetype="pdf") as pdf:  # type: ignore[no-untyped-call]
+        for page in pdf:
+            index = page.number
+            lines = by_page.get(index, [])
+            if index not in scanned and monotonic() >= deadline:
+                results.append({"page_index": index, "mode": "unavailable"})
+                continue
+            if index in scanned or _needs_pdf_ocr(
+                page, [line for line in lines if not line.get("ocr_engine")]
+            ):
+                ocr = [
+                    {"box": line["bbox"], "text": line["raw"]}
+                    for line in lines
+                    if line.get("ocr_engine") == "mupdf-tesseract-eng-layout-v2"
+                    and line["raw"]
+                    and 0 <= line["bbox"][0] < line["bbox"][2] <= page.rect.width
+                    and 0 <= line["bbox"][1] < line["bbox"][3] <= page.rect.height
+                ]
+                cost = sum(len(line["text"]) for line in ocr)
+                if cost > text_left:
+                    ocr = []
+                else:
+                    text_left -= cost
+                results.append({"page_index": index, "mode": "assisted", "ocr": ocr})
+                continue
+            if not records_left or text_left <= 0:
+                results.append({"page_index": index, "mode": "unavailable"})
+                continue
+            clip = Clip(digest, index + 1, 0, _rect_box(page.rect * page.derotation_matrix))
+            try:
+                prepared = extract_evidence(page, clip)
+            except (RuntimeError, ValueError, BindingError):
+                results.append({"page_index": index, "mode": "unavailable"})
+                continue
+            records: list[dict[str, Any]] = [
+                {
+                    "kind": record.bound.kind,
+                    "value_parts": record.bound.value_parts,
+                    "citations": [
+                        {
+                            "box": _rect_box(pymupdf.Rect(part.box) * page.rotation_matrix),  # type: ignore[no-untyped-call]
+                            "text": quote,
+                        }
+                        for part, quote in zip(record.bound.citations, record.quotes, strict=True)
+                    ],
+                }
+                for record in prepared
+                if 2 <= len(record.quotes) <= 12
+                and record.bound.value_parts <= 4
+                and all(len(quote) <= 4096 for quote in record.quotes)
+            ]
+            cost = sum(len(part["text"]) for record in records for part in record["citations"])
+            if len(records) > records_left or cost > text_left:
+                results.append({"page_index": index, "mode": "unavailable"})
+                continue
+            records_left -= len(records)
+            text_left -= cost
+            results.append({"page_index": index, "mode": "native", "records": records})
+    return results
+
+
 def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
     from civictrace.domain.corpus import sniff
     from civictrace.infrastructure import document_engine as engine
 
+    recipe_deadline = monotonic() + 14
     detected = sniff(content)
     if detected.detected_mime != mime:
         raise BoundaryError("unsupported_type")
@@ -203,8 +287,25 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             ]
     elif "spreadsheetml" in mime:
         raise BoundaryError("unsupported_type")
+    recipe_pages = []
+    if mime == "application/pdf" and inspected["facts"].get("page_count"):
+        text_left = (
+            MAX_TEXT
+            - sum(len(s["raw"]) + len(s["normalized"]) for s in spans)
+            - sum(
+                len(c["raw_value"]) + len(c["normalized_value"])
+                for table in tables
+                for c in table["cells"]
+            )
+        )
+        scanned = {d["page_index"] for d in diagnostics if d["code"] == "ocr_required"}
+        try:
+            recipe_pages = _recipe_pages(content, spans, scanned, text_left, recipe_deadline)
+        except (RuntimeError, ValueError):
+            recipe_pages = []
     return {
         "pages": [vars(p) for p in pages],
+        "recipe_pages": recipe_pages,
         "spans": spans,
         "tables": tables,
         "images": images,
@@ -216,6 +317,8 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             "pymupdf": importlib.metadata.version("pymupdf"),
             "pymupdf_layout": "disabled",
             "ocr": ocr_engine,
+            "recipe_evidence": RECIPE_EVIDENCE_REVISION,
+            "scan_routing": SCAN_ROUTING_REVISION if strict else "synthetic",
             "isolation": "rootless-podman" if strict else "UNCONFINED-SYNTHETIC-ONLY",
         },
     }
