@@ -6,7 +6,7 @@ import pytest
 
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import SUMMARY_OPERATION
-from evals.local_models.record_summary import (
+from civictrace.evidence.record_summary import (
     BindingError,
     Box,
     Fragment,
@@ -128,8 +128,8 @@ def test_visual_measurement_symbols_remain_intact() -> None:
 def test_selector_only_gets_ephemeral_ids_and_cannot_change_facts(monkeypatch) -> None:
     from threading import Event
 
+    from civictrace.evidence.record_summary import select_records
     from civictrace.infrastructure import ai_local
-    from evals.local_models.record_summary import select_records
 
     def complete(_model, prompt, _schema, _cancel):
         assert b"internal-dataset-key" not in prompt
@@ -147,8 +147,8 @@ def test_selector_only_gets_ephemeral_ids_and_cannot_change_facts(monkeypatch) -
 def test_selector_rejects_unknown_or_duplicate_ids(monkeypatch, selection) -> None:
     from threading import Event
 
+    from civictrace.evidence.record_summary import select_records
     from civictrace.infrastructure import ai_local
-    from evals.local_models.record_summary import select_records
 
     monkeypatch.setattr(ai_local, "artifacts", lambda: object())
     monkeypatch.setattr(ai_local, "_complete", lambda *_: selection)
@@ -160,7 +160,7 @@ def test_selector_payload_keeps_records_atomic_under_escaped_utf8_budget(monkeyp
     import json
     from threading import Event
 
-    from evals.local_models.record_summary import RECORD_SELECTION_BYTES, select_records
+    from civictrace.evidence.record_summary import RECORD_SELECTION_BYTES, select_records
 
     def complete(prompt: bytes, schema: str, _cancel: Event) -> bytes:
         source = prompt.decode().split("<|im_start|>user\n", 1)[1].split("<|im_end|>", 1)[0]

@@ -55,6 +55,7 @@ from civictrace.infrastructure.models_processing import (
 )
 from civictrace.infrastructure.processing_contract import (
     MAX_INPUT,
+    RECIPE_EVIDENCE_REVISION,
     BoundaryError,
     Observations,
     encode,
@@ -436,6 +437,25 @@ def _run_job(session: Session, ctx: ActorContext, job_id: str, store: ObjectStor
             "image": execution.image,
         },
     )
+
+    if (
+        observed.recipe_pages
+        and observed.processors.get("recipe_evidence") == RECIPE_EVIDENCE_REVISION
+    ):
+        _store_derivative(
+            session,
+            ctx,
+            store,
+            run_id=run.id,
+            version_id=version.id,
+            kind="recipe_evidence",
+            payload={
+                "revision": RECIPE_EVIDENCE_REVISION,
+                "pages": [page.model_dump(mode="json") for page in observed.recipe_pages],
+            },
+            source_hash=source_hash,
+            processor_versions={"image": execution.image, "isolation_protocol": request.protocol},
+        )
 
     # Import pages/regions/tables/images/diagnostics.
     page_rows: dict[int, Page] = {}

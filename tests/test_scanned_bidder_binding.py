@@ -1,9 +1,9 @@
+from civictrace.evidence.source_records import Clip
 from evals.local_models.scanned_table_records import (
     Reading,
     borderless_scan_records,
     grouped_scan_records,
 )
-from evals.local_models.source_records import Clip
 
 CLIP = Clip("0" * 64, 1, 0, (0, 0, 390, 90))
 BOUNDARIES = (0, 25, 140, 168, 195, 240, 285, 335, 390)

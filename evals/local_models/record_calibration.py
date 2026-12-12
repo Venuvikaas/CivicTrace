@@ -17,7 +17,7 @@ import pymupdf
 
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import SUMMARY_OPERATION, opaque_handle
-from evals.local_models.record_summary import (
+from civictrace.evidence.record_summary import (
     BindingError,
     BoundFact,
     Box,

@@ -11,15 +11,17 @@ from typing import Any, Literal
 import pymupdf
 
 from civictrace.domain.reconcile import CURRENCIES
-from evals.local_models.recipe_acceptance import FieldKind, Form
-from evals.local_models.record_layout import native_records
-from evals.local_models.record_summary import (
+from civictrace.evidence.record_layout import native_records
+from civictrace.evidence.record_summary import (
     BindingError,
     Fragment,
     _inside,
     normalize,
 )
-from evals.local_models.source_records import _PRINTED_UNITS, Clip, SourceRecord, check_record
+from civictrace.evidence.source_records import _PRINTED_UNITS, Clip, SourceRecord, check_record
+
+Form = Literal["bid_tabulation", "pay_application", "change_order"]
+FieldKind = Literal["quantity", "unit", "amount", "identifier", "date"]
 
 _QUANTITY_LABELS = frozenset({"qty", "quantity", "scheduled quantity", "estimated quantity"})
 _UNIT_LABELS = frozenset({"unit", "units", "unit of measure", "uom"})
@@ -168,6 +170,10 @@ class ScanArtifact:
 
 def prepare_native(page: Any, clip: Clip, form: Form) -> NativeArtifact:
     """Bind layout and read quotes once while the page is available to ingestion."""
+    return NativeArtifact(clip, form, extract_evidence(page, clip))
+
+
+def extract_evidence(page: Any, clip: Clip) -> tuple[EvidenceRecord, ...]:
     candidates = []
     for record in native_records(page, clip, typed_fields=True):
         if record.kind not in {"field", "cell"}:
@@ -181,7 +187,7 @@ def prepare_native(page: Any, clip: Clip, form: Form) -> NativeArtifact:
             for quote, fragment in zip(quotes, record.citations, strict=True)
         ):
             candidates.append(EvidenceRecord(record, quotes))
-    return NativeArtifact(clip, form, tuple(candidates))
+    return tuple(candidates)
 
 
 def _label(text: str) -> str:

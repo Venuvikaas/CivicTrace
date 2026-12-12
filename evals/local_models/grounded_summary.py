@@ -14,12 +14,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from civictrace.domain.ai_ops import FORBIDDEN_AI_WORDING, check_forbidden
-from civictrace.infrastructure import ai_local
-from evals.local_models.structured_summary import (
+from civictrace.evidence.structured_summary import (
     _ACTUAL_WORK_FINISH,
     _TENTATIVE_ACTION,
     _source_ranges,
 )
+from civictrace.infrastructure import ai_local
 
 VERSION = "grounded-facts-v3"
 QWEN8B_REVISION = "7c41481f57cb95916b40956ab2f0b139b296d974"

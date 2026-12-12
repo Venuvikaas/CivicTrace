@@ -12,9 +12,9 @@ from threading import Event
 from typing import Any
 
 from civictrace.domain.ai_ops import check_forbidden
+from civictrace.evidence.structured_summary import _ACTUAL_WORK_FINISH, _DIRECTIVE
 from civictrace.infrastructure import ai_local
 from civictrace.infrastructure.ai_local import LIMITATIONS
-from evals.local_models.structured_summary import _ACTUAL_WORK_FINISH, _DIRECTIVE
 
 Box = tuple[float, float, float, float]
 

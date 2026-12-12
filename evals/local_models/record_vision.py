@@ -14,11 +14,11 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from civictrace.evidence.record_layout import _CELL_UNITS, _printed_value
+from civictrace.evidence.record_summary import BindingError, Box, _inside, normalize
+from civictrace.evidence.source_records import Clip, SourceRecord, _intersects, _span, check_record
 from civictrace.infrastructure import ai_local
-from evals.local_models.record_layout import _CELL_UNITS, _printed_value
 from evals.local_models.record_raster import _MIN_CONFIDENCE, RasterObservation
-from evals.local_models.record_summary import BindingError, Box, _inside, normalize
-from evals.local_models.source_records import Clip, SourceRecord, _intersects, _span, check_record
 
 VISION_WEIGHTS = {
     "Qwen3VL-4B-Instruct-Q4_K_M.gguf": (

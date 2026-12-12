@@ -13,27 +13,27 @@ from typing import Annotated, Any, Literal
 import pymupdf
 from pydantic import Field, model_validator
 
-from civictrace.infrastructure.processing_contract import MAX_INPUT
-from civictrace.infrastructure.scan_ocr import _needs_pdf_ocr
-from evals.local_models.recipe_acceptance import Digest, Form, Identifier, Strict
-from evals.local_models.recipe_review import (
+from civictrace.evidence.recipe_review import (
     NativeArtifact,
     RequestedField,
     prepare_native,
     review_fields,
 )
-from evals.local_models.record_summary import Box, _inside, normalize, valid_box
-from evals.local_models.source_records import Clip
+from civictrace.evidence.record_summary import Box, _inside, normalize, valid_box
+from civictrace.evidence.source_records import Clip
+from civictrace.infrastructure.processing_contract import MAX_INPUT
+from civictrace.infrastructure.scan_ocr import _needs_pdf_ocr
+from evals.local_models.recipe_acceptance import Digest, Form, Identifier, Strict
 
 PROTOCOL: Literal["native-recipe-development-v1"] = "native-recipe-development-v1"
 
 
 _CODE_PATHS = (
     "evals/local_models/recipe_development.py",
-    "evals/local_models/recipe_review.py",
-    "evals/local_models/record_layout.py",
-    "evals/local_models/record_summary.py",
-    "evals/local_models/source_records.py",
+    "civictrace/evidence/recipe_review.py",
+    "civictrace/evidence/record_layout.py",
+    "civictrace/evidence/record_summary.py",
+    "civictrace/evidence/source_records.py",
     "civictrace/infrastructure/processing_contract.py",
     "civictrace/infrastructure/scan_ocr.py",
     "civictrace/domain/ai_ops.py",

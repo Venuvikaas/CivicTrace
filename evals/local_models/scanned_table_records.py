@@ -8,8 +8,8 @@ from collections.abc import Sequence
 from itertools import combinations
 from statistics import median
 
-from evals.local_models.record_summary import BindingError, Box, _inside, normalize
-from evals.local_models.source_records import (
+from civictrace.evidence.record_summary import BindingError, Box, _inside, normalize
+from civictrace.evidence.source_records import (
     Clip,
     SourceRecord,
     _intersects,

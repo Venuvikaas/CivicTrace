@@ -12,13 +12,14 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from civictrace.evidence.recipe_review import FieldKind as FieldKind
+from civictrace.evidence.recipe_review import Form as Form
+
 NATIVE_RECALL_FLOOR = 0.90
 CONFIDENCE = 0.95
 QUERY_LIMIT_MS = 15_000
 FORMS = frozenset({"bid_tabulation", "pay_application", "change_order"})
 
-Form = Literal["bid_tabulation", "pay_application", "change_order"]
-FieldKind = Literal["quantity", "unit", "amount", "identifier", "date"]
 Nonnegative = Annotated[int, Field(ge=0, strict=True)]
 Digest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 Identifier = Annotated[str, Field(min_length=1, max_length=200)]

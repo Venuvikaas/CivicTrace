@@ -13,8 +13,9 @@ from pathlib import Path
 
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import LOCAL_SUMMARY_MODEL, SUMMARY_OPERATION, opaque_handle
+from civictrace.evidence import structured_summary
 from civictrace.infrastructure import ai_local
-from evals.local_models import grounded_summary, structured_summary
+from evals.local_models import grounded_summary
 from evals.local_models.public_records import CLIPS, extracted_cases, verify_sources
 
 DATASET = Path(__file__).with_name("summary-dev-v1.json")

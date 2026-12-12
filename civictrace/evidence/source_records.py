@@ -12,7 +12,7 @@ from typing import Literal
 
 from civictrace.domain.ai_ops import check_forbidden, opaque_handle
 from civictrace.domain.reconcile import UNIT_DIMENSIONS
-from evals.local_models.record_summary import (
+from civictrace.evidence.record_summary import (
     BindingError,
     Box,
     Fragment,
@@ -22,7 +22,7 @@ from evals.local_models.record_summary import (
     normalize,
     valid_box,
 )
-from evals.local_models.structured_summary import _ACTUAL_WORK_FINISH, _DIRECTIVE
+from civictrace.evidence.structured_summary import _ACTUAL_WORK_FINISH, _DIRECTIVE
 
 _DIGITS = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
 _NUMERAL = re.compile(

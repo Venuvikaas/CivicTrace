@@ -12,18 +12,15 @@ from typing import Any
 import numpy as np
 import pymupdf
 
-from evals.local_models.compare_scan_engines import file_hash
-from evals.local_models.record_layout import (
+from civictrace.evidence.record_layout import (
     _clip_box,
     _printed_value,
     _rect_box,
     _rows,
     aligned_records,
 )
-from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
-from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
-from evals.local_models.scanned_table_records import borderless_scan_records, grouped_scan_records
-from evals.local_models.source_records import (
+from civictrace.evidence.record_summary import BindingError, Box, _inside, normalize, valid_box
+from civictrace.evidence.source_records import (
     Clip,
     Grid,
     SourceRecord,
@@ -33,6 +30,9 @@ from evals.local_models.source_records import (
     prose_records,
     table_records,
 )
+from evals.local_models.compare_scan_engines import file_hash
+from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
+from evals.local_models.scanned_table_records import borderless_scan_records, grouped_scan_records
 
 ARTIFACTS = WEIGHTS | {
     "PP-OCRv6_det_small.onnx": "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"

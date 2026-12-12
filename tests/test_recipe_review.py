@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import pytest
 
-from evals.local_models.recipe_review import (
+from civictrace.evidence.recipe_review import (
     EvidenceRecord,
     NativeArtifact,
     RequestedField,
     ScanArtifact,
     review_fields,
 )
-from evals.local_models.record_layout import _signature_dates
-from evals.local_models.record_summary import BindingError
-from evals.local_models.source_records import Clip, Grid, SourceRecord, table_records
+from civictrace.evidence.record_layout import _signature_dates
+from civictrace.evidence.record_summary import BindingError
+from civictrace.evidence.source_records import Clip, Grid, SourceRecord, table_records
 
 
 def _native(value: str = "$7,318.54", *, row: str = "Pipe anchors") -> NativeArtifact:

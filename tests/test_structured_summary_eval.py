@@ -4,8 +4,8 @@ import json
 
 import pytest
 
+from civictrace.evidence.structured_summary import _parse, _spans, all_spans
 from civictrace.infrastructure.ai_local import LocalSummaryError
-from evals.local_models.structured_summary import _parse, _spans, all_spans
 
 
 def evidence(text: str, *, source_label: str = "contract.pdf") -> dict[str, str]:

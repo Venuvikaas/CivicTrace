@@ -22,6 +22,8 @@ MAX_REGIONS = 10_000
 MAX_CELLS = 20_000
 MAX_TEXT = 1_000_000
 MAX_PIXELS = 40_000_000
+MAX_RECIPE_RECORDS = 2000
+RECIPE_EVIDENCE_REVISION = "recipe-evidence-v1"
 
 
 class BoundaryError(RuntimeError):
@@ -151,6 +153,40 @@ class Diagnostic(Closed):
     page_index: Annotated[int | None, Field(ge=0, lt=MAX_PAGES)] = None
 
 
+class RecipeQuote(Closed):
+    box: Box
+    text: Text
+
+
+class RecipeRecord(Closed):
+    kind: Literal["cell", "field"]
+    citations: Annotated[list[RecipeQuote], Field(min_length=2, max_length=12)]
+    value_parts: Annotated[int, Field(ge=1, le=4)]
+
+    @model_validator(mode="after")
+    def complete(self) -> RecipeRecord:
+        if self.value_parts >= len(self.citations):
+            raise ValueError("recipe record lacks a label")
+        if len({part.box for part in self.citations}) != len(self.citations):
+            raise ValueError("recipe record contains a repeated citation")
+        return self
+
+
+class RecipePage(Closed):
+    page_index: Annotated[int, Field(ge=0, lt=MAX_PAGES)]
+    mode: Literal["native", "assisted", "unavailable"]
+    records: Annotated[list[RecipeRecord], Field(max_length=MAX_RECIPE_RECORDS)] = Field(
+        default_factory=list
+    )
+    ocr: Annotated[list[RecipeQuote], Field(max_length=MAX_REGIONS)] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def check_mode(self) -> RecipePage:
+        if (self.records and self.mode != "native") or (self.ocr and self.mode != "assisted"):
+            raise ValueError("recipe mode contradicts evidence")
+        return self
+
+
 class Observations(Closed):
     pages: Annotated[list[Page], Field(min_length=1, max_length=MAX_PAGES)]
     spans: Annotated[list[Span], Field(max_length=MAX_REGIONS)]
@@ -159,6 +195,9 @@ class Observations(Closed):
     diagnostics: Annotated[list[Diagnostic], Field(max_length=1000)]
     unavailable: Annotated[list[Literal["layout", "tables", "images", "ocr"]], Field(max_length=4)]
     processors: Annotated[dict[str, str], Field(max_length=8)]
+    recipe_pages: Annotated[list[RecipePage], Field(max_length=MAX_PAGES)] = Field(
+        default_factory=list
+    )
 
     @model_validator(mode="after")
     def relationships(self) -> Observations:
@@ -191,6 +230,28 @@ class Observations(Closed):
             raise ValueError("aggregate limit")
         if any(len(k) > 100 or len(v) > 200 for k, v in self.processors.items()):
             raise ValueError("processor length")
+        recipe_records = sum(len(page.records) for page in self.recipe_pages)
+        if recipe_records > MAX_RECIPE_RECORDS or len(
+            {p.page_index for p in self.recipe_pages}
+        ) != len(self.recipe_pages):
+            raise ValueError("recipe page identity or capacity")
+        assisted = {d.page_index for d in self.diagnostics if d.code == "ocr_required"}
+        for recipe in self.recipe_pages:
+            if recipe.page_index >= len(self.pages):
+                raise ValueError("foreign recipe page")
+            if recipe.mode == "native" and recipe.page_index in assisted:
+                raise ValueError("OCR page cannot supply native evidence")
+            for quote in (*recipe.ocr, *(q for r in recipe.records for q in r.citations)):
+                self._box(recipe.page_index, quote.box)
+                page = self.pages[recipe.page_index]
+                if not (
+                    0 <= quote.box[0] < quote.box[2] <= page.width_pt
+                    and 0 <= quote.box[1] < quote.box[3] <= page.height_pt
+                ):
+                    raise ValueError("recipe box outside page")
+                total += len(quote.text)
+        if total > MAX_TEXT:
+            raise ValueError("aggregate limit")
         return self
 
     def _box(self, index: int, box: Box) -> None:

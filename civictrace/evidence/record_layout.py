@@ -8,8 +8,8 @@ from typing import Any, Literal
 
 import pymupdf
 
-from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
-from evals.local_models.source_records import (
+from civictrace.evidence.record_summary import BindingError, Box, _inside, normalize, valid_box
+from civictrace.evidence.source_records import (
     _CONTINUATION,
     _LIST_ITEM,
     _REFERENTIAL_SUBJECT,
@@ -23,7 +23,7 @@ from evals.local_models.source_records import (
     prose_records,
     table_records,
 )
-from evals.local_models.structured_summary import _source_ranges
+from civictrace.evidence.structured_summary import _source_ranges
 
 type Line = tuple[Box, str]
 _MONTH_DATE = re.compile(

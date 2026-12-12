@@ -19,24 +19,24 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from civictrace.application.ai import validate_output
 from civictrace.domain.ai_ops import MAX_OUTPUT_CHARS, SUMMARY_OPERATION
-from civictrace.infrastructure import ai_local
-from evals.local_models.grounded_summary import QWEN8B_SHA256, _alternate_artifacts, _infer
-from evals.local_models.record_layout import native_records
-from evals.local_models.record_raster import ARTIFACTS, DPI, PACKAGES, RasterRecords
-from evals.local_models.record_summary import (
+from civictrace.evidence.record_layout import native_records
+from civictrace.evidence.record_summary import (
     BindingError,
     Box,
     _inside,
     select_records,
     valid_box,
 )
-from evals.local_models.record_vision import VISION_REVISION, VISION_WEIGHTS, VisionRecords
-from evals.local_models.source_records import (
+from civictrace.evidence.source_records import (
     Clip,
     SourceRecord,
     check_record,
     rank_records,
 )
+from civictrace.infrastructure import ai_local
+from evals.local_models.grounded_summary import QWEN8B_SHA256, _alternate_artifacts, _infer
+from evals.local_models.record_raster import ARTIFACTS, DPI, PACKAGES, RasterRecords
+from evals.local_models.record_vision import VISION_REVISION, VISION_WEIGHTS, VisionRecords
 
 VERSION = "source-records-v4-scoped"
 HexDigest = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]

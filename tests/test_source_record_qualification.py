@@ -9,11 +9,20 @@ import pymupdf
 import pytest
 from pydantic import ValidationError
 
-from evals.local_models.record_layout import (
+from civictrace.evidence.record_layout import (
     _blank_gap_pixels,
     _continued_grid,
     aligned_records,
     native_records,
+)
+from civictrace.evidence.record_summary import BindingError, Box
+from civictrace.evidence.source_records import (
+    Clip,
+    Grid,
+    SourceRecord,
+    check_record,
+    prose_records,
+    table_records,
 )
 from evals.local_models.record_qualification import Input, render_records, validate_record_output
 from evals.local_models.record_raster import (
@@ -23,16 +32,7 @@ from evals.local_models.record_raster import (
     _projected_grid_records,
     _trim_white_padding,
 )
-from evals.local_models.record_summary import BindingError, Box
 from evals.local_models.record_vision import Proposal, Proposals, bind_visual_proposals
-from evals.local_models.source_records import (
-    Clip,
-    Grid,
-    SourceRecord,
-    check_record,
-    prose_records,
-    table_records,
-)
 
 CLIP = Clip("a" * 64, 1, 0, (0, 0, 140, 80))
 TITLE: Box = (40, 0, 140, 10)

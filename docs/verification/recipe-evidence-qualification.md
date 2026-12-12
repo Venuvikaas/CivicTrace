@@ -52,14 +52,18 @@ PDF crop and raw extracted text, with accepted corrections shown
 separately. The local model only returns IDs. A deterministic renderer
 copies complete stored excerpts and their citations.
 
-The evaluation-only recipe query in `evals/local_models/recipe_review.py`
+The evaluation-only recipe query in `civictrace/evidence/recipe_review.py`
 has separate native preparation and query entry points. It returns
 every unambiguous match for a registered printed field without an
 inference call. Missing and ambiguous fields have an explicit not-found
 status. Scan readback follows the separate assisted route. The
-application still needs worker persistence for
-these typed artifacts and a recipe-specific request interface before a
-full end-to-end acceptance run.
+application prepares a versioned recipe derivative in the existing
+document processor and reads it through a case-scoped recipe request.
+The evaluation runner and the application share the same record
+extractor. The evaluation runner uses the reviewer crop during
+preparation. The application prepares the page once, then filters all
+citations to the requested crop. Qualification must exercise the API
+path because these boundaries can produce different recall.
 
 ## Gates and timing
 
@@ -183,3 +187,76 @@ ingestion limit, which accounted for two misses in batch 01.
 | Batch 01 query report | `c29cef7cedf46981857b5fb7a4e54a93306dd4ab41b0237e899e7bb13e6a7c67` |
 | Batch 02 candidate packet | `79b37d7a6ce23166f22ad0932dd84fdc39311da9902571ecb267bdfda785436a` |
 | Batch 02 query report | `d04ff6df91e9714c7a8f0f9f27aac8e90b6cf3001ac6722b0e3445396a9a6ce1` |
+
+
+## Frozen final sampling plan
+
+The final native sample is exactly **100 independent public projects**.
+Assign one primary case per project and freeze 34 bid tabulations, 33
+pay applications and 33 change orders. A shared contract, packet,
+amendment series or derivative does not create another independent
+project. Draw eligible projects from a documented public sampling frame
+within each family. Group near-duplicates and disqualify prior case
+projects before sampling. Document exclusions before drawing. Sample
+independently within each family and keep the mixture fixed. Report the
+equal-weight project result for this mixture and per-family results.
+
+An independent labeler records typed values with full printed roles,
+original PDF digests, pages and exact geometry before candidate outputs
+exist. Keep expected values separate from requests and seal both after
+labeling. Record all pre-scoring eligibility decisions. Do not replace a
+project or change the sample size after inference or scoring starts.
+Run the final benchmark once after development and the pilot. The
+existing v12 reserve stays sealed under its original protocol.
+
+## Recipe request and pilot timing
+
+Send `POST /api/v1/sources/versions/{version_id}/recipe-evidence`
+with `workspace_id` and `case_id` and the normal case credentials.
+The body contains a registered `form`, one or more `selections`
+containing a one-based `page` and `box`, and `fields`. Each field
+has an `id`, `kind`, zero-based `selection`, `printed_label` and
+optional `context_labels` for exact row and group labels. Box
+coordinates are PDF points in the post-rotation frame with a top-left
+origin, matching the source viewer.
+
+The response carries the source version and processing run IDs and
+the exact fragments for found fields. The reviewer checks not-found
+fields against the original. Scan-assisted selections return bounded
+OCR readback and its crop, with no recipe field assertion. All results
+require human review, and the existing verification workflow still
+governs any computation. Reprocess older documents that have no recipe
+derivative.
+
+For the pilot, give one authorized investigator a real case and two
+comparable reconciliation batches. Assign one to manual work and one
+to the assisted workflow before starting. Give the investigator the
+same success criteria and record setup time, review time, confirmed
+fields, omissions, and wrong field or role assignments. Time the API
+from request start through receipt of the response separately. Capture
+ingestion and reprocessing time separately as well. Keep raw cases and
+per-field pilot observations in the authorized workspace. Only publish
+aggregate timings and observed errors.
+
+## Development corpus coverage audit
+
+All 101 inventory cases went through a coverage pass across 118
+source selections. The pass observed 17 selections with native
+typed records, 29 with no native typed record, 47 routed to scan
+assistance and 25 exceeding the application ingestion size limit.
+These are selection counts and include repeated references. This pass
+did not assign semantic credit.
+
+Twenty-two original cases have typed development labels, including
+six assisted scan cases. Seventy-nine cases still need independently
+mapped printed field requests and proof. Historical prose scores
+cannot fill those gaps. The private coverage report SHA-256 is
+`2a056f3f15546f8d330e8fed62de49e29701da96ae5929709fa3668b4fb8dd54`.
+
+The 18 independently adjudicated native misses in the smaller replay
+include two known ingestion refusals. The remaining misses include
+partial row labels that omit a material qualifier, bidder ranks
+combined with names, slash-separated bid lists, a pay frequency
+embedded in prose, unbound schedule roles, and amounts embedded in
+change-order prose. A full per-field miss count by root cause requires
+the remaining typed labels.
