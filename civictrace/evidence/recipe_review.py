@@ -235,9 +235,20 @@ def _bind_field(field: RequestedField, source: NativeArtifact) -> EvidenceRecord
             continue
         if (proof.kind == "cell" or printed == "date") and not context:
             continue
-        if _printed_role(labels[-1].text, source.form) == printed and context <= {
-            _label(part.text) for part in labels[:-1]
-        }:
+        if _printed_role(labels[-1].text, source.form) != printed:
+            continue
+        printed_context = {_label(part.text) for part in labels[:-1]}
+        if (
+            proof.kind == "cell"
+            and source.form == "bid_tabulation"
+            and field.kind == "amount"
+            and len(labels) == 2
+            and (numbered_alternate or printed in {"total base bid", "base bid total"})
+        ):
+            rank = re.fullmatch(r"#[1-9]\d{0,2} (.+)", _label(labels[0].text))
+            if rank:
+                printed_context.add(rank[1])
+        if context <= printed_context:
             eligible.append(option)
     return eligible[0] if len(eligible) == 1 else None
 

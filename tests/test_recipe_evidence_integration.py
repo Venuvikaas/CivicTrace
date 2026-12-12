@@ -72,7 +72,12 @@ def test_recipe_endpoint_reads_worker_derivative_and_keeps_scope(
         "$812.50",
     ]
     assert missing == {"id": "missing", "status": "not_found"}
-    body["selections"][0]["box"][2] = 190
+    body["selections"][0].pop("box")
+    response = client.post(endpoint, json=body, headers=A)
+    assert response.status_code == 200, response.text
+    assert response.json()["fields"][0] == found
+
+    body["selections"][0]["box"] = [0, 0, 190, 150]
     response = client.post(endpoint, json=body, headers=A)
     assert response.status_code == 200, response.text
     assert response.json()["fields"][0] == {"id": "amount", "status": "not_found"}

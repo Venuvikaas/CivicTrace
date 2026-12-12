@@ -150,3 +150,26 @@ def test_description_matches_only_a_separately_printed_item_cell() -> None:
         "$850.00",
     ]
     assert [part.box for part in record.citations[:2]] == [body[0], body[1]]
+
+
+def test_bid_summary_can_match_a_ranked_bidder_without_dropping_the_printed_rank() -> None:
+    clip = Clip("a" * 64, 1, 0, (0, 0, 180, 100))
+    parts = (
+        clip.fragment((6, 51, 95, 57), "#2 Sable Civil"),
+        clip.fragment((100, 20, 150, 26), "Total Base Bid"),
+        clip.fragment((116, 51, 144, 57), "$600.00"),
+    )
+    entry = EvidenceRecord(SourceRecord("cell", parts), tuple(part.text for part in parts))
+    request = RequestedField("total", "amount", 0, "Total Base Bid", ("Sable Civil",))
+    artifact = NativeArtifact(clip, "bid_tabulation", (entry,))
+    [matched] = review_fields([request], [artifact])["fields"]
+    assert matched["citations"][0]["text"] == "#2 Sable Civil"
+
+    second = (
+        clip.fragment((6, 62, 95, 69), "#3 Sable Civil"),
+        parts[1],
+        clip.fragment((116, 62, 144, 69), "$700.00"),
+    )
+    distinct = EvidenceRecord(SourceRecord("cell", second), tuple(part.text for part in second))
+    ambiguous = NativeArtifact(clip, "bid_tabulation", (entry, distinct))
+    assert review_fields([request], [ambiguous])["fields"][0]["status"] == "not_found"

@@ -37,7 +37,7 @@ from civictrace.infrastructure.storage import ObjectStore, StoreError
 
 class Selection(Closed):
     page: Annotated[int, Field(ge=1, le=MAX_PAGES)]
-    box: Annotated[Box, Field(strict=False)]
+    box: Annotated[Box, Field(strict=False)] | None = None
 
 
 class RecipeField(Closed):
@@ -156,13 +156,13 @@ def query_evidence(
     unavailable = []
     for index, selection in enumerate(request.selections):
         page = pages.get(selection.page - 1)
-        if (
-            page is None
-            or not valid_box(selection.box)
-            or not _inside(selection.box, (0, 0, page.width_pt, page.height_pt))
-        ):
+        if page is None:
             raise RecipeEvidenceError("Selection is outside the processed page")
-        clip = Clip(digest, selection.page, index, selection.box)
+        bounds = (0.0, 0.0, page.width_pt, page.height_pt)
+        selected_box = selection.box if selection.box is not None else bounds
+        if not valid_box(selected_box) or not _inside(selected_box, bounds):
+            raise RecipeEvidenceError("Selection is outside the processed page")
+        clip = Clip(digest, selection.page, index, selected_box)
         observed = ingested.get(page.page_index)
         if observed is None or observed.mode == "unavailable":
             unavailable.append(index)

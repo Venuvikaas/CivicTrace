@@ -216,7 +216,9 @@ with `workspace_id` and `case_id` and the normal case credentials.
 The body contains a registered `form`, one or more `selections`
 containing a one-based `page` and `box`, and `fields`. Each field
 has an `id`, `kind`, zero-based `selection`, `printed_label` and
-optional `context_labels` for exact row and group labels. Box
+optional `context_labels` for exact row and group labels. Omit
+`box` to search the whole processed page, as the **Find
+reconciliation evidence** form in the source viewer does. Box
 coordinates are PDF points in the post-rotation frame with a top-left
 origin, matching the source viewer.
 
@@ -260,3 +262,33 @@ combined with names, slash-separated bid lists, a pay frequency
 embedded in prose, unbound schedule roles, and amounts embedded in
 change-order prose. A full per-field miss count by root cause requires
 the remaining typed labels.
+
+
+The ranked-bidder fix recovered two fields on a development rerun.
+The result kept the printed rank in the quoted row and retained
+abstention when two bidders matched. Batch 02 returned ten fields and
+missed twelve. This rerun still needs independent adjudication. The
+private report SHA-256 is
+`6e332397765b217210a7391abcdf4bb79b2610ea090414f5c18403730a569960`.
+
+The synthetic upload-to-query integration test exercised the normal
+worker invocation, case authorization, derivative integrity, response
+serialization and crop filtering. The middleware recorded 12 ms for
+the full-page request and 6 ms for the narrowed crop in that run.
+This local test does not qualify a Linux processor image or establish
+production latency.
+
+The development triage for the remaining 16 missing fields is
+provisional. It groups the two-packet misses by what stopped the
+current query, pending independent review of the latest rerun.
+
+| First blocker | Fields | Examples |
+| --- | ---: | --- |
+| Unsupported form layout | 8 | Slash-separated bid lists, prose payment cadence, narrative change amounts and change notices |
+| Incomplete row or bidder reference | 4 | A requested short name omits qualifiers or a printed alternate section |
+| Missing section-heading association | 2 | Repeated milestone roles under different change-order schedule sections |
+| Ingestion input limit | 2 | Dates in a PDF above 16 MiB |
+
+The triage found no isolated unit vocabulary or ambiguous duplicate
+match as the first blocker in these two packets. The 101-case
+coverage audit cannot assign these causes to unlabeled fields.
