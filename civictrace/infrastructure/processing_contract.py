@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 PROTOCOL: Literal["civictrace-processing-v1"] = "civictrace-processing-v1"
+SCAN_ROUTING_REVISION = "native-or-assisted-v1"
 MAX_INPUT = 16 * 1024 * 1024
 MAX_REQUEST = 24 * 1024 * 1024
 MAX_RESULT = 12 * 1024 * 1024

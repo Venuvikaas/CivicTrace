@@ -6,6 +6,7 @@ import re
 import subprocess
 from collections import defaultdict
 from contextlib import nullcontext
+from math import ceil, floor
 from pathlib import Path
 from time import monotonic
 from typing import Any
@@ -322,14 +323,32 @@ def _ocr_regions(
 def _needs_pdf_ocr(page: Any, native: list[dict[str, Any]]) -> bool:
     if not native:
         return True
+    # Invisible text can be an OCR overlay, even when the underlying scan
+    # was split into several images.
+    if any(
+        span["chars"] and (span["type"] == 3 or span.get("opacity") == 0)
+        for span in page.get_texttrace()
+    ):
+        return True
     characters = sum(sum(c.isalnum() for c in span["normalized"]) for span in native)
-    if characters >= 80:
-        return False
-    # Sparse selectable labels on top of a dominant raster are common in scans.
-    return any(
-        engine.fitz.Rect(image["bbox"]).get_area() >= page.rect.get_area() * 0.35
-        for image in page.get_image_info()
-    )
+    image_share = 0.80 if characters >= 80 else 0.35
+    bounds = page.rect
+    if bounds.is_empty:
+        return True
+    # Mark the union of image tiles in a bounded page mask. Round outward so
+    # a page near the threshold is routed to assisted review.
+    size = 128
+    covered = np.zeros((size, size), dtype=np.bool_)
+    for image in page.get_image_info():
+        box = (engine.fitz.Rect(image["bbox"]) * page.rotation_matrix) & bounds
+        if box.is_empty:
+            continue
+        left = floor((box.x0 - bounds.x0) * size / bounds.width)
+        right = ceil((box.x1 - bounds.x0) * size / bounds.width)
+        top = floor((box.y0 - bounds.y0) * size / bounds.height)
+        bottom = ceil((box.y1 - bounds.y0) * size / bounds.height)
+        covered[top:bottom, left:right] = True
+    return bool(covered.mean() >= image_share)
 
 
 def _has_native_match(span: dict[str, Any], native: list[dict[str, Any]]) -> bool:

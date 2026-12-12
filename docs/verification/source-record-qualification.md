@@ -1,5 +1,8 @@
 # Source-record qualification protocol
 
+This protocol records historical pooled runs. Future qualifying runs use the
+[recipe evidence protocol](recipe-evidence-qualification.md).
+
 This candidate answers an evidence review question by selecting records from
 reviewer-supplied PDF regions. The input contains a question, a source file
 digest, a physical page number and the selected rectangle. Expected facts,

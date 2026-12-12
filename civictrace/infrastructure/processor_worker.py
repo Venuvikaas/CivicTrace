@@ -22,6 +22,7 @@ from civictrace.infrastructure.processing_contract import (  # noqa:E402
     MAX_REQUEST,
     MAX_RESULT,
     MAX_TEXT,
+    SCAN_ROUTING_REVISION,
     BoundaryError,
     Observations,
     Request,
@@ -216,6 +217,7 @@ def _extract(content: bytes, mime: str, strict: bool) -> dict[str, Any]:
             "pymupdf": importlib.metadata.version("pymupdf"),
             "pymupdf_layout": "disabled",
             "ocr": ocr_engine,
+            "scan_routing": SCAN_ROUTING_REVISION if strict else "synthetic",
             "isolation": "rootless-podman" if strict else "UNCONFINED-SYNTHETIC-ONLY",
         },
     }

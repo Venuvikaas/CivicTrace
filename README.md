@@ -110,7 +110,7 @@ flowchart TB
 ## AI Architecture
 
 - **Deterministic / no-AI workflow:** the default. Everything above works end-to-end with no model; the AI page states plainly when no operations exist and the manual path stays fully available.
-- **AI proposal workflow:** The development demo can run real, on-device Qwen3 inference for selected-evidence summaries. Each sentence carries citations to the selected evidence and requires human review. Other proposal operations use the simulated providers. The local adapter uses the v3 summary configuration. Model expansion remains on hold after the public holdout. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [Development evaluation](docs/verification/local-summary-dev-v2.md) · [Public holdout](docs/verification/local-summary-public-holdout-v1.md)
+- **AI proposal workflow.** The development demo uses on-device Qwen3 to select verbatim excerpts from reviewer-selected evidence. Each excerpt carries its source citation. Scanned selections go to the viewer for human comparison with OCR. The new recipe gate is pending independent qualification. [Local model setup](docs/runbooks/local-dev.md#enable-local-ai-summaries) · [Recipe evidence qualification](docs/verification/recipe-evidence-qualification.md)
 - **Provenance & uncertainty:** proposals carry the model revision, uncertainty category and abstention state. Citation checks verify selected source handles. Reviewers check each statement and its qualifications against the original evidence.
 - **Unavailable-model behavior:** outage/degraded paths are first-class (chaos drill covers model outage; AI page degrades to manual review without blocking the reviewer).
 

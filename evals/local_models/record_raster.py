@@ -13,7 +13,13 @@ import numpy as np
 import pymupdf
 
 from evals.local_models.compare_scan_engines import file_hash
-from evals.local_models.record_layout import _printed_value, _rect_box, _rows, aligned_records
+from evals.local_models.record_layout import (
+    _clip_box,
+    _printed_value,
+    _rect_box,
+    _rows,
+    aligned_records,
+)
 from evals.local_models.record_summary import BindingError, Box, _inside, normalize, valid_box
 from evals.local_models.ruled_scan import WEIGHTS, Slot, _closed_slots
 from evals.local_models.scanned_table_records import borderless_scan_records, grouped_scan_records
@@ -293,7 +299,7 @@ class RasterRecords:
                 )
                 * page.derotation_matrix
             )
-            return _rect_box(bounds & pymupdf.Rect(clip.box))  # type: ignore[no-untyped-call]
+            return _clip_box(_rect_box(bounds), clip.box)
 
         recognition = self.reader(raster, use_cls=False, text_score=0.0)
         if recognition.boxes is None:
